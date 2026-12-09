@@ -1,7 +1,8 @@
 """Start the agent: `python -m agent` (terminal chat) or `python -m agent --web`.
 
 Only one loop may run on a bookmark: a second start on the same data/ fails.
-Stages 1-3 run on MockLLM; the real models arrive in stage 4.
+The agent runs on the Claude API, with the key read from .env; `--mock` runs it on
+MockLLM instead, with no key and no cost.
 """
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ from pathlib import Path
 from agent import config
 from agent.bookmark import BookmarkLock, BookmarkLocked, LogTampered
 from agent.chat import ChatHub, Commands, run_terminal
-from agent.llm import MockLLM
+from agent.llm import LLM, AnthropicLLM, MissingAPIKey, MockLLM
 from agent.loop import Runner
 
 
@@ -23,6 +24,7 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--data", type=Path, default=config.DATA_DIR, help="the bookmark folder (default: data/)")
     p.add_argument("--port", type=int, default=config.WEB_PORT)
     p.add_argument("--idle", type=float, default=None, help="idle tick seconds (default from config)")
+    p.add_argument("--mock", action="store_true", help="run on MockLLM: no API key, no cost")
     return p.parse_args(argv)
 
 
@@ -40,9 +42,9 @@ async def run_web(runner: Runner, hub: ChatHub, commands: Commands, port: int) -
         await runner.close()
 
 
-async def amain(args: argparse.Namespace) -> None:
+async def amain(args: argparse.Namespace, llm: LLM) -> None:
     hub = ChatHub()
-    runner = Runner(args.data, MockLLM(), hub, idle_seconds=args.idle)
+    runner = Runner(args.data, llm, hub, idle_seconds=args.idle)
     commands = Commands(runner, hub)
     # Show the recent conversation; reading the log verifies it first.
     from agent.bookmark import Bookmark
@@ -65,7 +67,14 @@ def main(argv: list[str] | None = None) -> int:
         print(exc, file=sys.stderr)
         return 2
     try:
-        asyncio.run(amain(args))
+        llm: LLM = MockLLM() if args.mock else AnthropicLLM()
+    except MissingAPIKey as exc:
+        lock.release()
+        print(exc, file=sys.stderr)
+        return 4
+    print("Models: " + ("MockLLM (no API calls)" if args.mock else "Claude API, key from .env"), flush=True)
+    try:
+        asyncio.run(amain(args, llm))
     except KeyboardInterrupt:
         print("\nStopped.", file=sys.stderr)
     except LogTampered as exc:

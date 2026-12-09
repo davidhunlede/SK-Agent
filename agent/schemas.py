@@ -8,9 +8,18 @@ from pydantic import BaseModel, Field
 BidKind = Literal["percept", "thought", "action", "utterance", "design"]
 
 
+class SayArgs(BaseModel):
+    to: Literal["user", "guest"]
+    text: str
+
+
 class ActionSpec(BaseModel):
-    verb: str
-    args: dict[str, Any] = Field(default_factory=dict)
+    """The verbs the body has. Born with `chat`, the only verb is `say`; stage 5's
+    parts add theirs. Each verb's arguments are spelled out, because structured
+    output closes every object: a free-form dict could only ever come back empty."""
+
+    verb: Literal["say"]
+    args: SayArgs
 
 
 class BidDraft(BaseModel):

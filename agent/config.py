@@ -42,12 +42,28 @@ MAX_TOKENS_PER_DAY = 2_000_000
 BODY_CHANGE_MIN_TICKS = 20
 BIRTH_BODY_PLAN: dict = {"parts": [{"part": "chat", "params": {}}]}
 
-# --- Models (stage 4; stages 1-3 run on MockLLM) ---
+# --- Models (stage 4; `python -m agent --mock` still runs on MockLLM) ---
 SPECIALIST_MODEL = "claude-haiku-5-5"
 REGULATOR_MODEL = "claude-haiku-5-5"
 VERIFIER_MODEL = "claude-haiku-5-5"
 MONITOR_MODEL = "claude-sonnet-5-5"
-SPECIALIST_EFFORT = "low"
+# Effort per role: "low" | "medium" | "high" | "xhigh" | "max", or None for the
+# model's own default (medium on Haiku 5.5, high on Sonnet 5.5).
+SPECIALIST_EFFORT: str | None = "low"
+REGULATOR_EFFORT: str | None = None
+VERIFIER_EFFORT: str | None = None
+MONITOR_EFFORT: str | None = None
+# Output limits per call. Thinking counts toward them.
+SPECIALIST_MAX_TOKENS = 4096
+REGULATOR_MAX_TOKENS = 8192
+VERIFIER_MAX_TOKENS = 4096
+MONITOR_MAX_TOKENS = 16000
+# Per request, with the SDK's retries. Kept well inside WATCHDOG_SECONDS, so a
+# slow call fails the tick cleanly before the watchdog has to step in.
+API_TIMEOUT_SECONDS = 45.0
+API_MAX_RETRIES = 1
+# The API key is read from this file and nowhere else (not the shell).
+ENV_FILE = Path(".env")
 
 # --- Chat ---
 WEB_HOST = "127.0.0.1"  # never other interfaces

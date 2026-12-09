@@ -1,6 +1,7 @@
 """Every model call goes through here.
 
-`MockLLM` gives deterministic outputs (stages 1-3). The API client arrives in stage 4.
+`AnthropicLLM` calls the Claude API (stage 4). `MockLLM` gives deterministic
+outputs, for the tests and for `python -m agent --mock`.
 A call names a role ("specialist:memory", "regulator", "monitor", "verifier"),
 a static system prompt by name, a JSON payload and an output schema.
 """
@@ -10,10 +11,14 @@ import copy
 import hashlib
 import json
 import re
+import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable, Protocol, TypeVar
 
 from pydantic import BaseModel
+
+from agent import config
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -203,4 +208,100 @@ class MockLLM:
             output_tokens=len(output.model_dump_json()) // 4,
             latency_ms=0,
         )
+        return LLMResult(output, usage)
+
+
+# --- The Claude API -------------------------------------------------------------
+
+class LLMError(RuntimeError):
+    """A call that returned no usable output. The tick fails, visibly."""
+
+
+class MissingAPIKey(RuntimeError):
+    pass
+
+
+def load_api_key(env_file: Path | str | None = None) -> str:
+    """ANTHROPIC_API_KEY from the .env file, never from the shell's environment,
+    so the agent's key and whatever else on this machine uses one stay separate."""
+    from dotenv import dotenv_values
+
+    path = Path(env_file if env_file is not None else config.ENV_FILE)
+    key = (dotenv_values(path).get("ANTHROPIC_API_KEY") or "").strip() if path.is_file() else ""
+    if not key:
+        raise MissingAPIKey(
+            f"No ANTHROPIC_API_KEY in {path.resolve()}. Create that file with the line\n"
+            "    ANTHROPIC_API_KEY=<your key>\n"
+            "(it is gitignored), or run on the mock models with --mock."
+        )
+    return key
+
+
+@dataclass(frozen=True)
+class RoleSettings:
+    model: str
+    effort: str | None
+    max_tokens: int
+
+
+def role_settings(role: str) -> RoleSettings:
+    if role.startswith("specialist:"):
+        return RoleSettings(config.SPECIALIST_MODEL, config.SPECIALIST_EFFORT, config.SPECIALIST_MAX_TOKENS)
+    table = {
+        "regulator": RoleSettings(config.REGULATOR_MODEL, config.REGULATOR_EFFORT, config.REGULATOR_MAX_TOKENS),
+        "monitor": RoleSettings(config.MONITOR_MODEL, config.MONITOR_EFFORT, config.MONITOR_MAX_TOKENS),
+        "verifier": RoleSettings(config.VERIFIER_MODEL, config.VERIFIER_EFFORT, config.VERIFIER_MAX_TOKENS),
+    }
+    if role not in table:
+        raise KeyError(f"no model settings for role {role!r}")
+    return table[role]
+
+
+def render_payload(payload: dict[str, Any]) -> str:
+    return "Your input for this tick, as JSON:\n\n" + json.dumps(payload, ensure_ascii=False, indent=1, default=str)
+
+
+class AnthropicLLM:
+    """Calls the Claude API with structured output: `messages.parse` validates the
+    reply against the component's Pydantic schema. One client for every call."""
+
+    def __init__(self, api_key: str | None = None, *, client: Any = None) -> None:
+        if client is None:
+            from anthropic import AsyncAnthropic
+
+            client = AsyncAnthropic(
+                api_key=api_key if api_key is not None else load_api_key(),
+                timeout=config.API_TIMEOUT_SECONDS,
+                max_retries=config.API_MAX_RETRIES,
+            )
+        self.client = client
+
+    async def call(self, role: str, prompt: str, payload: dict[str, Any], schema: type[T]) -> LLMResult:
+        from agent.prompts import system_prompt
+
+        settings = role_settings(role)
+        kwargs: dict[str, Any] = {
+            "model": settings.model,
+            "max_tokens": settings.max_tokens,
+            "system": system_prompt(prompt),
+            "messages": [{"role": "user", "content": render_payload(payload)}],
+            "output_format": schema,
+        }
+        if settings.effort is not None:
+            kwargs["output_config"] = {"effort": settings.effort}
+        start = time.monotonic()
+        response = await self.client.messages.parse(**kwargs)
+        latency_ms = int((time.monotonic() - start) * 1000)
+        usage = Usage(
+            input_tokens=int(response.usage.input_tokens or 0),
+            output_tokens=int(response.usage.output_tokens or 0),
+            latency_ms=latency_ms,
+        )
+        output = getattr(response, "parsed_output", None)
+        if response.stop_reason == "refusal" or output is None:
+            detail = response.stop_reason
+            stop_details = getattr(response, "stop_details", None)
+            if response.stop_reason == "refusal" and stop_details is not None:
+                detail += f" ({getattr(stop_details, 'category', None)})"
+            raise LLMError(f"{role} returned no usable output (stop reason: {detail})")
         return LLMResult(output, usage)

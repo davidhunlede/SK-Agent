@@ -85,7 +85,7 @@ def test_second_start_fails_with_a_clear_message_and_a_copy_starts(tmp_path: Pat
 
         copy = tmp_path / "copy" / "data"
         shutil.copytree(data, copy)  # copying on purpose, lock file included
-        r = subprocess.run([sys.executable, "-m", "agent", "--data", str(copy)], cwd=ROOT,
+        r = subprocess.run([sys.executable, "-m", "agent", "--mock", "--data", str(copy)], cwd=ROOT,
                            input="/quit\n", capture_output=True, text=True, timeout=30)
         assert r.returncode == 0, r.stderr
         assert "The agent is running" in r.stdout
@@ -94,7 +94,7 @@ def test_second_start_fails_with_a_clear_message_and_a_copy_starts(tmp_path: Pat
 def test_terminal_chat_end_to_end(tmp_path: Path) -> None:
     data = tmp_path / "data"
     script = "hello\n/observe a note\n/report\n/pause\n/resume\n/quit\n"
-    r = subprocess.run([sys.executable, "-m", "agent", "--data", str(data), "--idle", "30"], cwd=ROOT,
+    r = subprocess.run([sys.executable, "-m", "agent", "--mock", "--data", str(data), "--idle", "30"], cwd=ROOT,
                        input=script, capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
     assert "The agent is paused" in r.stdout and "Restarted from the bookmark" in r.stdout
