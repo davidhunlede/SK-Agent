@@ -54,16 +54,38 @@ class Ranked:
     weight: float
     weighted: float
     predicted_dE: float
+    floored: bool = False  # lifted by USER_PRIORITY_FLOOR, not by the regulator
 
 
-def rank(bids: list[dict[str, Any]], scoring: Scoring, weights: dict[str, float]) -> list[Ranked]:
+def _floor_targets(bids: list[dict[str, Any]], scores: tuple[Score, ...], heard: frozenset[str]) -> set[int]:
+    """Which bids the chat floor lifts: the best-scored percept of a heard message,
+    and the best-scored reply (an utterance citing a message heard this tick).
+    At most one of each, so at least one slot is always left to compete for."""
+    if config.USER_PRIORITY_FLOOR is None:
+        return set()
+    percepts = [i for i, b in enumerate(bids) if b["source"] == "user_in"]
+    replies = [i for i, b in enumerate(bids)
+               if b["kind"] == "utterance" and heard.intersection(b.get("cites") or [])]
+    lifted = set()
+    for group in (percepts, replies):
+        if group:
+            lifted.add(max(group, key=lambda i: (scores[i].priority, -i)))
+    return lifted
+
+
+def rank(bids: list[dict[str, Any]], scoring: Scoring, weights: dict[str, float],
+         heard: frozenset[str] = frozenset()) -> list[Ranked]:
+    """Order bids by the regulator's priority times the weights. `heard` holds the
+    event ids of the chat messages that arrived this tick, for the chat floor."""
+    lifted = _floor_targets(bids, scoring.scores, heard)
     ranked = []
     for order, (bid, s) in enumerate(zip(bids, scoring.scores)):
         priority = s.priority
-        if config.USER_PRIORITY_FLOOR is not None and bid["source"] == "user_in":
-            priority = max(priority, config.USER_PRIORITY_FLOOR)
+        floored = order in lifted and priority < config.USER_PRIORITY_FLOOR
+        if floored:
+            priority = config.USER_PRIORITY_FLOOR
         w = weights.get(bid["source"], 1.0)
-        ranked.append((order, Ranked(bid, priority, w, priority * w, s.predicted_dE)))
+        ranked.append((order, Ranked(bid, priority, w, priority * w, s.predicted_dE, floored)))
     ranked.sort(key=lambda pair: (-pair[1].weighted, pair[0]))
     return [r for _, r in ranked]
 

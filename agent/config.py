@@ -27,7 +27,13 @@ WEIGHT_INITIAL = 1.0
 WEIGHT_LEARNING_RATE = 0.05
 WEIGHT_MIN = 0.25
 WEIGHT_MAX = 4.0
-USER_PRIORITY_FLOOR: float | None = None  # off by default
+# The chat floor (invariant 7). When set, each tick the best percept of a heard
+# chat message and the best reply to one (an utterance citing a message heard
+# that tick) are admitted at no less than this priority: at most one of each, so
+# one slot is always left to compete for. Applies to the designer and to guests.
+# It changes admission only: the regulator's scores, and so exactness, are its own.
+# None turns it off.
+USER_PRIORITY_FLOOR: float | None = 1.0
 
 # --- Integrity ---
 INTEGRITY_MODE: Literal["enforce", "audit"] = "enforce"

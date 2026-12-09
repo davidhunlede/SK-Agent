@@ -191,14 +191,16 @@ class Loop:
                     "scores": [s.model_dump() for s in scoring.scores],
                     "missing": list(scoring.missing),
                 }, t)
-            ranked = rank(bids, with_report, self.bookmark.weights)
+            heard_ids = frozenset(e["id"] for e in arrived if e["type"] in MESSAGE_TYPES)
+            ranked = rank(bids, with_report, self.bookmark.weights, heard_ids)
             chosen = admit(ranked, self.k)
             admitted = [r.bid for r in chosen]
             records = [AdmittedRecord(r.bid["id"], r.bid["source"], r.bid["part"], r.predicted_dE) for r in chosen]
             log.append("admission", "regulator", {
                 "admitted": [b["id"] for b in admitted],
                 "ranking": [{"bid_id": r.bid["id"], "priority": r.priority, "weight": r.weight,
-                             "weighted": r.weighted} for r in ranked],
+                             "weighted": r.weighted, **({"floored": True} if r.floored else {})}
+                            for r in ranked],
                 "records": [r.__dict__ for r in records],
             }, t)
             E = exactness([s.priority for s in with_report.scores], [s.priority for s in blank.scores])
