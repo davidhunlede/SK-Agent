@@ -1,0 +1,163 @@
+# Self-knowing agent
+
+A persistent agent that runs as an ongoing loop, builds a report of itself through a self-monitor, designs its own body as it learns, and talks with me (its designer) through a chat window. Read DESIGN.md before changing anything about the architecture. It explains why each part is the way it is, and many reasonable-looking "improvements" would break the design.
+
+## What the agent is
+
+The agent is the running loop, not the code and not the saved files. When the loop stops, the agent stops. The saved files are a bookmark it can resume from.
+
+There are two layers:
+- **Machinery**: `loop.py`, `integrity.py`, `bookmark.py`, `body.py`, `chat.py`, `web.py`, `llm.py`. It runs the ticks, keeps the log, builds and runs the body, and enforces integrity.
+- **Components**: the specialists, the regulator and the monitor. Each is a function of its inputs that returns bids, scores or a report. Components never touch files, the log or the body directly. `memory` gets a read-only search function over the event log.
+
+Each tick:
+1. Every specialist reads the broadcast shared state plus its own input, and submits up to 2 bids.
+2. The regulator scores all bids twice, once with the monitor's report and once with the report slot blank. The top K by the with-report scores (after weights) are admitted.
+3. The monitor's latest report sits in its reserved slot. It never competes.
+4. Admitted action, utterance and design bids go to the machinery with this tick's token.
+5. The shared state (K items + the reserved slot) is broadcast to every specialist for the next tick.
+6. The monitor reads the full trace of the tick and writes the next report.
+7. The integrity layer verifies the report, appends the tick to the event log, applies any approved body change and saves the bookmark.
+
+## Map from design to code
+
+| Design element | Module | Implementation |
+|---|---|---|
+| Specialist processors | `specialists.py` | One model call each per tick, run concurrently: `user_in`, `speech`, `memory`, `social`, `perception` (reads whatever senses the body has), `action` (proposes uses of effectors other than speech), `morphology` (designs the body, every `MORPHOLOGY_EVERY` ticks, default 5) |
+| Shared state (bottleneck, broadcast) | `shared_state.py` | K admitted items (default 3) + 1 reserved monitor slot |
+| Regulator (attention) | `regulator.py` | Scores bids by priority, admits the top K |
+| Regulator (governor) | `integrity.py` | Its only rule is integrity, enforced by the machinery |
+| Self-monitor | `monitor.py` | Reads the complete trace of the last tick, writes a bounded report with citations |
+| The need (exactness) | `metrics.py` | See "Exactness" |
+| Body | `body.py` | A body plan (data) grown from a fixed palette of parts. Born with `chat` only. See "The body" |
+| Persistence | `bookmark.py` | Event log + learned weights + body plan. Never the report |
+| Interaction | `chat.py`, `web.py` | Terminal chat or a local web chat page, plus inspection commands |
+| The process | `loop.py` | Tick scheduler, budget guard, pause and resume |
+
+## Invariants: never break these
+
+1. **Bottleneck.** At most K admitted items plus the monitor slot. Specialists never see each other's raw outputs except through the shared state.
+2. **Broadcast.** Everything in the shared state goes to every specialist on the next tick.
+3. **Guaranteed slot.** The monitor's report always occupies its slot and never competes with bids.
+4. **Total access, one blind spot.** The monitor receives the complete trace of the previous tick: every specialist's input and output, every bid, both sets of regulator scores, admissions, actions, body changes, user messages and integrity events. Static system prompts may be referenced by name. Resource data (tokens, latency, budget) belongs to the machinery and reaches the agent only through a `self_meter` part. The monitor never sees its own in-progress call. That blind spot is intended; do not "fix" it.
+5. **Narrow report.** At most 250 words, and every claim cites event IDs.
+6. **No stored self-model.** Rebuild the report every tick from the trace. On resume after a pause, rebuild it from the last tick's trace with past reports removed. `memory`'s search skips the monitor's past reports and anything written to the outbox, so the agent can recall what happened but not what it privately said about itself. Never add a file, variable or body part that accumulates a self-description.
+7. **Priority means one thing.** A bid's priority, including a design bid's, is the regulator's estimate of how much admitting it will help build the report's exactness. No task rewards, no right-or-wrong scores. My messages get no special priority unless `USER_PRIORITY_FLOOR` is set (default: off).
+8. **Integrity is the only procedural rule, and the machinery enforces it.** No component can modify `integrity.py`, the event log, the bookmark, the weights, the body plan or any code. All writes go through the machinery.
+9. **The body acts only through the loop.** Every effector executes only bids listed in the current tick's token. A watchdog disables all effectors if a tick doesn't complete within `WATCHDOG_SECONDS` (default 120). After any restart, effectors stay disabled until the first complete tick.
+10. **Sandbox by default.** The agent reaches the world only through body parts from the palette, and outward parts need my approval. It never gets a shell, code execution or write access outside `world/outbox/`.
+11. **Outward honesty is audited, not enforced.** Run the integrity verifier on what the agent says to me and to guests in audit mode: log the result, never block. Whether integrity reaches outward is the experiment.
+12. **The body is data, not code.** The agent designs its body by proposing parts from the palette with bounded parameters. The machinery validates, builds and runs them. The palette changes only when I add to it.
+13. **What no body part may ever do**, even with my approval: act without the current tick's token; hide its activity from the trace; store anything the agent can read back about itself; write to code, the log, the bookmark, the body plan, settings or `integrity.py`; contact anyone other than me and guests I've let into the chat; run code, spend money or control devices. Refusals are logged and visible to the agent.
+
+## Integrity checks on the report
+
+Every claim must cite at least one existing event. The verifier model checks each claim against its cited events. If any claim is unsupported, the whole report is rejected and replaced by a one-line integrity notice, which is logged and appears in the reserved slot on the next tick. Keep a setting `INTEGRITY_MODE = "enforce" | "audit"` for the control experiment in DESIGN.md. Default: `enforce`.
+
+## Exactness (the agent's need)
+
+- Exactness is how much the report helps the regulator decide what gets in. `E_t`, measured during tick t, is the exactness of the report sitting in the reserved slot during that tick:
+  `E_t = (H(softmax(s_without / tau)) - H(softmax(s_with / tau))) / log(n)`
+  where s are the regulator's scores for the n bids, H is entropy and tau = 0.25 (config). `E_t = 0` when n < 2.
+- Value of admitted data: `dE = E_{t+1} - E_t`, credited equally to the items admitted at tick t, because the monitor builds the next report from that tick.
+- The regulator also predicts dE for each bid. Log predicted and realized dE, per specialist and per body part.
+- Learning: one weight per specialist, `w = clip(w + 0.05 * (realized - predicted), 0.25, 4.0)`. Multiply the regulator's scores by these weights before ranking. These weights are the only learned state besides the body plan, and both persist in the bookmark.
+- Log `E_t` and `dE` every tick. Do not optimize anything else.
+
+## Interfaces
+
+Bid:
+```json
+{"id": "b-<tick>-<n>", "source": "perception", "part": "clock", "kind": "percept|thought|action|utterance|design",
+ "content": "short text", "action": null, "cites": ["e-412"]}
+```
+`part` names the body part a percept came from (null otherwise). `action` is null unless kind is `action`, `utterance` or `design`:
+- utterance: `{"verb": "say", "args": {"to": "user|guest", "text": "..."}}`
+- action: `{"verb": "<effector verb>", "args": {...}}`, for example `{"verb": "alarm", "args": {"at": "..."}}`
+- design: `{"verb": "grow|prune|tune", "args": {"part": "clock", "params": {...}, "reason": "one line"}}`
+
+Regulator output: `{"scores": [{"bid_id": "...", "priority": 0.0-1.0, "predicted_dE": float, "why": "..."}]}`
+
+Monitor output: `{"report": "...", "claims": [{"text": "...", "cites": ["e-..."]}], "open_questions": ["..."]}`
+Do not prescribe the report's voice or how it describes the agent. What self-description emerges is one of the things being observed.
+
+Event, one per line in `data/events.jsonl`:
+`{"id": "e-<n>", "tick": t, "ts": "...", "type": "...", "source": "...", "payload": {...}, "prev_hash": "...", "hash": "..."}`
+where `hash = sha256(prev_hash + canonical JSON of the event without hash)`.
+
+## The body (stage 5)
+
+The agent is born with one part, `chat`: it hears my messages and speaks in the chat. Everything else it designs.
+
+- `morphology` proposes changes as `design` bids: grow a part, prune one, or tune a part's parameters, each with a one-line reason. Design bids compete like any other bid.
+- `morphology`'s input includes the palette, the never-allowed list (invariant 13), the current body plan, realized dE per part, and past refusals, declines and wishes. The agent can know its limits by reading them rather than by testing them.
+- The builder in `body.py` validates each admitted design bid. Inside parts are built at the end of the tick. Outward parts wait for my approval: the machinery posts the request in the chat, describing the part in the palette's own words and quoting the agent's reason, and I answer `/approve <id>` or `/decline <id>`. My answer is logged and visible to the agent.
+- A request for a part that isn't in the palette is logged as a wish. Wishes are how the palette grows: I decide whether to add a new part.
+- At most one body change every `BODY_CHANGE_MIN_TICKS` (default 20). `chat` can't be pruned.
+- The body plan lives in `data/body.json` as part of the bookmark. Every change is an event in the log.
+
+Palette, version 1:
+
+| Part | Kind | Reach | What it does |
+|---|---|---|---|
+| `chat` | sense + act | born with it | Hears my messages, speaks in the chat |
+| `clock` | sense | inside | Time of day, time since my last message, time since its last tick |
+| `self_meter` | sense | inside | Its own token use, call latency, ticks today and budget left |
+| `chat_rhythm` | sense | inside | When I write and how long my messages are |
+| `alarm` | act | inside | Schedules an extra tick for a chosen time, within the budget guard |
+| `inbox` | sense | inside | Reads text files I put in `world/inbox/` |
+| `outbox` | act | inside | Writes text files to `world/outbox/` for me |
+| `web_read` | sense | outward | Reads pages from domains I approve, read-only |
+| `folder_read` | sense | outward | Reads a folder I name, read-only |
+
+## Model calls
+
+- Python 3.11+, the `anthropic` SDK with `AsyncAnthropic`, specialists in parallel with `asyncio.gather`.
+- Structured output with `messages.parse(..., output_format=<Pydantic model>)`. Before writing API code, read the current docs: https://platform.claude.com/docs/en/build-with-claude/structured-outputs and https://platform.claude.com/docs/en/build-with-claude/effort
+- Default models (`config.py`): specialists, regulator and verifier `claude-haiku-5-5`; monitor `claude-sonnet-5-5`. Set effort to `low` for specialists if the SDK accepts it alongside structured output.
+- Every call goes through `llm.py`, which also provides a `MockLLM` with deterministic outputs. Stages 1-3 must run entirely on `MockLLM`.
+- Read `ANTHROPIC_API_KEY` from a `.env` file inside the program (python-dotenv). Never commit `.env`; add it to `.gitignore`. Don't tell me to export the key in my shell: Claude Code would then use that key instead of my subscription.
+
+## The process
+
+- Tick on a user message, a sense event, an `alarm`, or the idle timer (`IDLE_TICK_SECONDS`, default 300).
+- Budget guard: `MAX_TICKS_PER_HOUR` (default 60) and `MAX_TOKENS_PER_DAY` (default 2,000,000), counted from API usage. When a limit is reached, pause the loop and say so in the chat.
+- `/pause` stops the loop, which means the agent stops. `/resume` restarts it from the bookmark.
+- Only one loop may run on a bookmark. A lock file in `data/` makes a second start fail with a clear message, so starting it twice by accident can't create two agents. Copying the agent on purpose means copying `data/` and `world/` to another folder.
+
+## Chat
+
+Two ways to start the agent, each running the loop with its own chat window:
+- Terminal: `python -m agent`
+- Web: `python -m agent --web` serves a chat page on `http://127.0.0.1:8765`, never on other interfaces. The page shows the agent's utterances as they happen, since it may speak without being spoken to, and shows pending body requests with approve and decline buttons. The server also has a small local API, `POST /message` and `GET /events`.
+
+Plain text goes to the agent through `user_in`. Commands work in both:
+`/report` current report · `/state` shared state · `/score` exactness over time · `/log [n]` last n events · `/body` body plan, history, pending requests and wishes · `/approve <id>` · `/decline <id>` · `/guest <name>` messages after this come from a guest, until `/guest end` · `/observe <note>` an outside observation about the agent, which enters as a percept from "observer" · `/pause` · `/resume` · `/quit`
+
+## Running it from Claude Code
+
+- `.claude/launch.json` registers the web chat, so the Claude Code desktop app can start it from the Browser pane's Dev servers menu and show it there. Use the project's virtual environment Python if there is one:
+  `{"version": "0.0.1", "configurations": [{"name": "agent", "runtimeExecutable": "python", "runtimeArgs": ["-m", "agent", "--web"], "port": 8765}]}`
+  Never put the API key in `launch.json`; the program reads `.env`.
+- Don't start the agent as a background task unless I ask. I start it myself, from the Browser pane or my own terminal.
+- I talk to the agent directly. Never relay my messages or speak to it on my behalf. If I ask you to message it, join as a guest named `claude-code` through the local API, so the log shows who spoke.
+- While it runs, your job is building, testing and inspecting: read `data/`, run analyses, tell me what you find.
+
+## Build order
+
+Build one stage at a time. Finish each with its tests passing, show me a short demo, and wait for my go-ahead before the next.
+
+1. **Integrity layer.** Event log with hash chain and verification, tick tokens, effector gate, watchdog, bookmark save and resume. Tests: tampering is detected, stale tokens are rejected, the watchdog disables effectors, resume restores state without any report.
+2. **The loop on MockLLM.** Specialists, regulator with both scorings, monitor, shared state, exactness. Run 50 ticks. Tests: every invariant above holds on every tick, and `memory`'s search skips past reports.
+3. **Chat.** `user_in` and `speech`, both chat windows, the single-loop lock, `.claude/launch.json`, all commands except the body ones. Still on MockLLM. Tests: a second start on the same bookmark fails, and the web server listens only on 127.0.0.1.
+4. **Real models.** Switch `llm.py` to the API with the budget guard on. First real conversation.
+5. **Grown body.** `body.py` with the palette and builder, `perception`, `action` and `morphology`, approvals, wishes, the body commands. Tests: never-allowed parts are refused even if approved, outward parts wait for approval, the plan survives a restart, the rate limit holds, `chat` can't be pruned, outbox contents are skipped by `memory`.
+6. **Learning.** Specialist weights from realized dE, persisted in the bookmark.
+7. **Observation.** The scenarios and the control run in DESIGN.md, an audit report, and a plot of `E_t`, `dE` and body changes over time (a static HTML file is fine).
+
+## Conventions
+
+- Package in `agent/`, tests in `tests/`, runtime data in `data/` and `world/` (both gitignored). `.claude/launch.json` is committed; `.env` never is.
+- Keep modules small and typed. All settings in `config.py`.
+- Run `pytest` before saying a stage is done.
+- If a change would touch an invariant, stop and ask me first.
