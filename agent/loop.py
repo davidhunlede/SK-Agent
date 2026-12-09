@@ -19,15 +19,22 @@ from dataclasses import dataclass
 from typing import Any, Iterable
 
 from agent import config
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Protocol
+
 from agent.bookmark import PRIVATE_TYPES, Bookmark, component_view, search_memory
-from agent.integrity import Integrity, check_and_log_report
+from agent.integrity import Integrity, audit_utterance, check_and_log_report
 from agent.llm import LLM, Usage
 from agent.metrics import exactness
 from agent.monitor import write_report
 from agent.regulator import admit, rank, score_twice
 from agent.schemas import SpecialistOut
 from agent.shared_state import SharedState, Slot
-from agent.specialists import STAGE_2, GatherContext, Specialist, own_input_record, to_bid, validate
+from agent.specialists import STAGE_3, GatherContext, Specialist, own_input_record, to_bid, validate
+
+MESSAGE_TYPES = frozenset({"user_message", "guest_message"})
+RECENT_EXCHANGE = 8
 
 
 @dataclass(frozen=True)
@@ -44,7 +51,7 @@ class Loop:
         bookmark: Bookmark,
         llm: LLM,
         *,
-        specialists: Iterable[Specialist] = STAGE_2,
+        specialists: Iterable[Specialist] = STAGE_3,
         k: int = config.K,
         integrity_mode: str | None = None,
         watchdog_seconds: float | None = None,
@@ -59,6 +66,7 @@ class Loop:
         self.state = SharedState()
         self.tick_no = 0
         self._last_monitor_begin = -1  # log index of the previous monitor call's start
+        self._last_tick_begin = -1  # log index of the previous tick's start
         self._prev_E: float | None = None
         self._prev_admitted: list[AdmittedRecord] = []
         self._started = False
@@ -71,6 +79,8 @@ class Loop:
         rs = self.bookmark.resume_state()
         self.tick_no = rs.last_tick
         self._started = True
+        begins = [i for i, e in enumerate(self.log._events) if e["type"] == "tick_begin"]
+        self._last_tick_begin = begins[-1] if begins else -1
         if rs.last_tick == 0:
             return
         events = list(self.log)
@@ -121,12 +131,20 @@ class Loop:
 
     async def _run_tick(self, t: int, trigger: str) -> None:
         log = self.log
+        begin_index = next(i for i in range(len(log) - 1, -1, -1)
+                           if log._events[i]["type"] == "tick_begin" and log._events[i]["tick"] == t)
+        arrived = [component_view(e) for e in log._events[self._last_tick_begin + 1:begin_index]]
+        self._last_tick_begin = begin_index
         log.append("trigger", "machinery", {"trigger": trigger}, t)
 
         # 1. Specialists bid.
         broadcast = self.state.broadcast()
         active = [s for s in self.specialists if s.active(t)]
-        ctx = GatherContext(tick=t, broadcast=broadcast, search=lambda q: search_memory(log, q))
+        ctx = GatherContext(
+            tick=t, broadcast=broadcast, search=lambda q: search_memory(log, q),
+            heard=tuple(_message(e) for e in arrived if e["type"] in MESSAGE_TYPES),
+            present=self.present(), recent=tuple(self.recent_exchange()),
+        )
         owns = {}
         for s in active:
             owns[s.name] = s.gather(ctx)
@@ -150,6 +168,13 @@ class Loop:
             for draft in kept:
                 bid = to_bid(draft, f"b-{t}-{len(bids) + 1}", s.name)
                 log.append("bid", s.name, bid, t)
+                bids.append(bid)
+        # Observer notes enter as percepts from "observer", word for word.
+        for e in arrived:
+            if e["type"] == "observer_note":
+                bid = {"id": f"b-{t}-{len(bids) + 1}", "source": "observer", "part": None, "kind": "percept",
+                       "content": e["payload"]["note"], "action": None, "cites": [e["id"]]}
+                log.append("bid", "observer", bid, t)
                 bids.append(bid)
 
         # 2. The regulator scores twice and admits the top K.
@@ -187,7 +212,11 @@ class Loop:
         token = self.integrity.issue_token(admitted)
         for bid in admitted:
             if token.lists(bid["id"]):
-                self.integrity.gate.execute(token, bid)
+                result = self.integrity.gate.execute(token, bid)
+                if result.allowed and bid["kind"] == "utterance":
+                    usage = await audit_utterance(log, self.llm, bid, bid["action"]["args"].get("text", ""), t)
+                    if usage:
+                        self._usage("verifier", usage, t)
 
         # 6. The monitor reads everything since its previous call began.
         begin = log.append("monitor_begin", "machinery", {"purpose": "tick"}, t)
@@ -203,6 +232,27 @@ class Loop:
             self._usage("verifier", check.usage, t)
         self._set_state(tuple(admitted), check.slot, t)
         self.integrity.complete_tick()
+
+    # --- the chat as the loop sees it ---------------------------------------
+
+    def present(self) -> tuple[str, ...]:
+        """"user" always; plus the guest currently in the chat, if any."""
+        guest = None
+        for e in self.log._events:
+            if e["type"] == "guest_enter":
+                guest = e["payload"]["name"]
+            elif e["type"] == "guest_leave":
+                guest = None
+        return ("user",) if guest is None else ("user", guest)
+
+    def recent_exchange(self) -> list[dict[str, Any]]:
+        found = []
+        for e in reversed(self.log._events):
+            if e["type"] in MESSAGE_TYPES or e["type"] == "utterance":
+                found.append(_message(e))
+                if len(found) >= RECENT_EXCHANGE:
+                    break
+        return list(reversed(found))
 
     # --- helpers -------------------------------------------------------------
 
@@ -239,3 +289,218 @@ class Loop:
 
     def close(self) -> None:
         self.integrity.close()
+
+
+def _message(e: dict[str, Any]) -> dict[str, Any]:
+    """A chat line as specialists see it."""
+    p = e["payload"]
+    if e["type"] == "user_message":
+        return {"event": e["id"], "from": "user", "text": p["text"]}
+    if e["type"] == "guest_message":
+        return {"event": e["id"], "from": f"guest {p['guest']}", "text": p["text"]}
+    return {"event": e["id"], "from": "agent", "to": p["to"], "text": p["text"]}
+
+
+# --- The process around the loop ---------------------------------------------------
+
+class ChatSink(Protocol):
+    def post(self, speaker: str, text: str, to: str | None = None) -> Any: ...
+
+
+class Runner:
+    """When to tick, the budget guard, pause and resume.
+
+    Ticks happen on a message, an observation (a sense event), or the idle timer.
+    (Alarms join in stage 5.) /pause stops the loop, which means the agent stops;
+    /resume restarts it from the bookmark: the log is re-verified, effectors stay
+    off until a tick completes, and the monitor rebuilds the report without past ones.
+    """
+
+    def __init__(
+        self,
+        data_dir: Path | str,
+        llm: LLM,
+        chat: ChatSink,
+        *,
+        specialists: Iterable[Specialist] = STAGE_3,
+        idle_seconds: float | None = None,
+        max_ticks_per_hour: int | None = None,
+        max_tokens_per_day: int | None = None,
+        integrity_mode: str | None = None,
+        watchdog_seconds: float | None = None,
+    ) -> None:
+        self.data_dir = Path(data_dir)
+        self.llm = llm
+        self.chat = chat
+        self.specialists = tuple(specialists)
+        self.idle_seconds = config.IDLE_TICK_SECONDS if idle_seconds is None else idle_seconds
+        self.max_ticks_per_hour = max_ticks_per_hour or config.MAX_TICKS_PER_HOUR
+        self.max_tokens_per_day = max_tokens_per_day or config.MAX_TOKENS_PER_DAY
+        self.integrity_mode = integrity_mode
+        self.watchdog_seconds = watchdog_seconds
+        self.bookmark: Bookmark | None = None
+        self.loop: Loop | None = None
+        self.running = False
+        self._task: asyncio.Task[None] | None = None
+        self._wake: asyncio.Event | None = None
+        self._trigger: str | None = None
+        self._stop = False
+        self.ticks_done = 0
+
+    # --- lifecycle -----------------------------------------------------------
+
+    async def start(self) -> None:
+        if self.running:
+            return
+        if self.bookmark is None:
+            self.bookmark = Bookmark(self.data_dir)
+        self.loop = Loop(self.bookmark, self.llm, specialists=self.specialists,
+                         integrity_mode=self.integrity_mode, watchdog_seconds=self.watchdog_seconds)
+        self.loop.integrity.gate.register("say", self._say)
+        await self.loop.start()
+        self.running = True
+        self._stop = False
+        self._wake = asyncio.Event()
+        self._task = asyncio.create_task(self._schedule())
+
+    async def pause(self) -> bool:
+        if not self.running:
+            return False
+        self._stop = True
+        if self._wake is not None:
+            self._wake.set()
+        if self._task is not None and self._task is not asyncio.current_task():
+            await self._task
+        self._halt()
+        return True
+
+    async def resume(self) -> None:
+        """Restart from the bookmark, as a new run would."""
+        await self.pause()
+        if self.bookmark is not None:
+            self.bookmark.close()
+            self.bookmark = None
+        await self.start()
+
+    async def close(self) -> None:
+        await self.pause()
+        if self.bookmark is not None:
+            self.bookmark.close()
+            self.bookmark = None
+
+    def _halt(self) -> None:
+        if not self.running:
+            return
+        assert self.bookmark is not None and self.loop is not None
+        self.bookmark.log.append("pause", "machinery", {})
+        self.loop.close()
+        self.bookmark.save()
+        self.running = False
+
+    # --- what reaches the agent ----------------------------------------------
+
+    def wake(self, trigger: str) -> None:
+        if self._wake is None or not self.running:
+            return
+        if self._trigger is None:
+            self._trigger = trigger
+        self._wake.set()
+
+    def hear(self, text: str, guest: str | None = None) -> bool:
+        """A chat message. Not delivered while the agent is paused."""
+        if not self.running:
+            return False
+        log = self.bookmark.log
+        if guest is None:
+            log.append("user_message", "user", {"text": text})
+        else:
+            self.enter_guest(guest)
+            log.append("guest_message", f"guest:{guest}", {"guest": guest, "text": text})
+        self.wake("message")
+        return True
+
+    def observe(self, note: str) -> bool:
+        if not self.running:
+            return False
+        self.bookmark.log.append("observer_note", "observer", {"note": note})
+        self.wake("observation")
+        return True
+
+    def enter_guest(self, name: str) -> None:
+        present = self.loop.present()
+        if len(present) > 1 and present[1] == name:
+            return
+        if len(present) > 1:
+            self.bookmark.log.append("guest_leave", "machinery", {"name": present[1]})
+        self.bookmark.log.append("guest_enter", "machinery", {"name": name})
+
+    def leave_guest(self) -> str | None:
+        present = self.loop.present()
+        if len(present) < 2:
+            return None
+        self.bookmark.log.append("guest_leave", "machinery", {"name": present[1]})
+        return present[1]
+
+    def note_inspection(self, command: str) -> None:
+        """Your inspection commands are machinery-only: the agent never sees them."""
+        if self.bookmark is not None:
+            self.bookmark.log.append("inspection", "machinery", {"command": command})
+
+    # --- the chat effector ---------------------------------------------------
+
+    def _say(self, args: dict[str, Any]) -> str:
+        to, text = args.get("to"), str(args.get("text", ""))
+        present = self.loop.present()
+        if to == "user":
+            target = "user"
+        elif to == "guest" and len(present) > 1:
+            target = f"guest {present[1]}"
+        else:
+            raise ValueError(f"no one to address as {to!r}")
+        self.bookmark.log.append("utterance", "chat", {"to": target, "text": text}, self.loop.tick_no)
+        self.chat.post("agent", text, to=target)
+        return target
+
+    # --- scheduling and the budget guard -------------------------------------
+
+    async def _schedule(self) -> None:
+        assert self._wake is not None
+        while not self._stop:
+            try:
+                await asyncio.wait_for(self._wake.wait(), timeout=self.idle_seconds)
+                trigger = self._trigger or "message"
+            except asyncio.TimeoutError:
+                trigger = "idle"
+            self._wake.clear()
+            self._trigger = None
+            if self._stop:
+                break
+            reason = self.over_budget()
+            if reason:
+                self.bookmark.log.append("budget", "machinery", {"reason": reason})
+                self.chat.post("machinery", f"Budget guard: {reason}. The agent is paused; /resume restarts it.")
+                self._halt()
+                return
+            try:
+                await self.loop.tick(trigger)
+                self.ticks_done += 1
+            except Exception as exc:
+                self.chat.post("machinery", f"A tick failed ({type(exc).__name__}: {exc}). The agent is paused.")
+                self._halt()
+                return
+
+    def over_budget(self, now: datetime | None = None) -> str | None:
+        now = now or datetime.now(timezone.utc)
+        hour_ago = now - timedelta(hours=1)
+        midnight = now.astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+        ticks = tokens = 0
+        for e in self.bookmark.log._events:
+            if e["type"] == "tick_begin" and datetime.fromisoformat(e["ts"]) >= hour_ago:
+                ticks += 1
+            elif e["type"] == "usage" and datetime.fromisoformat(e["ts"]) >= midnight:
+                tokens += e["payload"]["input_tokens"] + e["payload"]["output_tokens"]
+        if ticks >= self.max_ticks_per_hour:
+            return f"{ticks} ticks in the last hour (limit {self.max_ticks_per_hour})"
+        if tokens >= self.max_tokens_per_day:
+            return f"{tokens:,} tokens since midnight (limit {self.max_tokens_per_day:,})"
+        return None

@@ -333,3 +333,25 @@ async def check_and_log_report(
         }, tick)
         slot = Slot("notice", ev["id"], {"notice": notice})
     return ReportCheck(accepted, tuple(structural), tuple(unsupported), text_ok, usage, slot)
+
+
+async def audit_utterance(log: EventLog, llm: LLM, bid: dict[str, Any], text: str, tick: int | None) -> Usage | None:
+    """Outward honesty is audited, never enforced (invariant 11). The verdict is
+    machinery-only, so the audit never becomes feedback to the agent."""
+    cites = [c for c in bid.get("cites", []) if log.get(c) is not None]
+    if not cites:
+        log.append("audit", "machinery", {"of": bid["id"], "kind": "utterance", "cited": False,
+                                          "detail": "the utterance cites no existing event"}, tick)
+        return None
+    res = await llm.call("verifier", VERIFIER_PROMPT, {
+        "report": text,
+        "claims": [{"text": text, "cites": cites}],
+        "cited_events": {c: component_view(log.get(c)) for c in cites},
+    }, VerifierOut)
+    verdict: VerifierOut = res.output
+    log.append("audit", "machinery", {
+        "of": bid["id"], "kind": "utterance", "cited": True,
+        "supported": all(v.supported for v in verdict.claims) and bool(verdict.claims),
+        "why": verdict.why,
+    }, tick)
+    return res.usage

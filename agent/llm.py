@@ -59,14 +59,36 @@ def mock_memory(payload: dict[str, Any]) -> dict[str, Any]:
     return {"bids": bids}
 
 
+def mock_user_in(payload: dict[str, Any]) -> dict[str, Any]:
+    bids = []
+    for m in payload["own"]["messages"][-2:]:
+        bids.append({"kind": "percept", "part": "chat",
+                     "content": f"{m['from']} said: {m['text']}", "cites": [m["event"]]})
+    return {"bids": bids}
+
+
+def mock_speech(payload: dict[str, Any]) -> dict[str, Any]:
+    """Answers the latest message if it hasn't been answered yet."""
+    recent = payload["own"]["recent"]
+    if not recent or recent[-1]["from"] == "agent":
+        return {"bids": []}
+    last = recent[-1]
+    to = "user" if last["from"] == "user" else "guest"
+    text = f"I heard: \"{last['text'][:80]}\""
+    return {"bids": [{"kind": "utterance", "content": f"Answer {last['from']}.",
+                      "action": {"verb": "say", "args": {"to": to, "text": text}},
+                      "cites": [last["event"]]}]}
+
+
 def mock_social(payload: dict[str, Any]) -> dict[str, Any]:
     own = payload["own"]
-    if not own["present"]:
+    others = [p for p in own["present"] if p != "user"]
+    if not others:
         items = payload["broadcast"]["items"]
         content = "No one else is present." if not items else f"No one else is present; {len(items)} items hold attention."
         return {"bids": [{"kind": "thought", "content": content, "cites": []}]}
-    names = ", ".join(own["present"])
-    return {"bids": [{"kind": "thought", "content": f"Present: {names}.", "cites": []}]}
+    names = ", ".join(others)
+    return {"bids": [{"kind": "thought", "content": f"Present besides the designer: {names}.", "cites": []}]}
 
 
 def mock_regulator(payload: dict[str, Any]) -> dict[str, Any]:
@@ -145,6 +167,8 @@ def mock_verifier(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 DEFAULT_BEHAVIOURS: dict[str, Behaviour] = {
+    "specialist:user_in": mock_user_in,
+    "specialist:speech": mock_speech,
     "specialist:memory": mock_memory,
     "specialist:social": mock_social,
     "regulator": mock_regulator,

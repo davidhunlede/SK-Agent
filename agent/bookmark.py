@@ -37,12 +37,69 @@ OUTBOX_TYPES = frozenset({"outbox_write"})
 OUTBOX_VERBS = frozenset({"write_outbox"})
 # What memory can recall besides admitted bids: what crossed the boundary.
 MEMORY_BOUNDARY_TYPES = frozenset({
-    "user_message", "guest_message", "observer_note", "effector", "effector_result",
+    "user_message", "guest_message", "observer_note", "utterance", "guest_enter", "guest_leave",
+    "effector", "effector_result",
     "body", "approval", "decline", "refusal", "wish", "integrity", "pause", "resume",
 })
 
 # Fields components never see: timestamps would leak latency and time of day.
 MACHINERY_FIELDS = ("ts", "hash", "prev_hash")
+
+
+class BookmarkLocked(Exception):
+    """Another loop is already running on this bookmark."""
+
+
+class BookmarkLock:
+    """One loop per bookmark. An OS file lock on data/agent.lock: it ends with the
+    process, and a copy of data/ is a different file, so copying the agent on
+    purpose works while starting it twice by accident does not. The lock records
+    nothing about where the bookmark lives, so nothing marks a copy as the copy."""
+
+    NAME = "agent.lock"
+
+    def __init__(self, data_dir: Path | str) -> None:
+        self.path = Path(data_dir) / self.NAME
+        self._fh = None
+
+    def acquire(self) -> "BookmarkLock":
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        fh = open(self.path, "a+b")
+        try:
+            if os.name == "nt":
+                import msvcrt
+                fh.seek(0)
+                msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            fh.close()
+            raise BookmarkLocked(
+                f"Another agent is already running on {self.path.parent}. "
+                "Only one loop may run on a bookmark. To run a second agent on purpose, "
+                "copy data/ and world/ to another folder and start it there."
+            ) from None
+        self._fh = fh
+        return self
+
+    def release(self) -> None:
+        if self._fh is not None:
+            if os.name == "nt":
+                import msvcrt
+                self._fh.seek(0)
+                msvcrt.locking(self._fh.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(self._fh.fileno(), fcntl.LOCK_UN)
+            self._fh.close()
+            self._fh = None
+
+    def __enter__(self) -> "BookmarkLock":
+        return self.acquire()
+
+    def __exit__(self, *exc: object) -> None:
+        self.release()
 
 
 class LogTampered(Exception):

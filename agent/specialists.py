@@ -2,8 +2,15 @@
 returning up to MAX_BIDS_PER_SPECIALIST bids. Components never touch files, the
 log or the body; `memory` is given a read-only search function.
 
-Stage 2 runs `memory` and `social`. Stage 3 adds `user_in` and `speech`;
-stage 5 adds `perception`, `action` and `morphology`.
+Own inputs:
+- `user_in` hears the chat: the messages that arrived since the last tick.
+- `speech` gets who it may address and the recent exchange, so it can answer in
+  the tick a message arrives. Messages are input from the world, not another
+  specialist's output, so the bottleneck (invariant 1) is untouched.
+- `memory` searches what was broadcast and what crossed the boundary.
+- `social` gets who is present and the recent exchange.
+
+Stage 5 adds `perception`, `action` and `morphology`.
 """
 from __future__ import annotations
 
@@ -27,8 +34,9 @@ class GatherContext:
     tick: int
     broadcast: dict[str, Any]
     search: Search
-    present: tuple[str, ...] = ()
-    recent: tuple[dict[str, Any], ...] = ()
+    heard: tuple[dict[str, Any], ...] = ()  # messages since the last tick
+    present: tuple[str, ...] = ("user",)  # "user" and any guest in the chat
+    recent: tuple[dict[str, Any], ...] = ()  # the last messages and utterances
 
 
 @dataclass(frozen=True)
@@ -60,9 +68,21 @@ def gather_social(ctx: GatherContext) -> dict[str, Any]:
     return {"present": list(ctx.present), "recent": list(ctx.recent)}
 
 
+def gather_user_in(ctx: GatherContext) -> dict[str, Any]:
+    return {"messages": list(ctx.heard)}
+
+
+def gather_speech(ctx: GatherContext) -> dict[str, Any]:
+    may_address = ["user"] + (["guest"] if len(ctx.present) > 1 else [])
+    return {"may_address": may_address, "present": list(ctx.present), "recent": list(ctx.recent)}
+
+
+USER_IN = Specialist("user_in", "user_in_v1", gather_user_in)
+SPEECH = Specialist("speech", "speech_v1", gather_speech)
 MEMORY = Specialist("memory", "memory_v1", gather_memory)
 SOCIAL = Specialist("social", "social_v1", gather_social)
 STAGE_2: tuple[Specialist, ...] = (MEMORY, SOCIAL)
+STAGE_3: tuple[Specialist, ...] = (USER_IN, SPEECH, MEMORY, SOCIAL)
 
 
 def own_input_record(name: str, own: dict[str, Any]) -> dict[str, Any]:

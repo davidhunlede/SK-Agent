@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import inspect
 from pathlib import Path
 from typing import Any
 
@@ -55,3 +57,13 @@ def run_tick(integ: Integrity, tick: int, bids: list[dict[str, Any]] | None = No
 
 def events_of(bm: Bookmark, type: str) -> list[dict[str, Any]]:
     return [e for e in bm.log if e["type"] == type]
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_pyfunc_call(pyfuncitem: pytest.Function) -> bool | None:
+    """Run `async def` tests in a fresh event loop (no plugin needed)."""
+    if inspect.iscoroutinefunction(pyfuncitem.obj):
+        args = {name: pyfuncitem.funcargs[name] for name in pyfuncitem._fixtureinfo.argnames}
+        asyncio.run(asyncio.wait_for(pyfuncitem.obj(**args), timeout=60))
+        return True
+    return None
