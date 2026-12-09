@@ -416,7 +416,7 @@ class Bookmark:
     def _write_json(self, name: str, obj: dict[str, Any]) -> None:
         tmp = self.dir / f".{name}.tmp"
         tmp.write_text(json.dumps(obj, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        with open(tmp, "rb") as fh:
+        with open(tmp, "r+b") as fh:  # Windows can only flush a handle open for writing
             os.fsync(fh.fileno())
         os.replace(tmp, self.dir / name)
 

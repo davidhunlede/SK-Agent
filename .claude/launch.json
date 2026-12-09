@@ -1,1 +1,1 @@
-{"version": "0.0.1", "configurations": [{"name": "agent", "runtimeExecutable": ".venv/bin/python", "runtimeArgs": ["-m", "agent", "--web"], "port": 8765}]}
+{"version": "0.0.1", "configurations": [{"name": "agent", "runtimeExecutable": ".venv/Scripts/python.exe", "runtimeArgs": ["-m", "agent", "--web"], "port": 8765}]}
