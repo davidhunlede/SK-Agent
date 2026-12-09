@@ -44,9 +44,14 @@ async def main(data: Path) -> None:
     runner = Runner(data, MockLLM(), hub, idle_seconds=30)
     commands = Commands(runner, hub)
     web = WebChat(commands, hub, port=0)
-    await web.start()
     await runner.start()
+    await web.start()
     p = web.port
+    log = runner.bookmark.log
+    trig = [e for e in log if e["type"] == "trigger"][0]
+    refused = [e["payload"]["reason"] for e in log if e["type"] == "effector" and e["tick"] == trig["tick"]]
+    print(f"0. Start-up tick {trig['tick']} ran (trigger {trig['payload']['trigger']!r}); "
+          f"effector attempts in it: {refused or 'none'}; effectors now on: {runner.loop.integrity.gate.enabled}")
     print(f"1. Web chat listening on {web.sockets} only")
 
     print("\n2. Talking through POST /message, reading GET /events")
@@ -61,7 +66,6 @@ async def main(data: Path) -> None:
             to = f" → {e['to']}" if e["to"] not in (None, "user") else ""
             print(f"   {e['speaker']}{to}: {e['text']}")
             shown = e["n"]
-    print("   (the first message got no reply: effectors stay off until the first tick completes)")
 
     print("\n3. A guest, named per message, as Claude Code would join")
     await http(p, "POST", "/message", {"text": "hi, I'm visiting", "guest": "claude-code"})

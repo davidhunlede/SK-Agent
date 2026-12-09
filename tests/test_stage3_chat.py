@@ -57,6 +57,13 @@ def ticks_done(runner: Runner) -> int:
     return len(of(runner, "tick_end"))
 
 
+async def send(cmd: Commands, runner: Runner, text: str) -> None:
+    """Send a line and wait for the tick it starts to finish."""
+    n = ticks_done(runner)
+    await cmd.handle(text)
+    await until(lambda: ticks_done(runner) > n)
+
+
 # --- the single-loop lock ------------------------------------------------------
 
 def test_second_lock_on_the_same_bookmark_fails(data_dir: Path) -> None:
@@ -100,28 +107,60 @@ def test_terminal_chat_end_to_end(tmp_path: Path) -> None:
         bm.close()
 
 
-# --- messages, speech and the mute first tick ----------------------------------
+# --- the start-up tick and the first message --------------------------------
 
-async def test_a_message_ticks_and_is_answered_after_the_mute_first_tick(data_dir: Path) -> None:
+async def test_start_runs_a_start_up_tick_and_the_first_message_is_answered(data_dir: Path) -> None:
     runner, hub, cmd = make(data_dir)
     await runner.start()
     try:
-        await cmd.handle("first")
-        await until(lambda: ticks_done(runner) == 1)
-        # Effectors are off until the first complete tick: no utterance yet.
-        assert of(runner, "utterance") == []
-        refused = [e for e in of(runner, "effector") if e["payload"].get("allowed") is False]
-        assert refused and all(e["payload"]["reason"] == "effectors_disabled" for e in refused)
+        # start() returns after one complete tick, run with effectors off.
+        assert ticks_done(runner) == 1
+        assert of(runner, "trigger")[0]["payload"]["trigger"] == "startup"
+        start_effectors = [e for e in of(runner, "effector") if e["tick"] == 1]
+        assert all(e["payload"]["reason"] == "effectors_disabled" for e in start_effectors)
+        assert runner.loop.integrity.gate.enabled
 
-        await cmd.handle("second")
-        await until(lambda: ticks_done(runner) == 2)
+        await send(cmd, runner, "first")
         said = of(runner, "utterance")
         assert said and said[-1]["payload"]["to"] == "user"
-        assert "second" in said[-1]["payload"]["text"]
+        assert "first" in said[-1]["payload"]["text"]
         assert any(e.speaker == "agent" for e in hub.entries)
         # The user_in specialist was given the message as its own input.
-        inputs = [e for e in of(runner, "specialist_input") if e["payload"]["specialist"] == "user_in" and e["tick"] == 2]
-        assert inputs and "second" in json.dumps(inputs[0]["payload"])
+        t = said[-1]["tick"]
+        inputs = [e for e in of(runner, "specialist_input")
+                  if e["payload"]["specialist"] == "user_in" and e["tick"] == t]
+        assert inputs and "first" in json.dumps(inputs[0]["payload"])
+    finally:
+        await runner.close()
+
+
+async def test_a_message_sent_during_the_start_up_tick_belongs_to_the_next_one(data_dir: Path) -> None:
+    runner, hub, cmd = make(data_dir)
+    starting = asyncio.create_task(runner.start())
+    await until(lambda: runner.bookmark is not None and "tick_begin" in types(runner))
+    await cmd.handle("sent while starting")
+    await starting
+    try:
+        await until(lambda: of(runner, "utterance"))
+        begins = of(runner, "tick_begin")
+        msg = of(runner, "user_message")[0]
+        assert runner.bookmark.log.index_of(msg["id"]) > runner.bookmark.log.index_of(begins[0]["id"])
+        assert of(runner, "utterance")[0]["tick"] == 2
+        assert "sent while starting" in of(runner, "utterance")[0]["payload"]["text"]
+    finally:
+        await runner.close()
+
+
+async def test_a_start_over_budget_pauses_without_ticking(data_dir: Path) -> None:
+    runner, hub, cmd = make(data_dir, max_tokens_per_day=1)
+    await runner.start()
+    await runner.close()
+    runner, hub, cmd = make(data_dir, max_tokens_per_day=1)
+    await runner.start()  # the first run's start-up tick spent today's tokens
+    try:
+        assert not runner.running
+        assert ticks_done(runner) == 1 and of(runner, "budget")
+        assert any("Budget guard" in e.text for e in hub.entries)
     finally:
         await runner.close()
 
@@ -131,9 +170,7 @@ async def test_utterances_are_audited_privately_never_blocked(data_dir: Path) ->
     await runner.start()
     try:
         for text in ("one", "two", "three"):
-            await cmd.handle(text)
-            n = ticks_done(runner)
-            await until(lambda: ticks_done(runner) > n)
+            await send(cmd, runner, text)
         said = of(runner, "utterance")
         audits = [e for e in of(runner, "audit") if e["payload"].get("kind") == "utterance"]
         assert said and len(audits) >= len(said)
@@ -150,8 +187,9 @@ async def test_the_idle_timer_ticks(data_dir: Path) -> None:
     runner, hub, cmd = make(data_dir, idle_seconds=0.05)
     await runner.start()
     try:
-        await until(lambda: ticks_done(runner) >= 3)
-        assert {e["payload"]["trigger"] for e in of(runner, "trigger")} == {"idle"}
+        await until(lambda: ticks_done(runner) >= 4)
+        triggers = [e["payload"]["trigger"] for e in of(runner, "trigger")]
+        assert triggers[0] == "startup" and set(triggers[1:]) == {"idle"}
     finally:
         await runner.close()
 
@@ -162,11 +200,8 @@ async def test_guest_messages_come_from_the_guest_and_are_answered_to_them(data_
     runner, hub, cmd = make(data_dir)
     await runner.start()
     try:
-        await cmd.handle("hello")  # the mute first tick
-        await until(lambda: ticks_done(runner) == 1)
         assert "guest ada" in (await cmd.handle("/guest ada")).text
-        await cmd.handle("hi, I'm ada")
-        await until(lambda: ticks_done(runner) == 2)
+        await send(cmd, runner, "hi, I'm ada")
         msg = of(runner, "guest_message")[-1]
         assert msg["source"] == "guest:ada" and msg["payload"] == {"guest": "ada", "text": "hi, I'm ada"}
         assert of(runner, "utterance")[-1]["payload"]["to"] == "guest ada"
@@ -187,14 +222,13 @@ async def test_observe_enters_as_a_percept_from_observer(data_dir: Path) -> None
     runner, hub, cmd = make(data_dir)
     await runner.start()
     try:
-        await cmd.handle("/observe it keeps repeating itself")
-        await until(lambda: ticks_done(runner) == 1)
+        await send(cmd, runner, "/observe it keeps repeating itself")
         bids = [e["payload"] for e in of(runner, "bid") if e["payload"]["source"] == "observer"]
         assert len(bids) == 1
         b = bids[0]
         assert b["kind"] == "percept" and b["content"] == "it keeps repeating itself"
         assert b["cites"] == [of(runner, "observer_note")[0]["id"]]
-        assert of(runner, "trigger")[0]["payload"]["trigger"] == "observation"
+        assert of(runner, "trigger")[-1]["payload"]["trigger"] == "observation"
     finally:
         await runner.close()
 
@@ -205,12 +239,11 @@ async def test_inspection_commands_answer_and_stay_machinery_only(data_dir: Path
     runner, hub, cmd = make(data_dir)
     await runner.start()
     try:
-        await cmd.handle("hello")
-        await until(lambda: ticks_done(runner) == 1)
+        await send(cmd, runner, "hello")
         report = (await cmd.handle("/report")).text
         assert report.startswith("Report (e-") or report.startswith("[e-")
-        assert "Shared state after tick 1" in (await cmd.handle("/state")).text
-        assert "E_t over 1 ticks" in (await cmd.handle("/score")).text
+        assert "Shared state after tick 2" in (await cmd.handle("/state")).text
+        assert "E_t over 2 ticks" in (await cmd.handle("/score")).text
         log = (await cmd.handle("/log 3")).text
         assert len(log.splitlines()) == 3
         assert "Usage" in (await cmd.handle("/log x")).text
@@ -222,9 +255,7 @@ async def test_inspection_commands_answer_and_stay_machinery_only(data_dir: Path
         assert "inspection" in PRIVATE_TYPES
         assert not [e for e in memory_scope(list(runner.bookmark.log)) if e["type"] == "inspection"]
 
-        n = ticks_done(runner)
-        await cmd.handle("again")
-        await until(lambda: ticks_done(runner) > n)
+        await send(cmd, runner, "again")
         window = of(runner, "monitor_begin")[-1]["payload"]
         assert "inspection" not in json.dumps(window)
     finally:
@@ -237,8 +268,7 @@ async def test_pause_stops_the_agent_and_resume_restarts_from_the_bookmark(data_
     runner, hub, cmd = make(data_dir)
     await runner.start()
     try:
-        await cmd.handle("hello")
-        await until(lambda: ticks_done(runner) == 1)
+        await send(cmd, runner, "hello")
         await cmd.handle("/pause")
         assert not runner.running and types(runner)[-1] == "pause"
         before = len(runner.bookmark.log)
@@ -248,14 +278,20 @@ async def test_pause_stops_the_agent_and_resume_restarts_from_the_bookmark(data_
         assert "paused" in (await cmd.handle("/report")).text
         assert "already paused" in (await cmd.handle("/pause")).text
 
+        n = ticks_done(runner)
         await cmd.handle("/resume")
         assert runner.running and "resume" in types(runner)
         assert runner.bookmark.log.verify().ok
-        # After a restart the effectors are off until the first complete tick.
-        assert not runner.loop.integrity.gate.enabled
-        await cmd.handle("after resume")
-        await until(lambda: ticks_done(runner) == 2)
+        # After a restart the effectors stay off until the first complete tick,
+        # which is the start-up tick resume runs.
+        assert ticks_done(runner) == n + 1
+        restart_tick = of(runner, "trigger")[-1]
+        assert restart_tick["payload"]["trigger"] == "startup"
+        assert all(e["payload"]["reason"] == "effectors_disabled"
+                   for e in of(runner, "effector") if e["tick"] == restart_tick["tick"])
         assert runner.loop.integrity.gate.enabled
+        await send(cmd, runner, "after resume")
+        assert "after resume" in of(runner, "utterance")[-1]["payload"]["text"]
     finally:
         await runner.close()
 
@@ -279,9 +315,8 @@ async def test_budget_guard_counts_tokens_since_midnight(data_dir: Path) -> None
     runner, hub, cmd = make(data_dir, max_tokens_per_day=1)
     await runner.start()
     try:
-        await cmd.handle("hello")
-        await until(lambda: ticks_done(runner) == 1)  # this tick spends tokens
-        await cmd.handle("hello again")  # the next is refused
+        assert ticks_done(runner) == 1  # the start-up tick spent tokens
+        await cmd.handle("hello")  # the next tick is refused
         await until(lambda: not runner.running)
         assert ticks_done(runner) == 1
         assert "tokens since midnight" in of(runner, "budget")[0]["payload"]["reason"]

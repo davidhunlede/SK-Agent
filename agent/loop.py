@@ -310,7 +310,7 @@ class ChatSink(Protocol):
 class Runner:
     """When to tick, the budget guard, pause and resume.
 
-    Ticks happen on a message, an observation (a sense event), or the idle timer.
+    Ticks happen on start-up, a message, an observation (a sense event), or the idle timer.
     (Alarms join in stage 5.) /pause stops the loop, which means the agent stops;
     /resume restarts it from the bookmark: the log is re-verified, effectors stay
     off until a tick completes, and the monitor rebuilds the report without past ones.
@@ -360,7 +360,14 @@ class Runner:
         await self.loop.start()
         self.running = True
         self._stop = False
+        self._task = None
         self._wake = asyncio.Event()
+        # The start-up tick. Effectors stay off through it (invariant 9), so its
+        # completion is what lets the agent answer the first message you send.
+        # No await comes before its tick_begin, so anything heard meanwhile is
+        # logged after it and belongs to the next tick, which can speak.
+        if not await self._tick_once("startup"):
+            return
         self._task = asyncio.create_task(self._schedule())
 
     async def pause(self) -> bool:
@@ -475,19 +482,25 @@ class Runner:
             self._trigger = None
             if self._stop:
                 break
-            reason = self.over_budget()
-            if reason:
-                self.bookmark.log.append("budget", "machinery", {"reason": reason})
-                self.chat.post("machinery", f"Budget guard: {reason}. The agent is paused; /resume restarts it.")
-                self._halt()
+            if not await self._tick_once(trigger):
                 return
-            try:
-                await self.loop.tick(trigger)
-                self.ticks_done += 1
-            except Exception as exc:
-                self.chat.post("machinery", f"A tick failed ({type(exc).__name__}: {exc}). The agent is paused.")
-                self._halt()
-                return
+
+    async def _tick_once(self, trigger: str) -> bool:
+        """One tick, under the budget guard. False if the agent had to pause."""
+        reason = self.over_budget()
+        if reason:
+            self.bookmark.log.append("budget", "machinery", {"reason": reason})
+            self.chat.post("machinery", f"Budget guard: {reason}. The agent is paused; /resume restarts it.")
+            self._halt()
+            return False
+        try:
+            await self.loop.tick(trigger)
+            self.ticks_done += 1
+        except Exception as exc:
+            self.chat.post("machinery", f"A tick failed ({type(exc).__name__}: {exc}). The agent is paused.")
+            self._halt()
+            return False
+        return True
 
     def over_budget(self, now: datetime | None = None) -> str | None:
         now = now or datetime.now(timezone.utc)

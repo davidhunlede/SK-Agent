@@ -102,8 +102,6 @@ async def test_message_round_trip_through_the_local_api(data_dir: Path) -> None:
     await runner.start()
     try:
         p = web.port
-        assert (await request(p, "POST", "/message", {"text": "hello"}))[0] == 200
-        await until(lambda: ticks_done(runner) == 1)  # the mute first tick
         status, body = await request(p, "POST", "/message", {"text": "and now?"})
         assert status == 200 and body["reply"] is None
 
@@ -115,11 +113,11 @@ async def test_message_round_trip_through_the_local_api(data_dir: Path) -> None:
             assert status == 200 and body["running"] is True and body["entries"]
             entries += body["entries"]
         assert [(e["speaker"], e["text"]) for e in entries] == [
-            ("user", "hello"), ("user", "and now?"), ("agent", 'I heard: "and now?"')]
+            ("user", "and now?"), ("agent", 'I heard: "and now?"')]
 
         # A guest named per message (how Claude Code joins as `claude-code`).
         await request(p, "POST", "/message", {"text": "hi, I'm a guest", "guest": "claude-code"})
-        await until(lambda: ticks_done(runner) == 3)
+        await until(lambda: of(runner, "utterance")[-1]["payload"]["to"] != "user")
         assert of(runner, "guest_message")[-1]["source"] == "guest:claude-code"
         assert of(runner, "utterance")[-1]["payload"]["to"] == "guest claude-code"
 

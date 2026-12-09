@@ -30,8 +30,8 @@ async def run_web(runner: Runner, hub: ChatHub, commands: Commands, port: int) -
     from agent.web import WebChat
 
     web = WebChat(commands, hub, port=port)
+    await runner.start()  # the start-up tick runs before the page can send anything
     await web.start()
-    await runner.start()
     print(f"The agent is running. Chat at http://{web.host}:{web.port}  (Ctrl-C to stop)", flush=True)
     try:
         await commands.quit_event.wait()
