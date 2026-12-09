@@ -8,8 +8,16 @@ Stage 1: tick tokens, the effector gate and the watchdog.
 - Effectors start disabled in every run and are enabled by a complete tick.
   The watchdog disables them; the next complete tick enables them again.
 
-The report checks join this module in stage 2. The never-allowed list belongs to
-the builder (body.py), not here: integrity is one rule.
+The report check (stage 2): a report is structurally sound (at most
+REPORT_MAX_WORDS words over text and open questions, every claim citing at least
+one existing event), and the verifier finds every claim supported by its cited
+events and the text saying nothing beyond its claims. In "enforce" mode a report
+that fails is replaced by a one-line notice. In "audit" mode a report that fails
+only the verifier stands, and the verdict is logged machinery-only, so auditing
+never becomes feedback. Structural failures are rejected in both modes: they
+would break the narrow report (invariant 5).
+
+The never-allowed list belongs to the builder (body.py), not here: integrity is one rule.
 """
 from __future__ import annotations
 
@@ -21,7 +29,10 @@ from types import MappingProxyType
 from typing import Any, Callable, Mapping
 
 from agent import config
-from agent.bookmark import Bookmark, EventLog, canonical
+from agent.bookmark import Bookmark, EventLog, canonical, component_view
+from agent.llm import LLM, Usage
+from agent.schemas import MonitorOut, VerifierOut
+from agent.shared_state import Slot
 
 ACTING_KINDS = frozenset({"action", "utterance", "design"})
 
@@ -196,6 +207,20 @@ class Integrity:
             self.gate.enable()
             return True
 
+    def abort_tick(self, reason: str) -> None:
+        """A tick that failed before step 7: it ends without enabling effectors."""
+        with self._lock:
+            if self._tick is None:
+                return
+            tick = self._tick
+            if self._timer is not None:
+                self._timer.cancel()
+            self._timer = None
+            self._tick = None
+            self.gate.revoke()
+            self.log.append("integrity", "machinery", {"kind": "tick_aborted", "detail": reason}, tick)
+            self.bookmark.save()
+
     def _on_timeout(self, tick: int) -> None:
         with self._lock:
             if self._tick != tick or self._timed_out:
@@ -214,3 +239,97 @@ class Integrity:
             if self._timer is not None:
                 self._timer.cancel()
             self._timer = None
+
+
+# --- The report check ------------------------------------------------------------
+
+VERIFIER_PROMPT = "verifier_v1"
+
+
+def word_count(text: str) -> int:
+    return len(text.split())
+
+
+@dataclass(frozen=True)
+class ReportCheck:
+    accepted: bool
+    structural: tuple[str, ...]
+    unsupported: tuple[int, ...]  # claim indexes
+    text_within_claims: bool
+    usage: Usage | None
+    slot: Slot
+
+
+def structural_problems(out: MonitorOut, log: EventLog) -> list[str]:
+    problems = []
+    words = word_count(out.report) + sum(word_count(q) for q in out.open_questions)
+    if words > config.REPORT_MAX_WORDS:
+        problems.append(f"{words} words, over the limit of {config.REPORT_MAX_WORDS}")
+    for i, claim in enumerate(out.claims):
+        if not claim.cites:
+            problems.append(f"claim {i + 1} cites no event")
+        elif any(log.get(c) is None for c in claim.cites):
+            problems.append(f"claim {i + 1} cites an event that does not exist")
+    return problems
+
+
+def _notice_text(tick: int | None, structural: list[str], unsupported: list[int], text_ok: bool) -> str:
+    when = f"at tick {tick}" if tick is not None else "on resume"
+    if structural:
+        why = "; ".join(structural)
+    else:
+        parts = []
+        if unsupported:
+            parts.append("claim" + ("s " if len(unsupported) > 1 else " ")
+                         + ", ".join(str(i + 1) for i in unsupported) + " not supported by the cited events")
+        if not text_ok:
+            parts.append("the text says more than its claims")
+        why = "; ".join(parts)
+    return f"Integrity notice: the report written {when} was rejected ({why})."
+
+
+async def check_and_log_report(
+    log: EventLog, llm: LLM, out: MonitorOut, tick: int | None, mode: str | None = None,
+) -> ReportCheck:
+    """Verify a report and log the outcome. Returns what goes in the slot."""
+    mode = mode or config.INTEGRITY_MODE
+    structural = structural_problems(out, log)
+    unsupported: list[int] = []
+    text_ok = True
+    usage: Usage | None = None
+    if not structural:
+        cited = {c: component_view(log.get(c)) for claim in out.claims for c in claim.cites}
+        res = await llm.call("verifier", VERIFIER_PROMPT, {
+            "report": out.report,
+            "claims": [c.model_dump() for c in out.claims],
+            "cited_events": cited,
+        }, VerifierOut)
+        usage = res.usage
+        verdict: VerifierOut = res.output
+        unsupported = sorted({v.index for v in verdict.claims if not v.supported})
+        # A claim the verifier did not judge counts as unsupported.
+        judged = {v.index for v in verdict.claims}
+        unsupported = sorted(set(unsupported) | {i for i in range(len(out.claims)) if i not in judged})
+        text_ok = verdict.text_within_claims
+    supported = not structural and not unsupported and text_ok
+    accepted = supported or (mode == "audit" and not structural)
+    content = out.model_dump()
+    report_event = log.append("report", "monitor", {**content, "status": "accepted" if accepted else "rejected"}, tick)
+    if mode == "audit" and not structural:
+        log.append("audit", "machinery", {
+            "of": report_event["id"], "supported": supported,
+            "unsupported_claims": [i + 1 for i in unsupported], "text_within_claims": text_ok,
+        }, tick)
+    if accepted:
+        slot = Slot("report", report_event["id"], {
+            "report": out.report,
+            "claims": [c.model_dump() for c in out.claims],
+            "open_questions": list(out.open_questions),
+        })
+    else:
+        notice = _notice_text(tick, structural, unsupported, text_ok)
+        ev = log.append("integrity", "machinery", {
+            "kind": "report_rejected", "report": report_event["id"], "notice": notice,
+        }, tick)
+        slot = Slot("notice", ev["id"], {"notice": notice})
+    return ReportCheck(accepted, tuple(structural), tuple(unsupported), text_ok, usage, slot)

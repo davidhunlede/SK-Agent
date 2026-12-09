@@ -29,9 +29,17 @@ EVENT_KEYS = frozenset({"id", "tick", "ts", "type", "source", "payload", "prev_h
 REPORT_TYPES = frozenset({"report"})
 # Machinery-only: resource data, budget notices, the designer's inspection
 # commands. Outside the trace and memory; `self_meter` reads usage once grown.
-PRIVATE_TYPES = frozenset({"usage", "budget", "inspection"})
+# Exactness metrics and audit verdicts are kept here too: the agent pursues its
+# need through the regulator, it is not shown the measure or graded by audits.
+PRIVATE_TYPES = frozenset({"usage", "budget", "inspection", "metrics", "credit", "audit"})
 # Outbox contents: skipped by memory.
 OUTBOX_TYPES = frozenset({"outbox_write"})
+OUTBOX_VERBS = frozenset({"write_outbox"})
+# What memory can recall besides admitted bids: what crossed the boundary.
+MEMORY_BOUNDARY_TYPES = frozenset({
+    "user_message", "guest_message", "observer_note", "effector", "effector_result",
+    "body", "approval", "decline", "refusal", "wish", "integrity", "pause", "resume",
+})
 
 # Fields components never see: timestamps would leak latency and time of day.
 MACHINERY_FIELDS = ("ts", "hash", "prev_hash")
@@ -63,6 +71,46 @@ def event_hash(event_without_hash: dict[str, Any]) -> str:
 def component_view(event: dict[str, Any]) -> dict[str, Any]:
     """An event as components may see it: no timestamp, no hashes."""
     return {k: copy.deepcopy(v) for k, v in event.items() if k not in MACHINERY_FIELDS}
+
+
+def memory_scope(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Events memory may recall: what entered the shared state, plus what crossed
+    the boundary. Never reports, outbox contents, machinery-only data, unadmitted
+    bids or other specialists' raw inputs and outputs (invariants 1 and 6)."""
+    admitted: set[str] = set()
+    for e in events:
+        if e["type"] == "admission":
+            admitted.update(e["payload"]["admitted"])
+    scope = []
+    for e in events:
+        t = e["type"]
+        if t in REPORT_TYPES or t in PRIVATE_TYPES or t in OUTBOX_TYPES:
+            continue
+        if t == "bid":
+            bid = e["payload"]
+            verb = (bid.get("action") or {}).get("verb")
+            if bid["id"] in admitted and verb not in OUTBOX_VERBS:
+                scope.append(e)
+        elif t in MEMORY_BOUNDARY_TYPES:
+            scope.append(e)
+    return scope
+
+
+def search_memory(log: "EventLog", query: str, limit: int = 5) -> list[dict[str, Any]]:
+    """Read-only search for `memory`. Newest first; an empty query returns the most recent."""
+    with log._lock:
+        events = list(log._events)
+    terms = [w for w in query.lower().split() if w]
+    hits = []
+    for e in reversed(memory_scope(events)):
+        if terms:
+            text = canonical(e["payload"]).decode("utf-8").lower()
+            if not any(term in text for term in terms):
+                continue
+        hits.append(component_view(e))
+        if len(hits) >= limit:
+            break
+    return hits
 
 
 @dataclass(frozen=True)

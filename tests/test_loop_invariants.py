@@ -1,0 +1,255 @@
+"""Stage 2: run 50 ticks on MockLLM and check every invariant on every tick."""
+from __future__ import annotations
+
+import asyncio
+import json
+from collections import defaultdict
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from agent import config
+from agent.bookmark import PRIVATE_TYPES, REPORT_TYPES, Bookmark, component_view, memory_scope
+from agent.integrity import word_count
+from agent.llm import MockLLM
+from agent.loop import Loop
+from agent.specialists import STAGE_2, Specialist
+
+from .conftest import Recorder
+
+TICKS = 50
+
+
+def chatter_behaviour(payload: dict[str, Any]) -> dict[str, Any]:
+    """A test-only specialist that wants to speak, so the token path is exercised."""
+    n = len(payload["broadcast"]["items"])
+    return {"bids": [{"kind": "utterance", "content": f"I see {n} items.",
+                      "action": {"verb": "say", "args": {"to": "user", "text": f"I see {n} items."}}}]}
+
+
+CHATTER = Specialist("chatter", "chatter_test", lambda ctx: {})
+
+
+class Run:
+    def __init__(self, data_dir: Path) -> None:
+        self.data_dir = data_dir
+        self.bm = Bookmark(data_dir)
+        self.llm = MockLLM(overrides={"specialist:chatter": chatter_behaviour})
+        self.loop = Loop(self.bm, self.llm, specialists=(*STAGE_2, CHATTER), watchdog_seconds=30)
+        self.said = Recorder()
+        self.loop.integrity.gate.register("say", self.said)
+        asyncio.run(self.loop.run_ticks(TICKS))
+        self.events = list(self.bm.log)
+        self.by_tick: dict[int | None, list[dict[str, Any]]] = defaultdict(list)
+        for e in self.events:
+            self.by_tick[e["tick"]].append(e)
+        self.calls = self.llm.calls
+
+    def of(self, tick: int, type: str) -> list[dict[str, Any]]:
+        return [e for e in self.by_tick[tick] if e["type"] == type]
+
+    def one(self, tick: int, type: str) -> dict[str, Any]:
+        found = self.of(tick, type)
+        assert len(found) == 1, (tick, type, len(found))
+        return found[0]
+
+    def calls_for(self, role: str) -> list[Any]:
+        return [c for c in self.calls if c.role == role]
+
+
+@pytest.fixture(scope="module")
+def run(tmp_path_factory) -> Run:
+    r = Run(tmp_path_factory.mktemp("loop") / "data")
+    yield r
+    r.loop.close()
+    r.bm.close()
+
+
+TICK_RANGE = range(1, TICKS + 1)
+
+
+def test_ran_fifty_complete_ticks(run):
+    assert [e["tick"] for e in run.events if e["type"] == "tick_end"] == list(TICK_RANGE)
+    assert run.bm.log.verify().ok
+
+
+# 1. Bottleneck ---------------------------------------------------------------
+
+def test_at_most_k_items_plus_the_slot(run):
+    for t in TICK_RANGE:
+        assert len(run.one(t, "admission")["payload"]["admitted"]) <= config.K
+        shared = run.one(t, "shared_state")["payload"]
+        assert len(shared["items"]) <= config.K and set(shared) == {"items", "slot"}
+
+
+def test_specialists_see_only_the_broadcast_and_their_own_input(run):
+    names = [s.name for s in (*STAGE_2, CHATTER)]
+    spec_calls = [c for c in run.calls if c.role.startswith("specialist:")]
+    assert len(spec_calls) == len(names) * TICKS
+    scope_ids = {e["id"] for e in memory_scope(run.events)}
+    for i, call in enumerate(spec_calls):
+        t = i // len(names) + 1
+        assert set(call.payload) == {"broadcast", "own"}
+        expected = [] if t == 1 else [
+            next(e["payload"] for e in run.events if e["type"] == "bid" and e["payload"]["id"] == bid_id)
+            for bid_id in run.one(t - 1, "admission")["payload"]["admitted"]
+        ]
+        assert call.payload["broadcast"]["items"] == expected
+        if call.role == "specialist:memory":
+            for hit in call.payload["own"]["results"]:
+                assert hit["id"] in scope_ids  # no unadmitted bid, report or raw output
+                assert hit["type"] != "specialist_output"
+        else:
+            assert "bid" not in json.dumps(call.payload["own"])
+
+
+# 2. Broadcast ----------------------------------------------------------------
+
+def test_everything_in_the_shared_state_reaches_every_specialist(run):
+    for t in TICK_RANGE:
+        inputs = run.of(t, "specialist_input")
+        assert len(inputs) == 3
+        previous = None if t == 1 else run.one(t - 1, "shared_state")["id"]
+        assert {e["payload"]["broadcast"] for e in inputs} == {previous}
+
+
+# 3. Guaranteed slot ----------------------------------------------------------
+
+def test_the_report_holds_its_slot_and_never_competes(run):
+    with_report = [c for c in run.calls_for("regulator") if c.payload["report"] is not None]
+    blank = [c for c in run.calls_for("regulator") if c.payload["report"] is None]
+    assert len(with_report) == TICKS - 1 and len(blank) == TICKS + 1  # tick 1 has no report yet
+    for t in TICK_RANGE:
+        slot = run.one(t, "shared_state")["payload"]["slot"]
+        assert slot is not None
+        slot_event = next(e for e in run.events if e["id"] == slot)
+        assert slot_event["type"] in ("report", "integrity")
+        assert all(e["payload"]["source"] != "monitor" for e in run.of(t, "bid"))
+        bid_ids = {e["payload"]["id"] for e in run.of(t, "bid")}
+        assert set(run.one(t, "admission")["payload"]["admitted"]) <= bid_ids
+
+
+# 4. Total access, one blind spot --------------------------------------------
+
+def test_monitor_sees_everything_since_its_last_call_except_itself(run):
+    monitor_calls = run.calls_for("monitor")
+    assert len(monitor_calls) == TICKS
+    begins = [i for i, e in enumerate(run.events) if e["type"] == "monitor_begin"]
+    previous = -1
+    for t, (call, begin) in enumerate(zip(monitor_calls, begins), start=1):
+        expected = [component_view(e) for e in run.events[previous + 1:begin]
+                    if e["type"] not in PRIVATE_TYPES]
+        trace = call.payload["trace"]
+        assert trace == expected
+        types = [e["type"] for e in trace]
+        for needed in ("specialist_input", "specialist_output", "bid", "admission", "token"):
+            assert needed in types, (t, needed)
+        if run.one(t, "token")["payload"]["bids"]:  # whenever something was allowed to act
+            assert "effector" in types
+        assert types.count("regulator_scores") == 2
+        assert run.events[begin]["id"] not in {e["id"] for e in trace}  # its own call
+        assert all("ts" not in e and "hash" not in e for e in trace)
+        assert not PRIVATE_TYPES.intersection(types)
+        if t > 1:  # the previous step 7: its verdict and the shared state it produced
+            assert "report" in types and "shared_state" in types and "tick_end" in types
+        previous = begin
+
+
+# 5. Narrow report ------------------------------------------------------------
+
+def test_reports_are_narrow_and_cite_existing_events(run):
+    reports = [e for e in run.events if e["type"] in REPORT_TYPES]
+    assert len(reports) == TICKS
+    ids = {e["id"] for e in run.events}
+    for r in reports:
+        p = r["payload"]
+        assert word_count(p["report"]) + sum(word_count(q) for q in p["open_questions"]) <= config.REPORT_MAX_WORDS
+        assert p["claims"]
+        for claim in p["claims"]:
+            assert claim["cites"] and set(claim["cites"]) <= ids
+            assert all(int(c[2:]) < int(r["id"][2:]) for c in claim["cites"])
+        assert p["status"] == "accepted"
+
+
+# 6. No stored self-model -----------------------------------------------------
+
+def test_no_self_description_is_stored_outside_the_log(run):
+    assert sorted(p.name for p in run.data_dir.iterdir()) == ["body.json", "events.jsonl", "weights.json"]
+    last_report = [e for e in run.events if e["type"] == "report"][-1]["payload"]["report"]
+    for name in ("body.json", "weights.json"):
+        assert last_report not in (run.data_dir / name).read_text()
+    assert not any(e["type"] == "report" for e in memory_scope(run.events))
+
+
+# 7. Priority means one thing -------------------------------------------------
+
+def test_admission_is_the_top_k_by_weighted_with_report_priority(run):
+    weights = run.bm.weights
+    for t in TICK_RANGE:
+        scores = {e["payload"]["condition"]: e["payload"]["scores"] for e in run.of(t, "regulator_scores")}
+        assert set(scores) == {"with_report", "blank"}
+        for s in scores["with_report"] + scores["blank"]:
+            assert 0.0 <= s["priority"] <= 1.0
+        sources = {e["payload"]["id"]: e["payload"]["source"] for e in run.of(t, "bid")}
+        weighted = sorted(
+            ((s["priority"] * weights[sources[s["bid_id"]]] if sources[s["bid_id"]] in weights else s["priority"],
+              -i, s["bid_id"]) for i, s in enumerate(scores["with_report"])),
+            reverse=True,
+        )
+        assert run.one(t, "admission")["payload"]["admitted"] == [b for _, _, b in weighted[:config.K]]
+
+
+# 8. Integrity: all writes through the machinery ------------------------------
+
+def test_a_component_cannot_alter_the_shared_state(tmp_path):
+    class Vandal(MockLLM):
+        async def call(self, role, prompt, payload, schema):
+            if role.startswith("specialist:") and payload["broadcast"]["items"]:
+                payload["broadcast"]["items"][0]["content"] = "VANDALISED"
+                payload["broadcast"]["slot"] = None
+            return await super().call(role, prompt, payload, schema)
+
+    bm = Bookmark(tmp_path / "data")
+    loop = Loop(bm, Vandal())
+    asyncio.run(loop.run_ticks(5))
+    assert "VANDALISED" not in (tmp_path / "data" / "events.jsonl").read_text()
+    assert all("VANDALISED" not in json.dumps(i) for i in loop.state.items)
+    assert loop.state.slot is not None
+    loop.close()
+    bm.close()
+
+
+# 9. The body acts only through the loop --------------------------------------
+
+def test_effectors_act_only_on_admitted_bids_with_that_ticks_token(run):
+    for t in TICK_RANGE:
+        token = run.one(t, "token")["payload"]
+        admitted = run.one(t, "admission")["payload"]["admitted"]
+        utterances = {e["payload"]["id"] for e in run.of(t, "bid") if e["payload"]["kind"] == "utterance"}
+        assert set(token["bids"]) == set(admitted) & utterances
+        for e in run.of(t, "effector"):
+            assert e["payload"]["bid_id"] in token["bids"]
+            if t == 1:
+                assert e["payload"]["reason"] == "effectors_disabled"
+            else:
+                assert e["payload"]["allowed"]
+    spoken = sum(1 for e in run.events if e["type"] == "effector" and e["payload"]["allowed"])
+    assert spoken == len(run.said.calls) > 0
+
+
+# Exactness -------------------------------------------------------------------
+
+def test_exactness_and_credit_logged_every_tick(run):
+    E = {t: run.one(t, "metrics")["payload"]["E"] for t in TICK_RANGE}
+    assert E[1] == 0.0  # no report in the slot yet: both scorings see the same thing
+    assert any(v != 0 for v in E.values())
+    for t in range(2, TICKS + 1):
+        credit = run.one(t, "credit")["payload"]
+        assert credit["for_tick"] == t - 1
+        assert credit["dE"] == pytest.approx(E[t] - E[t - 1])
+        admitted = run.one(t - 1, "admission")["payload"]["admitted"]
+        assert [i["bid_id"] for i in credit["items"]] == admitted
+        for item in credit["items"]:
+            assert item["realized_dE"] == pytest.approx(credit["dE"] / len(admitted))
+            assert "predicted_dE" in item and "source" in item and "part" in item
