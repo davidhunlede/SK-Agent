@@ -34,7 +34,11 @@ async def run_web(runner: Runner, hub: ChatHub, commands: Commands, port: int) -
     web = WebChat(commands, hub, port=port)
     await runner.start()  # the start-up tick runs before the page can send anything
     await web.start()
-    print(f"The agent is running. Chat at http://{web.host}:{web.port}  (Ctrl-C to stop)", flush=True)
+    from agent.web import codespace_host
+
+    forwarded = codespace_host(web.port)
+    where = f"https://{forwarded}" if forwarded else f"http://{web.host}:{web.port}"
+    print(f"The agent is running. Chat at {where}  (Ctrl-C to stop)", flush=True)
     try:
         await commands.quit_event.wait()
     finally:

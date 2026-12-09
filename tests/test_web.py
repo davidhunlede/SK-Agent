@@ -126,3 +126,31 @@ async def test_message_round_trip_through_the_local_api(data_dir: Path) -> None:
     finally:
         await web.close()
         await runner.close()
+
+
+async def test_in_a_codespace_only_its_own_forwarded_address_is_allowed(
+        data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    runner, hub, cmd = make(data_dir)
+    web = WebChat(cmd, hub, port=0)
+    await web.start()
+    try:
+        p = web.port
+        mine = f"curly-train-abc123-{p}.app.github.dev"
+        # Outside a Codespace the forwarded address is refused like any other.
+        assert (await request(p, "GET", "/", host=mine))[0] == 403
+
+        monkeypatch.setenv("CODESPACES", "true")
+        monkeypatch.setenv("CODESPACE_NAME", "curly-train-abc123")
+        monkeypatch.setenv("GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN", "app.github.dev")
+        assert web.sockets and all(addr == "127.0.0.1" for addr, _ in web.sockets)  # still loopback only
+        assert (await request(p, "GET", "/", host=mine, origin=f"https://{mine}"))[0] == 200
+        # Another Codespace's address, another port, or a lookalike is still refused.
+        assert (await request(p, "GET", "/", host=f"someone-else-{p}.app.github.dev"))[0] == 403
+        assert (await request(p, "GET", "/", host=f"curly-train-abc123-9999.app.github.dev"))[0] == 403
+        assert (await request(p, "GET", "/", host=f"{mine}.evil.example"))[0] == 403
+        assert (await request(p, "POST", "/message", {"text": "hi"}, origin="https://evil.example"))[0] == 403
+
+        monkeypatch.setattr(config, "WEB_ALLOW_CODESPACE", False)
+        assert (await request(p, "GET", "/", host=mine))[0] == 403
+    finally:
+        await web.close()

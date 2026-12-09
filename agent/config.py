@@ -68,3 +68,6 @@ ENV_FILE = Path(".env")
 # --- Chat ---
 WEB_HOST = "127.0.0.1"  # never other interfaces
 WEB_PORT = 8765
+# Inside a GitHub Codespace, GitHub's private port forwarding delivers the page
+# under the Codespace's own address. Allow exactly that address, and only there.
+WEB_ALLOW_CODESPACE = True

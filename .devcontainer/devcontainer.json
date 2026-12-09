@@ -1,0 +1,9 @@
+{
+  "name": "self-knowing agent",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "postCreateCommand": "python -m venv .venv && .venv/bin/pip install -e '.[dev]'",
+  "forwardPorts": [8765],
+  "portsAttributes": {
+    "8765": {"label": "agent chat", "onAutoForward": "openBrowser"}
+  }
+}

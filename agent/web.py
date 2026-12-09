@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from dataclasses import asdict
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -25,6 +26,17 @@ MAX_BODY = 64 * 1024
 
 class NotLoopback(ValueError):
     pass
+
+
+def codespace_host(port: int) -> str | None:
+    """The address GitHub forwards this port to, when running in a Codespace.
+    The server still binds 127.0.0.1 only; GitHub's forwarding reaches it from
+    inside the Codespace, and only the Codespace's owner can open the address."""
+    name = os.environ.get("CODESPACE_NAME")
+    domain = os.environ.get("GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN")
+    if not (config.WEB_ALLOW_CODESPACE and os.environ.get("CODESPACES") == "true" and name and domain):
+        return None
+    return f"{name}-{port}.{domain}"
 
 
 def check_host(host: str) -> None:
@@ -57,7 +69,11 @@ class WebChat:
             await self.server.wait_closed()
 
     def _allowed_hosts(self) -> set[str]:
-        return {f"{LOOPBACK}:{self.port}", f"localhost:{self.port}"}
+        hosts = {f"{LOOPBACK}:{self.port}", f"localhost:{self.port}"}
+        forwarded = codespace_host(self.port)
+        if forwarded:
+            hosts.add(forwarded)
+        return hosts
 
     async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
