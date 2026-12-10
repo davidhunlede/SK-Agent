@@ -146,3 +146,24 @@ async def test_exactness_uses_the_regulators_own_scores(data_dir: Path) -> None:
             exactness(scores["with_report"], scores["blank"]))
     finally:
         await runner.close()
+
+
+
+async def test_the_world_proportion_reaches_the_regulator_and_is_logged(
+        data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(config, "WORLD_PROPORTION", 0.5)
+    seen: list[dict[str, Any]] = []
+
+    def spy(payload: dict[str, Any]) -> dict[str, Any]:
+        seen.append(payload)
+        return mock_regulator(payload)
+    runner, hub, cmd = make(data_dir)
+    runner.llm = MockLLM(overrides={"regulator": spy})
+    await runner.start()
+    try:
+        await send(cmd, runner, "hello")
+        assert seen and all(p["world_proportion"] == 0.5 for p in seen)
+        scored = of(runner, "regulator_scores")
+        assert scored and all(e["payload"]["world_proportion"] == 0.5 for e in scored)
+    finally:
+        await runner.close()

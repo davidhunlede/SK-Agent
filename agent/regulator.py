@@ -14,7 +14,7 @@ from agent import config
 from agent.llm import LLM, Usage
 from agent.schemas import RegulatorOut, Score
 
-PROMPT = "regulator_v1"
+PROMPT = "regulator_v2"
 
 
 @dataclass(frozen=True)
@@ -39,7 +39,8 @@ def _align(out: RegulatorOut, bids: list[dict[str, Any]]) -> tuple[tuple[Score, 
 
 async def score_twice(llm: LLM, bids: list[dict[str, Any]], slot_view: dict[str, Any] | None) -> tuple[Scoring, Scoring]:
     async def one(condition: str, report: dict[str, Any] | None) -> Scoring:
-        res = await llm.call("regulator", PROMPT, {"bids": bids, "report": report}, RegulatorOut)
+        res = await llm.call("regulator", PROMPT, {"bids": bids, "report": report,
+                                                   "world_proportion": config.WORLD_PROPORTION}, RegulatorOut)
         scores, missing = _align(res.output, bids)
         return Scoring(condition, scores, missing, res.usage)
 

@@ -243,7 +243,7 @@ class Integrity:
 
 # --- The report check ------------------------------------------------------------
 
-VERIFIER_PROMPT = "verifier_v1"
+VERIFIER_PROMPT = "verifier_v2"
 
 
 def word_count(text: str) -> int:

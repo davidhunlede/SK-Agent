@@ -34,6 +34,10 @@ WEIGHT_MAX = 4.0
 # It changes admission only: the regulator's scores, and so exactness, are its own.
 # None turns it off.
 USER_PRIORITY_FLOOR: float | None = 1.0
+# How much the agent wants to know the world, in proportion to its need to know
+# itself: 1.0 means equally. Given to the regulator in its input with every
+# scoring and logged with the scores. Stage 6 is to learn it (rule to be agreed).
+WORLD_PROPORTION: float = 1.0
 
 # --- Integrity ---
 INTEGRITY_MODE: Literal["enforce", "audit"] = "enforce"

@@ -11,7 +11,8 @@ Why the agent is built the way it is. Each section records a design decision and
 
 ## The need
 
-- The agent's only need is the most exact report of itself.
+- The agent's need is the most exact report of itself.
+- It also wants to know the world beyond itself, in proportion to that need (`WORLD_PROPORTION`, equal to begin with, to be learned). The regulator weighs both when it scores a bid; the want is given in words and is not measured.
 - A report is exact to the extent that it helps the regulator decide what gets into the shared state. The code measures this as how much sharper the regulator's ranking gets when it has the report.
 - The agent is not concerned with whether the regulator let the right or wrong thing in, only with how much the admitted data helps build the report.
 - So the loop is closed: data is admitted for what it adds to the report, and the report is good to the extent it helps choose the data. The world can't tell the agent it's wrong. It can only change the agent, and the monitor then has to report the change.

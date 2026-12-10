@@ -36,9 +36,10 @@ def role_of(body: dict[str, Any]) -> str:
     system = body["system"] if isinstance(body["system"], str) else body["system"][0]["text"]
     for name in PROMPTS:
         if PROMPTS[name] in system:
-            if name in (REGULATOR_PROMPT, MONITOR_PROMPT, VERIFIER_PROMPT):
-                return name.rsplit("_", 1)[0]
-            return "specialist:" + name.rsplit("_", 1)[0]
+            role = name.rsplit("_", 1)[0]
+            if role in ("regulator", "monitor", "verifier"):
+                return role
+            return "specialist:" + role
     raise AssertionError("unknown system prompt")
 
 
@@ -117,10 +118,21 @@ def test_every_prompt_the_components_name_exists() -> None:
         assert system_prompt(name).startswith(ARCHITECTURE)
 
 
-def test_the_regulator_is_told_the_one_meaning_of_priority() -> None:
+def test_the_regulator_is_told_what_priority_means() -> None:
     text = PROMPTS[REGULATOR_PROMPT]
-    assert "means one thing only" in text and "exactness" in text
+    assert "exactness" in text and "knowledge of the world" in text and "world_proportion" in text
     assert "from the designer" in text  # the designer's messages get no special weight
+
+
+def test_the_version_1_prompts_stay_as_they_were() -> None:
+    from agent.prompts import ARCHITECTURE_V1, ARCHITECTURE_V2
+    # Old events name the v1 prompts, so their text must still resolve unchanged.
+    assert "means one thing only" in PROMPTS["regulator_v1"]
+    assert system_prompt("memory_v1").startswith(ARCHITECTURE_V1)
+    assert "only need" in ARCHITECTURE_V1 and "only need" not in ARCHITECTURE_V2
+    assert "knowledge of the world" in system_prompt("memory_v2")
+    for n in ("user_in", "speech", "memory", "social", "monitor", "verifier"):
+        assert PROMPTS[f"{n}_v1"] == PROMPTS[f"{n}_v2"]
 
 
 # --- the key ------------------------------------------------------------------------
@@ -148,7 +160,7 @@ async def test_the_request_carries_the_key_from_the_file(tmp_path: Path, monkeyp
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-from-the-shell")
     api = FakeAPI()
     llm = AnthropicLLM(client=client_for(api, key="sk-from-the-file"))
-    await llm.call("specialist:memory", "memory_v1", {"own": {"query": "", "results": []}}, SpecialistOut)
+    await llm.call("specialist:memory", "memory_v2", {"own": {"query": "", "results": []}}, SpecialistOut)
     headers = api.requests[0]["headers"]
     sent = headers.get("x-api-key") or headers.get("authorization", "")
     assert "sk-from-the-file" in sent and "sk-from-the-shell" not in json.dumps(headers)
@@ -161,7 +173,7 @@ async def test_each_role_gets_its_model_effort_schema_and_prompt() -> None:
     llm = AnthropicLLM(client=client_for(api))
     payload = {"broadcast": {"items": [], "slot": None}, "own": {"messages": [
         {"event": "e-3", "from": "user", "text": "hello"}]}}
-    res = await llm.call("specialist:user_in", "user_in_v1", payload, SpecialistOut)
+    res = await llm.call("specialist:user_in", "user_in_v2", payload, SpecialistOut)
     assert isinstance(res.output, SpecialistOut) and res.output.bids
     assert res.usage.input_tokens == 100 and res.usage.output_tokens == 25 and res.usage.latency_ms >= 0
 
@@ -171,7 +183,7 @@ async def test_each_role_gets_its_model_effort_schema_and_prompt() -> None:
     assert body["output_config"]["effort"] == "low"
     fmt = body["output_config"]["format"]  # effort and the schema travel together
     assert fmt["type"] == "json_schema" and "bids" in fmt["schema"]["properties"]
-    assert PROMPTS["user_in_v1"] in (body["system"] if isinstance(body["system"], str) else body["system"][0]["text"])
+    assert PROMPTS["user_in_v2"] in (body["system"] if isinstance(body["system"], str) else body["system"][0]["text"])
     assert payload_of(body) == payload
     for banned in ("temperature", "top_p", "top_k", "thinking"):
         assert banned not in body
@@ -208,7 +220,7 @@ async def test_no_usable_output_raises(stop_reason: str) -> None:
     else:
         llm = AnthropicLLM(client=client_for(api))
     with pytest.raises((LLMError, pydantic.ValidationError, ValueError)):
-        await llm.call("specialist:memory", "memory_v1", {"own": {"query": "", "results": []}}, SpecialistOut)
+        await llm.call("specialist:memory", "memory_v2", {"own": {"query": "", "results": []}}, SpecialistOut)
 
 
 # --- the whole agent on the API client ----------------------------------------------

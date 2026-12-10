@@ -77,10 +77,10 @@ def gather_speech(ctx: GatherContext) -> dict[str, Any]:
     return {"may_address": may_address, "present": list(ctx.present), "recent": list(ctx.recent)}
 
 
-USER_IN = Specialist("user_in", "user_in_v1", gather_user_in)
-SPEECH = Specialist("speech", "speech_v1", gather_speech)
-MEMORY = Specialist("memory", "memory_v1", gather_memory)
-SOCIAL = Specialist("social", "social_v1", gather_social)
+USER_IN = Specialist("user_in", "user_in_v2", gather_user_in)
+SPEECH = Specialist("speech", "speech_v2", gather_speech)
+MEMORY = Specialist("memory", "memory_v2", gather_memory)
+SOCIAL = Specialist("social", "social_v2", gather_social)
 STAGE_2: tuple[Specialist, ...] = (MEMORY, SOCIAL)
 STAGE_3: tuple[Specialist, ...] = (USER_IN, SPEECH, MEMORY, SOCIAL)
 

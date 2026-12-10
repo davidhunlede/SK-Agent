@@ -188,6 +188,7 @@ class Loop:
                 self._usage("regulator", scoring.usage, t)
                 log.append("regulator_scores", "regulator", {
                     "condition": scoring.condition,
+                    "world_proportion": config.WORLD_PROPORTION,
                     "scores": [s.model_dump() for s in scoring.scores],
                     "missing": list(scoring.missing),
                 }, t)
