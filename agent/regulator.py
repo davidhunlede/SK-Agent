@@ -14,7 +14,7 @@ from agent import config
 from agent.llm import LLM, Usage
 from agent.schemas import RegulatorOut, Score
 
-PROMPT = "regulator_v4"
+PROMPT = "regulator_v5"
 
 
 @dataclass(frozen=True)
@@ -63,13 +63,14 @@ def _floor_targets(bids: list[dict[str, Any]], scores: tuple[Score, ...], heard:
     """Which bids the chat floor lifts: the best-scored percept of a heard message,
     and the best-scored reply (an utterance citing a message heard this tick).
     At most one of each, so at least one slot is always left to compete for."""
-    if config.USER_PRIORITY_FLOOR is None:
-        return set()
     percepts = [i for i, b in enumerate(bids) if b["source"] == "user_in"]
     replies = [i for i, b in enumerate(bids)
                if b["kind"] == "utterance" and heard.intersection(b.get("cites") or [])]
     lifted = set()
-    for group in (percepts, replies):
+    designs = [i for i, b in enumerate(bids) if b["kind"] == "design"]
+    if designs and config.DESIGN_PRIORITY_FLOOR is not None:
+        lifted.add(max(designs, key=lambda i: (scores[i].priority, -i)))
+    for group in (percepts, replies) if config.USER_PRIORITY_FLOOR is not None else ():
         if group:
             lifted.add(max(group, key=lambda i: (scores[i].priority, -i)))
     return lifted
@@ -83,14 +84,16 @@ def rank(bids: list[dict[str, Any]], scoring: Scoring, weights: dict[str, float]
     ranked = []
     for order, (bid, s) in enumerate(zip(bids, scoring.scores)):
         priority = s.priority
-        floored = order in lifted and priority < config.USER_PRIORITY_FLOOR
+        floor = (config.DESIGN_PRIORITY_FLOOR if bid["kind"] == "design" else config.USER_PRIORITY_FLOOR) or 0.0
+        floored = order in lifted and priority < floor
         if floored:
-            priority = config.USER_PRIORITY_FLOOR
+            priority = floor
         w = weights.get(bid["source"], 1.0)
         ranked.append((order, Ranked(bid, priority, w, priority * w, s.predicted_dE, floored)))
     ranked.sort(key=lambda pair: (-pair[1].weighted, pair[0]))
     return [r for _, r in ranked]
 
 
-def admit(ranked: list[Ranked], k: int = config.K) -> list[Ranked]:
-    return ranked[:k]
+def admit(ranked: list[Ranked], k: int | None = config.K) -> list[Ranked]:
+    """The top k, or every bid when there is no bottleneck (k None)."""
+    return list(ranked) if k is None else ranked[:k]

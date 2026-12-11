@@ -1,0 +1,108 @@
+"""The designer's changes after stage 7: no bottleneck, design first, past reports
+for the monitor, and the agent's words about itself in its report."""
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+
+from agent import config
+from agent.bookmark import Bookmark
+from agent.llm import MockLLM, mock_regulator
+from agent.loop import Loop
+from agent.prompts import system_prompt
+
+
+def design_bid(payload: dict[str, Any]) -> dict[str, Any]:
+    return {"bids": [{"kind": "design", "content": "grow clock", "cites": [],
+                      "action": {"verb": "grow", "args": {"part": "clock", "params": [], "reason": "time"}}}]}
+
+
+def say_bid(payload: dict[str, Any]) -> dict[str, Any]:
+    return {"bids": [{"kind": "utterance", "content": "hi", "cites": [],
+                      "action": {"verb": "say", "args": {"to": "user", "text": "hi"}}}]}
+
+
+def design_last(payload: dict[str, Any]) -> dict[str, Any]:
+    out = mock_regulator(payload)
+    kinds = {b["id"]: b["kind"] for b in payload["bids"]}
+    for s in out["scores"]:
+        s["priority"] = 0.0 if kinds[s["bid_id"]] == "design" else 0.9
+    return out
+
+
+def test_every_bid_is_admitted_by_default(tmp_path) -> None:
+    assert config.K is None and config.MAX_BIDS_PER_SPECIALIST == 4
+    bm = Bookmark(tmp_path / "data")
+    loop = Loop(bm, MockLLM())
+    asyncio.run(loop.run_ticks(3))
+    for t in (1, 2, 3):
+        bids = [e["payload"]["id"] for e in bm.log if e["type"] == "bid" and e["tick"] == t]
+        adm = [e for e in bm.log if e["type"] == "admission" and e["tick"] == t][0]["payload"]
+        assert sorted(adm["admitted"]) == sorted(bids)
+    loop.close()
+    bm.close()
+
+
+def test_a_design_ranked_last_is_lifted_and_acted_on_before_any_reply(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(config, "K", 1)  # even with a single slot, the design gets in
+    from agent.specialists import MORPHOLOGY, SPEECH
+    import dataclasses
+    bm = Bookmark(tmp_path / "data")
+    llm = MockLLM(overrides={"specialist:morphology": design_bid, "specialist:speech": say_bid,
+                             "regulator": design_last})
+    loop = Loop(bm, llm, specialists=(SPEECH, dataclasses.replace(MORPHOLOGY, every=1)))
+    asyncio.run(loop.run_ticks(2))
+    adm = [e for e in bm.log if e["type"] == "admission" and e["tick"] == 2][0]["payload"]
+    design = [r for r in adm["ranking"] if r.get("floored")]
+    assert len(design) == 1 and adm["admitted"] == [design[0]["bid_id"]]
+    assert [e["payload"]["change"]["part"] for e in bm.log if e["type"] == "body"] == ["clock"]
+    loop.close()
+    bm.close()
+
+
+def test_the_design_is_built_before_the_reply_is_spoken(tmp_path) -> None:
+    from agent.specialists import MORPHOLOGY, SPEECH
+    import dataclasses
+    bm = Bookmark(tmp_path / "data")
+    llm = MockLLM(overrides={"specialist:morphology": design_bid, "specialist:speech": say_bid,
+                             "regulator": design_last})
+    loop = Loop(bm, llm, specialists=(SPEECH, dataclasses.replace(MORPHOLOGY, every=1)))
+    loop.integrity.gate.register("say", lambda args: "said")
+    asyncio.run(loop.run_ticks(2))
+    steps = [e["type"] if e["type"] != "effector" else e["payload"]["verb"] for e in bm.log if e["tick"] == 2]
+    assert steps.index("grow") < steps.index("body") < steps.index("say")
+    loop.close()
+    bm.close()
+
+
+def test_the_monitor_sees_its_own_past_reports_that_stood(tmp_path) -> None:
+    bm = Bookmark(tmp_path / "data")
+    llm = MockLLM()
+    loop = Loop(bm, llm)
+    asyncio.run(loop.run_ticks(8))
+    calls = [c for c in llm.calls if c.role == "monitor"]
+    accepted = [e for e in bm.log if e["type"] == "report" and e["payload"]["status"] == "accepted"]
+    last_call = calls[-1].payload["past_reports"]
+    before = [e for e in accepted if e["tick"] < 8][-config.MONITOR_PAST_REPORTS:]
+    assert [p["event"] for p in last_call] == [e["id"] for e in before]
+    assert calls[0].payload["past_reports"] == []  # nothing before the first report
+    loop.close()
+    bm.close()
+
+
+def test_a_rejected_report_is_not_among_the_past_reports(tmp_path) -> None:
+    bm = Bookmark(tmp_path / "data")
+    llm = MockLLM(overrides={"verifier": lambda p: {"claims": [{"index": i, "supported": False, "why": "x"}
+                                                           for i in range(len(p["claims"]))],
+                                                "text_within_claims": True, "why": "x"}})
+    loop = Loop(bm, llm)
+    asyncio.run(loop.run_ticks(3))
+    assert all(c.payload["past_reports"] == [] for c in llm.calls if c.role == "monitor")
+    loop.close()
+    bm.close()
+
+
+def test_the_monitor_is_told_to_account_for_what_the_agent_says_about_itself() -> None:
+    text = system_prompt("monitor_v5")
+    assert "past_reports" in text and "quote what it said and cite the utterance" in text
+    assert "no given voice" in text

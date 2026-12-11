@@ -97,15 +97,16 @@ def test_the_agent_is_born_with_chat_only_and_the_palette_is_version_1(h: Harnes
     assert {p.name for p in PALETTE.values() if p.reach == "outward"} == {"web_read", "folder_read"}
 
 
-def test_an_inside_part_is_built_at_the_end_of_the_tick_and_senses_from_the_next(h: Harness) -> None:
+def test_an_inside_part_is_built_before_anything_else_and_senses_from_the_next_tick(h: Harness) -> None:
     first_tick_then(h, design("grow", "clock"))
     h.ticks(2)
     assert list(h.parts) == ["chat", "clock"]
     change = h.of("body")[-1]
     assert change["tick"] == 2 and change["payload"]["change"]["part"] == "clock"
-    # Built in step 7: after the report, before the tick ended.
+    # Design first: built right after the token, before anything is said or reported.
     order = [e["type"] for e in h.bm.log if e["tick"] == 2]
-    assert order.index("report") < order.index("body") < order.index("tick_end")
+    assert order.index("token") < order.index("body") < order.index("monitor_begin")
+    assert "utterance" not in order or order.index("body") < order.index("utterance")
     h.ticks(1)
     readings = [e for e in h.of("sense") if e["tick"] == 3]
     assert [e["payload"]["part"] for e in readings] == ["clock"]
@@ -206,7 +207,16 @@ def test_a_part_the_palette_lacks_is_a_wish(h: Harness) -> None:
     assert any("wished for" in p and "telescope" in p for p in h.posts)
 
 
-def test_the_rate_limit_holds(h: Harness) -> None:
+def test_by_default_the_body_can_change_every_tick(h: Harness) -> None:
+    assert config.BODY_CHANGE_MIN_TICKS == 1
+    first_tick_then(h, design("grow", "clock"), design("grow", "chat_rhythm"), design("grow", "inbox"))
+    h.ticks(4)
+    assert [e["tick"] for e in h.of("body")] == [2, 3, 4]
+    assert not [e for e in h.of("refusal") if e["payload"]["rule"] == "rate"]
+
+
+def test_the_rate_limit_holds(h: Harness, monkeypatch) -> None:
+    monkeypatch.setattr(config, "BODY_CHANGE_MIN_TICKS", 5)
     first_tick_then(h, design("grow", "clock"), *[design("grow", "chat_rhythm")] * 30)
     h.ticks(config.BODY_CHANGE_MIN_TICKS + 4)
     changes = [e["tick"] for e in h.of("body")]

@@ -84,7 +84,8 @@ async def test_guests_are_lifted_too(data_dir: Path) -> None:
         await runner.close()
 
 
-async def test_at_most_one_percept_and_one_reply_are_lifted(data_dir: Path) -> None:
+async def test_at_most_one_percept_and_one_reply_are_lifted(data_dir: Path, monkeypatch) -> None:
+    monkeypatch.setattr(config, "K", 3)  # the floor matters only where there is a bottleneck
     runner, hub, cmd = runner_with(data_dir, **{
         "specialist:user_in": doubled(mock_user_in), "specialist:speech": doubled(mock_speech)})
     await runner.start()
@@ -103,7 +104,8 @@ async def test_at_most_one_percept_and_one_reply_are_lifted(data_dir: Path) -> N
         await runner.close()
 
 
-async def test_unprompted_speech_is_not_lifted(data_dir: Path) -> None:
+async def test_unprompted_speech_is_not_lifted(data_dir: Path, monkeypatch) -> None:
+    monkeypatch.setattr(config, "K", 3)
     def chatter(payload: dict[str, Any]) -> dict[str, Any]:
         return {"bids": [{"kind": "utterance", "content": "Unprompted.", "cites": [],
                           "action": {"verb": "say", "args": {"to": "user", "text": "Just saying."}}}]}

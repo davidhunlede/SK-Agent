@@ -78,9 +78,12 @@ def test_ran_fifty_complete_ticks(run):
 
 def test_at_most_k_items_plus_the_slot(run):
     for t in TICK_RANGE:
-        assert len(run.one(t, "admission")["payload"]["admitted"]) <= config.K
+        # No bottleneck by the designer's choice: every bid is admitted, plus the slot.
+        adm = run.one(t, "admission")["payload"]
+        n_bids = len([e for e in run.events if e["type"] == "bid" and e["tick"] == t])
+        assert len(adm["admitted"]) == (n_bids if config.K is None else min(config.K, n_bids))
         shared = run.one(t, "shared_state")["payload"]
-        assert len(shared["items"]) <= config.K and set(shared) == {"items", "slot"}
+        assert shared["items"] == adm["admitted"] and set(shared) == {"items", "slot"}
 
 
 def test_specialists_see_only_the_broadcast_and_their_own_input(run):

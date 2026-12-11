@@ -6,6 +6,7 @@ import math
 
 import pytest
 
+from agent import config
 from agent.bookmark import Bookmark, search_memory
 from agent.llm import MockLLM, mock_monitor
 from agent.loop import Loop
@@ -147,7 +148,7 @@ def test_citing_a_missing_event_is_rejected(tmp_path):
 
 # resume ----------------------------------------------------------------------
 
-def test_resume_rebuilds_the_report_from_the_last_tick_without_past_reports(tmp_path):
+def test_resume_rebuilds_the_report_from_the_last_tick_with_past_reports_apart(tmp_path):
     data = tmp_path / "data"
     bm = Bookmark(data)
     first = Loop(bm, MockLLM())
@@ -166,7 +167,11 @@ def test_resume_rebuilds_the_report_from_the_last_tick_without_past_reports(tmp_
     assert {e["tick"] for e in trace} == {5}
     assert all(e["type"] != "report" for e in trace)
     assert all(e["payload"]["slot"] is None for e in trace if e["type"] == "shared_state")
-    assert last_report["payload"]["report"] not in str(rebuild.payload)
+    # The trace holds no report; its own past reports come separately, read from the log.
+    assert last_report["payload"]["report"] not in str(trace)
+    past = rebuild.payload["past_reports"]
+    assert past and past[-1]["event"] == last_report["id"] and past[-1]["report"] == last_report["payload"]["report"]
+    assert len(past) <= config.MONITOR_PAST_REPORTS
     assert second.state.slot is not None and second.state.slot.kind == "report"
     assert [i["id"] for i in second.state.items] == events_of(bm, "admission")[-1]["payload"]["admitted"]
 
@@ -213,14 +218,16 @@ def test_specialist_bids_are_capped_and_malformed_ones_dropped(tmp_path):
             {"kind": "utterance", "content": "no action"},
             {"kind": "thought", "content": "two"},
             {"kind": "thought", "content": "three"},
+            {"kind": "thought", "content": "four"},
+            {"kind": "thought", "content": "five"},
         ]}
 
     bm = Bookmark(tmp_path / "data")
     loop = Loop(bm, MockLLM(overrides={"specialist:social": greedy}))
     asyncio.run(loop.tick())
     out = [e for e in events_of(bm, "specialist_output") if e["source"] == "social"][0]["payload"]
-    assert [d["reason"] for d in out["dropped"]] == ["utterance bid without an action", "more than 2 bids"]
-    assert [e["payload"]["content"] for e in events_of(bm, "bid") if e["source"] == "social"] == ["one", "two"]
+    assert [d["reason"] for d in out["dropped"]] == ["utterance bid without an action", "more than 4 bids"]
+    assert [e["payload"]["content"] for e in events_of(bm, "bid") if e["source"] == "social"] == ["one", "two", "three", "four"]
     loop.close()
     bm.close()
 

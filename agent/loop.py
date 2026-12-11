@@ -58,7 +58,7 @@ class Loop:
         llm: LLM,
         *,
         specialists: Iterable[Specialist] = STAGE_5,
-        k: int = config.K,
+        k: int | None | str = "config",
         integrity_mode: str | None = None,
         watchdog_seconds: float | None = None,
         world_dir: Path | str | None = None,
@@ -70,7 +70,7 @@ class Loop:
         self.log = bookmark.log
         self.llm = llm
         self.specialists = tuple(specialists)
-        self.k = k
+        self.k = config.K if k == "config" else k  # read when built, so a test can set config.K
         self.mode = integrity_mode or config.INTEGRITY_MODE
         self.integrity = Integrity(bookmark, watchdog_seconds)
         self.state = SharedState()
@@ -116,7 +116,7 @@ class Loop:
             "purpose": "resume", "trace": f"tick {rs.last_tick}, reports removed",
         })
         self._last_monitor_begin = self.log.index_of(begin["id"])
-        res = await write_report(self.llm, list(rs.last_trace))
+        res = await write_report(self.llm, list(rs.last_trace), self._past_reports())
         self._usage("monitor", res.usage, None)
         check = await check_and_log_report(self.log, self.llm, res.output, None, self.mode)
         if check.usage:
@@ -245,9 +245,17 @@ class Loop:
         self._prev_E, self._prev_admitted = E, records
 
         # 3. The slot is untouched. 4. Admitted acting bids go to the gate.
+        # Its own design bids are acted on first, and inside parts built at once,
+        # before anything else is done or said this tick.
         token = self.integrity.issue_token(admitted)
-        for bid in admitted:
+        designs = [b for b in admitted if b["kind"] == "design"]
+        for bid in designs:
             if token.lists(bid["id"]):
+                self.integrity.gate.execute(token, bid)
+        if designs:
+            self.body.apply(t)
+        for bid in admitted:
+            if bid["kind"] != "design" and token.lists(bid["id"]):
                 result = self.integrity.gate.execute(token, bid)
                 if result.allowed and bid["kind"] == "utterance":
                     usage = await audit_utterance(log, self.llm, bid, bid["action"]["args"].get("text", ""), t)
@@ -259,7 +267,7 @@ class Loop:
         begin_index = log.index_of(begin["id"])
         trace = self._window(self._last_monitor_begin + 1, begin_index)
         self._last_monitor_begin = begin_index
-        res = await write_report(self.llm, trace)
+        res = await write_report(self.llm, trace, self._past_reports())
         self._usage("monitor", res.usage, t)
 
         # 7. Verify, record the new shared state (5), complete the tick.
@@ -292,6 +300,18 @@ class Loop:
         return list(reversed(found))
 
     # --- helpers -------------------------------------------------------------
+
+    def _past_reports(self) -> list[dict[str, Any]]:
+        """The monitor's own last reports that stood, read from the log: nothing is stored."""
+        found = []
+        for e in reversed(self.log._events):
+            if e["type"] == "report" and e["payload"].get("status") == "accepted":
+                p = e["payload"]
+                found.append({"event": e["id"], "tick": e["tick"], "report": p["report"],
+                              "claims": p.get("claims", []), "open_questions": p.get("open_questions", [])})
+                if len(found) >= config.MONITOR_PAST_REPORTS:
+                    break
+        return list(reversed(found))
 
     def _window(self, start: int, end: int) -> list[dict[str, Any]]:
         events = self.log._events[start:end]

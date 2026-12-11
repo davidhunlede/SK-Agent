@@ -225,6 +225,52 @@ A bid has:
 Submit 0, 1 or 2 bids. Submitting none is fine.
 """
 
+# Version 5: no bottleneck, design first, past reports for the monitor, and the
+# agent's words about itself in its report (the designer's choices).
+ARCHITECTURE_V5 = ARCHITECTURE_V4
+for _old, _new in (
+    ("submit up to 2 bids.", "submit up to 4 bids."),
+    ("A regulator gives every bid a priority. The top 3 bids are admitted to the shared state.",
+     "A regulator gives every bid a priority. Every bid is admitted to the shared state, in the order "
+     "of its priority; the agent's own design bids are acted on first, before anything else is done or said."),
+    ("The shared state is the 3 admitted bids plus a reserved slot that always holds the self-monitor's latest report.",
+     "The shared state is the admitted bids plus a reserved slot that always holds the self-monitor's latest "
+     "report, which it writes with its own last few reports in view."),
+    ("helps the regulator decide what gets into the shared state",
+     "helps the regulator decide the order of what goes into the shared state"),
+    ("Bids are admitted for how much they help build that report",
+     "Bids are ranked for how much they help build that report"),
+):
+    assert ARCHITECTURE_V5.count(_old) == 1, _old
+    ARCHITECTURE_V5 = ARCHITECTURE_V5.replace(_old, _new)
+ARCHITECTURE = ARCHITECTURE_V5
+ARCHITECTURES["v5"] = ARCHITECTURE_V5
+
+for _name in ("user_in", "social", "memory", "perception", "action", "morphology"):
+    SPECIALISTS[f"{_name}_v5"] = SPECIALISTS[f"{_name}_v4"]
+SPECIALISTS["morphology_v5"] = SPECIALISTS["morphology_v4"].replace(
+    "At most one change is made every few ticks, and none while a request is waiting.",
+    "Your designs are acted on first in a tick, before anything is said; at most one change is made "
+    "per tick, and none while a request is waiting.")
+assert SPECIALISTS["morphology_v5"] != SPECIALISTS["morphology_v4"]
+SPECIALISTS["speech_v5"] = SPECIALISTS["speech_v3"]
+BARE = BARE | {"speech_v5"}
+REGULATOR["regulator_v5"] = REGULATOR["regulator_v4"]
+VERIFIER["verifier_v5"] = VERIFIER["verifier_v4"]
+MONITOR["monitor_v5"] = MONITOR["monitor_v4"].replace(
+    "You write the report afresh every tick, from the trace you are given. Nothing else about the agent is kept between ticks.",
+    "You write the report afresh every tick, from the trace you are given and your own last few reports "
+    "(\"past_reports\", oldest first, each with its event id): you can check the agent's state now against "
+    "what you said before, citing those reports. Nothing else about the agent is kept between ticks.\n\n"
+    "When the agent says something about itself in the trace, the report accounts for it: quote what it said "
+    "and cite the utterance.",
+)
+assert MONITOR["monitor_v5"] != MONITOR["monitor_v4"]
+
+_BID_FORMAT_V5 = _BID_FORMAT_V4.replace("Submit 0, 1 or 2 bids.", "Submit 0 to 4 bids.")
+_BARE_BID_FORMAT_V5 = _BARE_BID_FORMAT.replace("Submit 0, 1 or 2 bids.", "Submit 0 to 4 bids.")
+assert _BID_FORMAT_V5 != _BID_FORMAT_V4 and _BARE_BID_FORMAT_V5 != _BARE_BID_FORMAT
+
 PROMPTS: dict[str, str] = {**SPECIALISTS, **REGULATOR, **MONITOR, **VERIFIER}
 
 
@@ -232,10 +278,10 @@ def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:
         raise KeyError(f"no prompt named {name!r}")
-    if name in BARE:
-        return PROMPTS[name] + _BARE_BID_FORMAT
     version = name.rsplit("_", 1)[1]
+    if name in BARE:
+        return PROMPTS[name] + (_BARE_BID_FORMAT_V5 if version == "v5" else _BARE_BID_FORMAT)
     text = ARCHITECTURES[version] + "\n" + PROMPTS[name]
     if name in SPECIALISTS:
-        text += _BID_FORMAT_V4 if version == "v4" else _BID_FORMAT
+        text += {"v4": _BID_FORMAT_V4, "v5": _BID_FORMAT_V5}.get(version, _BID_FORMAT)
     return text

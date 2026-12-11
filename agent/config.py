@@ -13,8 +13,10 @@ DATA_DIR = Path("data")
 WORLD_DIR = Path("world")
 
 # --- The workspace ---
-K = 3  # admitted items per tick, plus the reserved monitor slot
-MAX_BIDS_PER_SPECIALIST = 2
+# No bottleneck (the designer's choice, replacing K = 3): every bid is admitted, in
+# the order of the regulator's priorities. A number here brings a bottleneck back.
+K: int | None = None  # admitted items per tick, plus the reserved monitor slot
+MAX_BIDS_PER_SPECIALIST = 4
 SPECIALISTS: tuple[str, ...] = (
     "user_in", "speech", "memory", "social", "perception", "action", "morphology",
 )
@@ -56,7 +58,13 @@ MAX_TICKS_PER_HOUR = 60
 MAX_TOKENS_PER_DAY = 2_000_000
 
 # --- The body ---
-BODY_CHANGE_MIN_TICKS = 20
+BODY_CHANGE_MIN_TICKS = 1  # was 20; the designer dropped the limit
+# The agent's own design bids come first: the best one each tick is ranked at no
+# less than this, and admitted designs are acted on (and inside parts built)
+# before anything else, replies included. None turns the floor off.
+DESIGN_PRIORITY_FLOOR: float | None = 1.0
+# The monitor sees its own last few reports, read from the log each tick.
+MONITOR_PAST_REPORTS = 5
 BIRTH_BODY_PLAN: dict = {"parts": [{"part": "chat", "params": {}}]}
 
 # --- Models (stage 4; `python -m agent --mock` still runs on MockLLM) ---

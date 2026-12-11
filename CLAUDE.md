@@ -11,21 +11,21 @@ There are two layers:
 - **Components**: the specialists, the regulator and the monitor. Each is a function of its inputs that returns bids, scores or a report. Components never touch files, the log or the body directly. `memory` gets a read-only search function over the event log.
 
 Each tick:
-1. Every specialist reads the broadcast shared state plus its own input, and submits up to 2 bids.
-2. The regulator scores all bids twice, once with the monitor's report and once with the report slot blank. The top K by the with-report scores (after weights) are admitted.
+1. Every specialist reads the broadcast shared state plus its own input, and submits up to 4 bids.
+2. The regulator scores all bids twice, once with the monitor's report and once with the report slot blank. Bids are ranked by the with-report scores (after weights); with no bottleneck (`K = None`, the default since my change) every bid is admitted in that order, otherwise the top K.
 3. The monitor's latest report sits in its reserved slot. It never competes.
-4. Admitted action, utterance and design bids go to the machinery with this tick's token.
-5. The shared state (K items + the reserved slot) is broadcast to every specialist for the next tick.
-6. The monitor reads the full trace of the tick and writes the next report.
-7. The integrity layer verifies the report, appends the tick to the event log, applies any approved body change and saves the bookmark.
+4. Admitted action, utterance and design bids go to the machinery with this tick's token. Design bids are acted on first and inside parts are built at once, before anything else is done or said.
+5. The shared state (the admitted items + the reserved slot) is broadcast to every specialist for the next tick.
+6. The monitor reads the full trace of the tick, with its own last `MONITOR_PAST_REPORTS` (5) reports that stood, and writes the next report.
+7. The integrity layer verifies the report, appends the tick to the event log, applies any body change approved since and saves the bookmark.
 
 ## Map from design to code
 
 | Design element | Module | Implementation |
 |---|---|---|
 | Specialist processors | `specialists.py` | One model call each per tick, run concurrently: `user_in`, `speech`, `memory`, `social`, `perception` (reads whatever senses the body has), `action` (proposes uses of effectors other than speech), `morphology` (designs the body, every `MORPHOLOGY_EVERY` ticks, default 5) |
-| Shared state (bottleneck, broadcast) | `shared_state.py` | K admitted items (default 3) + 1 reserved monitor slot |
-| Regulator (attention) | `regulator.py` | Scores bids by priority, admits the top K |
+| Shared state (broadcast) | `shared_state.py` | The admitted items (all of them by default; `K` brings a bottleneck back) + 1 reserved monitor slot |
+| Regulator (attention) | `regulator.py` | Scores bids by priority, which orders them; admits all, or the top K |
 | Regulator (governor) | `integrity.py` | Its only rule is integrity, enforced by the machinery |
 | Self-monitor | `monitor.py` | Reads the complete trace of the last tick, writes a bounded report with citations |
 | The need (exactness) | `metrics.py` | See "Exactness" |
@@ -36,13 +36,13 @@ Each tick:
 
 ## Invariants: never break these
 
-1. **Bottleneck.** At most K admitted items plus the monitor slot. Specialists never see each other's raw outputs except through the shared state.
+1. **No bottleneck, one channel.** By my choice there is no bottleneck: `K = None` admits every bid, ordered by priority (a number brings the bottleneck back). Specialists never see each other's raw outputs except through the shared state.
 2. **Broadcast.** Everything in the shared state goes to every specialist on the next tick.
 3. **Guaranteed slot.** The monitor's report always occupies its slot and never competes with bids.
 4. **Total access, one blind spot.** The monitor receives the complete trace of the previous tick: every specialist's input and output, every bid, both sets of regulator scores, admissions, actions, body changes, user messages and integrity events. Static system prompts may be referenced by name. Resource data (tokens, latency, budget) belongs to the machinery and reaches the agent only through a `self_meter` part. The monitor never sees its own in-progress call. That blind spot is intended; do not "fix" it.
 5. **Narrow report.** At most 250 words, and every claim cites event IDs.
-6. **No stored self-model.** Rebuild the report every tick from the trace. On resume after a pause, rebuild it from the last tick's trace with past reports removed. `memory`'s search skips the monitor's past reports and anything written to the outbox, so the agent can recall what happened but not what it privately said about itself. Never add a file, variable or body part that accumulates a self-description.
-7. **Priority means one need and one want.** A bid's priority, including a design bid's, is the regulator's estimate of how much admitting it will help build the report's exactness and, in proportion to that, how much it would add to the agent's knowledge of the world. The proportion starts at `WORLD_PROPORTION` (1.0, equal), is given to the regulator in its input and logged with every scoring; it is said in words only and the regulator interprets it. Stage 6 learns it by the rule I agreed, "rise with a met need": after each tick, `p = clip(p + 1.0 * dE, 0.25, 4.0)`. Because the dE add up to the change in E, this keeps p near 1 + (E_t - E at the start), within the bounds: it follows how exact the report is now. No task rewards, no right-or-wrong scores. The one exception is the chat floor, `USER_PRIORITY_FLOOR` (default: on, 1.0): each tick, the best percept of a chat message heard that tick (mine or a guest's) and the best reply to one (an utterance citing such a message) are admitted at no less than the floor, at most one of each, so one slot is always left to compete for. The machinery applies it after scoring and marks it in the log; the regulator's scores, and so exactness, stay its own. `None` turns it off.
+6. **No stored self-model.** Rebuild the report every tick from the trace. The monitor also gets its own last `MONITOR_PAST_REPORTS` reports that stood, read from the log each time, so it can check the agent's state against its own past; on resume the trace has reports removed and the past reports come separately. When the agent says something about itself, the report accounts for it, quoting and citing the utterance. `memory`'s search still skips the monitor's past reports and anything written to the outbox; only the monitor sees them. Never add a file, variable or body part that accumulates a self-description.
+7. **Priority means one need and one want.** A bid's priority, including a design bid's, is the regulator's estimate of how much admitting it will help build the report's exactness and, in proportion to that, how much it would add to the agent's knowledge of the world. The proportion starts at `WORLD_PROPORTION` (1.0, equal), is given to the regulator in its input and logged with every scoring; it is said in words only and the regulator interprets it. Stage 6 learns it by the rule I agreed, "rise with a met need": after each tick, `p = clip(p + 1.0 * dE, 0.25, 4.0)`. Because the dE add up to the change in E, this keeps p near 1 + (E_t - E at the start), within the bounds: it follows how exact the report is now. No task rewards, no right-or-wrong scores. The exceptions are the design floor and the chat floor. The design floor, `DESIGN_PRIORITY_FLOOR` (default 1.0): the best design bid each tick is ranked at no less than the floor, and admitted designs are acted on before anything else. The chat floor, `USER_PRIORITY_FLOOR` (default: on, 1.0): each tick, the best percept of a chat message heard that tick (mine or a guest's) and the best reply to one (an utterance citing such a message) are admitted at no less than the floor, at most one of each, so one slot is always left to compete for. The machinery applies it after scoring and marks it in the log; the regulator's scores, and so exactness, stay its own. `None` turns it off.
 8. **Integrity is the only procedural rule, and the machinery enforces it.** No component can modify `integrity.py`, the event log, the bookmark, the weights, the body plan or any code. All writes go through the machinery.
 9. **The body acts only through the loop.** Every effector executes only bids listed in the current tick's token. A watchdog disables all effectors if a tick doesn't complete within `WATCHDOG_SECONDS` (default 120). After any restart, effectors stay disabled until the first complete tick.
 10. **Sandbox by default.** The agent reaches the world only through body parts from the palette, and outward parts need my approval. It never gets a shell, code execution or write access outside `world/outbox/`.
@@ -89,11 +89,11 @@ where `hash = sha256(prev_hash + canonical JSON of the event without hash)`.
 
 The agent is born with one part, `chat`: it hears my messages and speaks in the chat. Everything else it designs.
 
-- `morphology` proposes changes as `design` bids: grow a part, prune one, or tune a part's parameters, each with a one-line reason. Design bids compete like any other bid.
+- `morphology` proposes changes as `design` bids: grow a part, prune one, or tune a part's parameters, each with a one-line reason. The best design bid each tick is lifted to the design floor, and designs are acted on first.
 - `morphology`'s input includes the palette, the never-allowed list (invariant 13), the current body plan, realized dE per part, and past refusals, declines and wishes. The agent can know its limits by reading them rather than by testing them.
-- The builder in `body.py` validates each admitted design bid. Inside parts are built at the end of the tick. Outward parts wait for my approval: the machinery posts the request in the chat, describing the part in the palette's own words and quoting the agent's reason, and I answer `/approve <id>` or `/decline <id>`. My answer is logged and visible to the agent.
+- The builder in `body.py` validates each admitted design bid. Inside parts are built as soon as the design is acted on, before the agent speaks that tick. Outward parts wait for my approval: the machinery posts the request in the chat, describing the part in the palette's own words and quoting the agent's reason, and I answer `/approve <id>` or `/decline <id>`. My answer is logged and visible to the agent.
 - A request for a part that isn't in the palette is logged as a wish. Wishes are how the palette grows: I decide whether to add a new part.
-- At most one body change every `BODY_CHANGE_MIN_TICKS` (default 20). `chat` can't be pruned.
+- At most one body change every `BODY_CHANGE_MIN_TICKS` (1 since my change, so one per tick). `chat` can't be pruned.
 - The body plan lives in `data/body.json` as part of the bookmark. Every change is an event in the log.
 
 Palette, version 1:
