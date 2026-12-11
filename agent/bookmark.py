@@ -34,8 +34,9 @@ REPORT_TYPES = frozenset({"report"})
 # Which models a run used ("models") is recorded for the designer, not the agent.
 # The learned weights ("weights") are machinery's too: they act through ranking,
 # and the agent is not shown what it has learned about its specialists.
+# Scenario markers ("scenario") are the designer's notes for the observation (stage 7).
 PRIVATE_TYPES = frozenset({"usage", "budget", "inspection", "metrics", "credit", "audit", "models", "weights",
-                           "world_proportion"})
+                           "world_proportion", "scenario"})
 # Outbox contents: skipped by memory.
 OUTBOX_TYPES = frozenset({"outbox_write"})
 OUTBOX_VERBS = frozenset({"write_outbox"})

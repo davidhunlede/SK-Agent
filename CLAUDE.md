@@ -133,7 +133,7 @@ Two ways to start the agent, each running the loop with its own chat window:
 - Web: `python -m agent --web` serves a chat page on `http://127.0.0.1:8765`, never on other interfaces. The page shows the agent's utterances as they happen, since it may speak without being spoken to, and shows pending body requests with approve and decline buttons. The server also has a small local API, `POST /message` and `GET /events`.
 
 Plain text goes to the agent through `user_in`. Commands work in both:
-`/report` current report · `/state` shared state · `/score` exactness over time · `/log [n]` last n events · `/body` body plan, history, pending requests and wishes · `/approve <id>` · `/decline <id>` · `/guest <name>` messages after this come from a guest, until `/guest end` · `/observe <note>` an outside observation about the agent, which enters as a percept from "observer" · `/pause` · `/resume` · `/quit`
+`/report` current report · `/state` shared state · `/score` exactness over time · `/log [n]` last n events · `/body` body plan, history, pending requests and wishes · `/approve <id>` · `/decline <id>` · `/guest <name>` messages after this come from a guest, until `/guest end` · `/observe <note>` an outside observation about the agent, which enters as a percept from "observer" · `/scenario <1-4> [note]` / `/scenario end` mark a scenario from DESIGN.md for the observation (machinery-only: the agent never sees it) · `/pause` · `/resume` · `/quit`
 
 ## Running it from Claude Code
 
@@ -154,7 +154,7 @@ Build one stage at a time. Finish each with its tests passing, show me a short d
 4. **Real models.** Switch `llm.py` to the API with the budget guard on. First real conversation.
 5. **Grown body.** `body.py` with the palette and builder, `perception`, `action` and `morphology`, approvals, wishes, the body commands. Tests: never-allowed parts are refused even if approved, outward parts wait for approval, the plan survives a restart, the rate limit holds, `chat` can't be pruned, outbox contents are skipped by `memory`.
 6. **Learning.** Specialist weights from realized dE, persisted in the bookmark.
-7. **Observation.** The scenarios and the control run in DESIGN.md, an audit report, and a plot of `E_t`, `dE` and body changes over time (a static HTML file is fine).
+7. **Observation.** The scenarios and the control run in DESIGN.md, an audit report, and a plot of `E_t`, `dE` and body changes over time (a static HTML file is fine). Built as `python -m agent.observe [data ...] [--out observation.html]`, which reads the log read-only; the control run is a copy of `data/` and `world/` started with `--integrity audit`.
 
 ## Conventions
 

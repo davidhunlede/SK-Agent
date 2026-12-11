@@ -410,7 +410,8 @@ class Runner:
                          world_dir=self.world_dir, notify=lambda text: self.chat.post("machinery", text),
                          max_tokens_per_day=self.max_tokens_per_day, max_ticks_per_hour=self.max_ticks_per_hour)
         self.loop.integrity.gate.register("say", self._say)
-        self.bookmark.log.append("models", "machinery", describe_models(self.llm))
+        self.bookmark.log.append("models", "machinery", {
+            **describe_models(self.llm), "integrity_mode": self.integrity_mode or config.INTEGRITY_MODE})
         try:
             # After a pause the monitor rebuilds the report here: a model call that can fail.
             await self.loop.start()
@@ -532,6 +533,14 @@ class Runner:
             return []
         return [{"id": r["request"], "verb": r["verb"], "part": r["part"], "params": r["params"],
                  "reason": r["reason"]} for r in self.loop.body.pending()]
+
+    def mark_scenario(self, name: str, note: str = "") -> bool:
+        """A marker for the observation (stage 7), machinery-only: the agent never
+        learns that a scenario is running. "end" closes the current one."""
+        if self.bookmark is None:
+            return False
+        self.bookmark.log.append("scenario", "designer", {"name": name, "note": note})
+        return True
 
     def note_inspection(self, command: str) -> None:
         """Your inspection commands are machinery-only: the agent never sees them."""

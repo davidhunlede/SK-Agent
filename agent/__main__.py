@@ -27,6 +27,9 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--mock", action="store_true", help="run on MockLLM: no API key, no cost")
     p.add_argument("--models", choices=("claude", "gemini"), default="claude",
                    help="claude (default, ANTHROPIC_API_KEY) or gemini (Google's free tier, GEMINI_API_KEY)")
+    p.add_argument("--integrity", choices=("enforce", "audit"), default=None,
+                   help=f"report checks: enforce rejects a failing report, audit only logs it "
+                        f"(the control run in DESIGN.md; default {config.INTEGRITY_MODE})")
     return p.parse_args(argv)
 
 
@@ -55,7 +58,7 @@ async def run_web(runner: Runner, hub: ChatHub, commands: Commands, port: int) -
 
 async def amain(args: argparse.Namespace, llm: LLM) -> None:
     hub = ChatHub()
-    runner = Runner(args.data, llm, hub, idle_seconds=args.idle)
+    runner = Runner(args.data, llm, hub, idle_seconds=args.idle, integrity_mode=args.integrity)
     commands = Commands(runner, hub)
     # Show the recent conversation; reading the log verifies it first.
     from agent.bookmark import Bookmark
@@ -83,6 +86,8 @@ def main(argv: list[str] | None = None) -> int:
         lock.release()
         print(exc, file=sys.stderr)
         return 4
+    if args.integrity == "audit":
+        print("Integrity: audit mode (control run): reports are checked and logged, never rejected.", flush=True)
     if args.mock:
         print("Models: MockLLM (no API calls)", flush=True)
     elif args.models == "gemini":

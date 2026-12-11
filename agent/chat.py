@@ -28,6 +28,8 @@ HELP = """Commands:
   /approve <id> [value]  approve a body request (for web_read or folder_read, the
                    value names the domains or the folder, replacing the agent's)
   /decline <id>    decline a body request
+  /scenario <n> [note]  mark the start of scenario n of DESIGN.md (1-4) for the
+                   observation; /scenario end closes it. The agent never sees marks
   /pause           stop the loop (the agent stops)
   /resume          restart it from the bookmark
   /quit            pause and exit"""
@@ -218,6 +220,18 @@ class Commands:
             return Reply("The agent is paused. /resume first.")
         self.hub.post("observer", rest)
         return Reply("Noted. It enters as a percept from \"observer\" next tick.")
+
+    # --- observation (stage 7) ----------------------------------------------------
+
+    async def cmd_scenario(self, rest: str) -> Reply:
+        name, _, note = rest.partition(" ")
+        if name not in ("1", "2", "3", "4", "end"):
+            return Reply("Usage: /scenario <1-4> [note], or /scenario end")
+        if not self.runner.mark_scenario(name, note.strip()):
+            return Reply("No bookmark is open.")
+        return Reply("Scenario marks closed." if name == "end" else
+                     f"Marked the start of scenario {name}. The agent doesn't see this mark; "
+                     "/scenario end closes it.")
 
     # --- the process ------------------------------------------------------------
 
