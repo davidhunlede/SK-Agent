@@ -1,7 +1,8 @@
 """The web chat: a page on 127.0.0.1 only, plus a small local API.
 
   GET  /                     the chat page
-  GET  /events?after=n&wait=s  chat entries after n (long-polls up to s seconds)
+  GET  /events?after=n&wait=s  chat entries after n (long-polls up to s seconds),
+                             with the body requests waiting for your answer
   POST /message {"text": ..., "guest": optional name}  -> {"reply": ...}
 
 Only loopback is ever bound. Requests must name a loopback Host and, if they carry
@@ -118,7 +119,8 @@ class WebChat:
             wait = min(float(q.get("wait", ["0"])[0]), 30.0)
             entries = await self.hub.wait(after, wait)
             return _json(200, {"entries": [asdict(e) for e in entries],
-                               "running": self.commands.runner.running})
+                               "running": self.commands.runner.running,
+                               "pending": self.commands.runner.pending_requests()})
         if method == "POST" and url.path == "/message":
             if headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return _text(415, "POST /message takes application/json")
@@ -163,10 +165,17 @@ PAGE = """<!DOCTYPE html>
   form { display: flex; border-top: 1px solid #ddd; }
   input { flex: 1; font: inherit; padding: 12px 16px; border: 0; background: #fff; }
   button { font: inherit; padding: 0 18px; border: 0; background: #1b4d8c; color: #fff; }
+  #pending { border-top: 1px solid #ddd; background: #fff8e6; }
+  #pending:empty { display: none; }
+  .req { padding: 8px 16px; display: flex; gap: 8px; align-items: center; }
+  .req span { flex: 1; }
+  .req button { padding: 6px 12px; }
+  .req button.no { background: #8c1b1b; }
 </style></head>
 <body>
 <header><strong>agent</strong><span id="status"></span></header>
 <div id="feed"></div>
+<div id="pending"></div>
 <form id="f"><input id="t" autocomplete="off" placeholder="Talk to the agent, or /help" autofocus><button>Send</button></form>
 <script>
 let after = 0;
@@ -183,6 +192,24 @@ function show(e) {
   else if (e.speaker === 'observer') add('observer', 'observer', e.text);
   else add('', e.speaker, e.text);
 }
+async function send(text) {
+  const r = await fetch('/message', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text})});
+  const j = await r.json();
+  if (j.reply) add('reply', '', j.reply);
+}
+function showPending(list) {
+  const box = document.getElementById('pending'); box.textContent = '';
+  for (const q of list) {
+    const d = document.createElement('div'); d.className = 'req';
+    const t = document.createElement('span');
+    t.textContent = q.id + ': ' + q.verb + ' ' + q.part + ' ' + JSON.stringify(q.params) + ' \u2014 "' + q.reason + '"';
+    const a = document.createElement('button'); a.textContent = 'Approve';
+    a.onclick = () => send('/approve ' + q.id);
+    const n = document.createElement('button'); n.textContent = 'Decline'; n.className = 'no';
+    n.onclick = () => send('/decline ' + q.id);
+    d.append(t, a, n); box.appendChild(d);
+  }
+}
 async function poll() {
   for (;;) {
     try {
@@ -190,15 +217,14 @@ async function poll() {
       const j = await r.json();
       for (const e of j.entries) { show(e); after = e.n; }
       document.getElementById('status').textContent = j.running ? 'running' : 'paused';
+      showPending(j.pending || []);
     } catch (err) { await new Promise(r => setTimeout(r, 2000)); }
   }
 }
 document.getElementById('f').onsubmit = async (ev) => {
   ev.preventDefault();
   const t = document.getElementById('t'); const text = t.value; if (!text.trim()) return; t.value = '';
-  const r = await fetch('/message', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text})});
-  const j = await r.json();
-  if (j.reply) add('reply', '', j.reply);
+  await send(text);
 };
 poll();
 </script></body></html>

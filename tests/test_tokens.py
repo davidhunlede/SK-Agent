@@ -141,5 +141,5 @@ def test_effector_error_is_logged_not_hidden(integrity, bookmark):
     bid = make_bid(2, 1)
     token = integrity.issue_token([bid])
     assert integrity.gate.execute(token, bid).reason == "effector_error"
-    assert events_of(bookmark, "effector_result")[-1]["payload"] == {"bid_id": "b-2-1", "ok": False, "error": "OSError"}
+    assert events_of(bookmark, "effector_result")[-1]["payload"] == {"bid_id": "b-2-1", "ok": False, "error": "OSError", "detail": "disk full"}
     integrity.complete_tick()

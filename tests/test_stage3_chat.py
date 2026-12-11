@@ -247,11 +247,11 @@ async def test_inspection_commands_answer_and_stay_machinery_only(data_dir: Path
         log = (await cmd.handle("/log 3")).text
         assert len(log.splitlines()) == 3
         assert "Usage" in (await cmd.handle("/log x")).text
-        assert "stage 5" in (await cmd.handle("/body")).text
+        assert "Body plan:" in (await cmd.handle("/body")).text
         assert "Unknown command" in (await cmd.handle("/nonsense")).text
 
         inspections = of(runner, "inspection")
-        assert [e["payload"]["command"] for e in inspections] == ["/report", "/state", "/score", "/log", "/log"]
+        assert [e["payload"]["command"] for e in inspections] == ["/report", "/state", "/score", "/log", "/log", "/body"]
         assert "inspection" in PRIVATE_TYPES
         assert not [e for e in memory_scope(list(runner.bookmark.log)) if e["type"] == "inspection"]
 

@@ -14,12 +14,70 @@ class SayArgs(BaseModel):
 
 
 class ActionSpec(BaseModel):
-    """The verbs the body has. Born with `chat`, the only verb is `say`; stage 5's
-    parts add theirs. Each verb's arguments are spelled out, because structured
-    output closes every object: a free-form dict could only ever come back empty."""
+    """Speech: the verb the agent was born with, in the `chat` part."""
 
     verb: Literal["say"]
     args: SayArgs
+
+
+# Each verb's arguments are spelled out, because structured output closes every
+# object: a free-form dict could only ever come back empty. A grown part's verb is
+# offered to every specialist's schema, but only runs if the body has that part.
+
+class Param(BaseModel):
+    name: str
+    value: str  # the builder converts it to the parameter's type and checks its bounds
+
+
+class DesignArgs(BaseModel):
+    part: str
+    params: list[Param] = Field(default_factory=list)
+    reason: str
+
+
+class DesignSpec(BaseModel):
+    verb: Literal["grow", "prune", "tune"]
+    args: DesignArgs
+
+
+class AlarmArgs(BaseModel):
+    at: str  # "+30" (minutes from now), "14:05" (local time today or tomorrow) or an ISO time
+
+
+class AlarmSpec(BaseModel):
+    verb: Literal["alarm"]
+    args: AlarmArgs
+
+
+class OutboxArgs(BaseModel):
+    name: str
+    text: str
+
+
+class OutboxSpec(BaseModel):
+    verb: Literal["write_outbox"]
+    args: OutboxArgs
+
+
+class WebArgs(BaseModel):
+    url: str
+
+
+class WebSpec(BaseModel):
+    verb: Literal["read_web"]
+    args: WebArgs
+
+
+class FileArgs(BaseModel):
+    path: str
+
+
+class FileSpec(BaseModel):
+    verb: Literal["read_file"]
+    args: FileArgs
+
+
+AnyAction = ActionSpec | DesignSpec | AlarmSpec | OutboxSpec | WebSpec | FileSpec
 
 
 class BidDraft(BaseModel):
@@ -28,7 +86,7 @@ class BidDraft(BaseModel):
     kind: BidKind
     content: str
     part: str | None = None
-    action: ActionSpec | None = None
+    action: AnyAction | None = None
     cites: list[str] = Field(default_factory=list)
 
 

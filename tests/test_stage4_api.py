@@ -21,12 +21,12 @@ from agent.chat import ChatHub, Commands
 from agent.llm import (DEFAULT_BEHAVIOURS, AnthropicLLM, LLMError, MissingAPIKey, load_api_key,
                        role_settings)
 from agent.loop import Runner
-from agent.prompts import ARCHITECTURE, PROMPTS, system_prompt
+from agent.prompts import ARCHITECTURE, ARCHITECTURES, PROMPTS, system_prompt
 from agent.regulator import PROMPT as REGULATOR_PROMPT
 from agent.monitor import PROMPT as MONITOR_PROMPT
 from agent.integrity import VERIFIER_PROMPT
 from agent.schemas import MonitorOut, RegulatorOut, SpecialistOut, VerifierOut
-from agent.specialists import STAGE_3
+from agent.specialists import STAGE_3, STAGE_5
 
 
 # --- a fake API ------------------------------------------------------------------
@@ -112,7 +112,7 @@ def test_the_say_action_carries_its_arguments() -> None:
 # --- prompts ------------------------------------------------------------------------
 
 def test_every_prompt_the_components_name_exists() -> None:
-    names = {s.prompt for s in STAGE_3} | {REGULATOR_PROMPT, MONITOR_PROMPT, VERIFIER_PROMPT}
+    names = {s.prompt for s in STAGE_5} | {REGULATOR_PROMPT, MONITOR_PROMPT, VERIFIER_PROMPT}
     for name in names:
         assert name in PROMPTS
         if name != "speech_v3":
@@ -128,8 +128,8 @@ def test_speech_is_not_told_what_the_agent_is_and_has_no_given_voice() -> None:
 
 
 def test_the_report_has_no_given_voice_and_the_old_prompts_are_kept() -> None:
-    assert system_prompt("monitor_v3").startswith(ARCHITECTURE)
-    assert "no given voice" in PROMPTS["monitor_v3"]
+    assert system_prompt("monitor_v3").startswith(ARCHITECTURES["v3"])
+    assert "no given voice" in PROMPTS["monitor_v3"] and PROMPTS["monitor_v4"] == PROMPTS["monitor_v3"]
     assert PROMPTS["monitor_v3"].startswith(PROMPTS["monitor_v2"])
     assert "voice" not in PROMPTS["speech_v2"] and "voice" not in PROMPTS["monitor_v2"]
 

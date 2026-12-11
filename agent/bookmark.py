@@ -40,8 +40,12 @@ OUTBOX_VERBS = frozenset({"write_outbox"})
 MEMORY_BOUNDARY_TYPES = frozenset({
     "user_message", "guest_message", "observer_note", "utterance", "guest_enter", "guest_leave",
     "effector", "effector_result",
-    "body", "approval", "decline", "refusal", "wish", "integrity", "pause", "resume",
+    "body", "body_request", "approval", "decline", "refusal", "wish", "integrity", "pause", "resume",
+    "sense", "alarm_set", "alarm_fired",
 })
+# Senses whose readings memory skips: what self_meter reads is the agent's own
+# resource use, so recalling it would be reading back something about itself.
+MEMORY_SKIPPED_SENSES = frozenset({"self_meter"})
 
 # Fields components never see: timestamps would leak latency and time of day.
 MACHINERY_FIELDS = ("ts", "hash", "prev_hash")
@@ -149,6 +153,8 @@ def memory_scope(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
             verb = (bid.get("action") or {}).get("verb")
             if bid["id"] in admitted and verb not in OUTBOX_VERBS:
                 scope.append(e)
+        elif t == "sense" and e["payload"].get("part") in MEMORY_SKIPPED_SENSES:
+            continue
         elif t in MEMORY_BOUNDARY_TYPES:
             scope.append(e)
     return scope

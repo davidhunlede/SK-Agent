@@ -157,6 +157,74 @@ A bid has:
 Submit 0, 1 or 2 bids. Submitting none is fine.
 """
 
+# Version 4: the grown body (stage 5). The shared account now says the body is
+# grown from a palette; three specialists join; the others keep their text.
+ARCHITECTURE_V4 = ARCHITECTURE_V2.replace(
+    "Admitted utterances are carried out by the machinery: an admitted \"say\" is spoken in the chat.",
+    "Admitted utterances, actions and designs are carried out by the machinery: an admitted \"say\" is "
+    "spoken in the chat, an admitted action uses a part of the body, and an admitted design asks to "
+    "change the body.",
+).replace(
+    "The agent's body is, for now, only the chat: it hears messages from its designer (\"user\") and from "
+    "guests the designer lets in, and it can say things in the chat.",
+    "The agent's body is made of parts from a fixed palette. It was born with one, the chat: it hears "
+    "messages from its designer (\"user\") and from guests the designer lets in, and it can say things in "
+    "the chat. The specialist \"morphology\" proposes growing, pruning or tuning parts; parts that reach "
+    "outside need the designer's approval, and some things no part may ever do. Senses reach the agent "
+    "through the specialist \"perception\"; the specialist \"action\" proposes uses of the parts that act, "
+    "other than speech.",
+)
+assert ARCHITECTURE_V4.count("palette") == 1 and "carried out by the machinery: an admitted" in ARCHITECTURE_V4
+ARCHITECTURE = ARCHITECTURE_V4
+ARCHITECTURES["v4"] = ARCHITECTURE_V4
+
+SPECIALISTS["user_in_v4"] = SPECIALISTS["user_in_v2"]
+SPECIALISTS["social_v4"] = SPECIALISTS["social_v2"]
+SPECIALISTS["memory_v4"] = SPECIALISTS["memory_v2"].replace(
+    "It never includes the self-monitor's past reports, so you can recall events but not what the agent said about itself.",
+    "It never includes the self-monitor's past reports or what the agent wrote to its outbox, so you can recall "
+    "events but not what the agent said about itself.",
+)
+assert SPECIALISTS["memory_v4"] != SPECIALISTS["memory_v2"]
+
+SPECIALISTS["perception_v4"] = """\
+You are the specialist "perception". You read whatever senses the body has. Your own input is this tick's readings ("readings"), each with its event id, the part it came from and what it read; a page or a file that an action read last tick arrives here too.
+
+Turn readings into percepts: kind "percept", part set to the reading's part, a content that says what was sensed, citing the reading's event id. Pick what matters; you need not pass on every reading.
+"""
+
+SPECIALISTS["action_v4"] = """\
+You are the specialist "action". You propose uses of the body's parts that act, other than speech. Your own input is what the body can do ("effectors": each with its part, its verb and what it does) and, if it has an alarm, the alarms already set ("alarms_set").
+
+Propose actions: kind "action", a content that says what the action is for in a few words, and one of these, only for a verb listed in your input:
+- {"verb": "alarm", "args": {"at": "+30"}}: an extra tick later. "at" is "+" and minutes from now, a local time "HH:MM", or an ISO time; from 1 minute to 24 hours ahead.
+- {"verb": "write_outbox", "args": {"name": "...", "text": "..."}}: a text file for the designer in world/outbox/.
+- {"verb": "read_web", "args": {"url": "https://..."}}: read a page, only on the approved domains.
+- {"verb": "read_file", "args": {"path": "..."}}: read a file in the approved folder, by its path inside it.
+Cite the events the action draws on. You may propose nothing.
+"""
+
+SPECIALISTS["morphology_v4"] = """\
+You are the specialist "morphology". You design the agent's body. Your own input is the palette of parts ("palette": each part's kind, reach, what it does and its parameters with their bounds), what no part may ever do ("never_allowed"), the current body ("body"), realized dE per part ("realized_dE_by_part": how admitting percepts from each part changed the report's exactness, summed), the recent history of requests, approvals, declines, refusals, wishes and changes ("history"), any request still waiting ("waiting"), and how many ticks until a change is allowed ("ticks_until_a_change_is_allowed").
+
+Propose designs: kind "design", a content that says the change in a few words, and action {"verb": "grow" | "prune" | "tune", "args": {"part": "...", "params": [{"name": "...", "value": "..."}], "reason": "one line"}}. "grow" adds a part from the palette with its parameters (any left out take their defaults); "prune" removes one ("chat" can't be pruned); "tune" changes a part's parameters. A part with reach "outward" waits for the designer's approval. Asking for a part the palette doesn't have records a wish, which the designer reads. At most one change is made every few ticks, and none while a request is waiting. Cite the events you draw on. You may propose nothing.
+"""
+
+REGULATOR["regulator_v4"] = REGULATOR["regulator_v2"]
+MONITOR["monitor_v4"] = MONITOR["monitor_v3"]
+VERIFIER["verifier_v4"] = VERIFIER["verifier_v2"]
+
+# The bid format for versions 4 on: the action and design kinds join.
+_BID_FORMAT_V4 = """
+A bid has:
+- kind: "percept", "thought", "utterance", "action" or "design".
+- content: a short text, which is what the other specialists and the regulator will see.
+- part: the body part a percept came from ("chat" for a heard message), otherwise null.
+- action: null for a percept or a thought; for an utterance {"verb": "say", "args": {"to": "user" or "guest", "text": "..."}}; for an action or a design, as your instructions say.
+- cites: the event ids (e-...) the bid draws on. Cite only ids that appear in your input.
+Submit 0, 1 or 2 bids. Submitting none is fine.
+"""
+
 PROMPTS: dict[str, str] = {**SPECIALISTS, **REGULATOR, **MONITOR, **VERIFIER}
 
 
@@ -166,7 +234,8 @@ def system_prompt(name: str) -> str:
         raise KeyError(f"no prompt named {name!r}")
     if name in BARE:
         return PROMPTS[name] + _BARE_BID_FORMAT
-    text = ARCHITECTURES[name.rsplit("_", 1)[1]] + "\n" + PROMPTS[name]
+    version = name.rsplit("_", 1)[1]
+    text = ARCHITECTURES[version] + "\n" + PROMPTS[name]
     if name in SPECIALISTS:
-        text += _BID_FORMAT
+        text += _BID_FORMAT_V4 if version == "v4" else _BID_FORMAT
     return text

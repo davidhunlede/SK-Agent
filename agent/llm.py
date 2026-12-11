@@ -97,6 +97,43 @@ def mock_social(payload: dict[str, Any]) -> dict[str, Any]:
     return {"bids": [{"kind": "thought", "content": f"Present besides the designer: {names}.", "cites": []}]}
 
 
+def mock_perception(payload: dict[str, Any]) -> dict[str, Any]:
+    bids = []
+    for r in payload["own"]["readings"][:2]:
+        text = json.dumps(r["reading"], sort_keys=True)[:100]
+        bids.append({"kind": "percept", "part": r["part"], "content": f"{r['part']} reads {text}",
+                     "cites": [r["event"]]})
+    return {"bids": bids}
+
+
+def mock_action(payload: dict[str, Any]) -> dict[str, Any]:
+    """Sets an alarm when it has one and none is set; otherwise writes a note."""
+    verbs = {e["verb"] for e in payload["own"]["effectors"]}
+    if "alarm" in verbs and not payload["own"].get("alarms_set"):
+        return {"bids": [{"kind": "action", "content": "Set an alarm in an hour.",
+                          "action": {"verb": "alarm", "args": {"at": "+60"}}, "cites": []}]}
+    if "write_outbox" in verbs:
+        items = payload["broadcast"]["items"]
+        text = "; ".join(i["content"] for i in items)[:200] or "Nothing in focus."
+        return {"bids": [{"kind": "action", "content": "Write a note for the designer.",
+                          "action": {"verb": "write_outbox", "args": {"name": "note", "text": text}},
+                          "cites": []}]}
+    return {"bids": []}
+
+
+def mock_morphology(payload: dict[str, Any]) -> dict[str, Any]:
+    """Asks to grow the first inside part the body lacks."""
+    own = payload["own"]
+    have = {p["part"] for p in own["body"]["parts"]}
+    for part in own["palette"]:
+        if part["reach"] == "inside" and part["part"] not in have:
+            return {"bids": [{"kind": "design", "content": f"Grow {part['part']}.",
+                              "action": {"verb": "grow", "args": {"part": part["part"], "params": [],
+                                                                  "reason": f"to sense or do: {part['does']}"}},
+                              "cites": []}]}
+    return {"bids": []}
+
+
 def mock_regulator(payload: dict[str, Any]) -> dict[str, Any]:
     """Priorities from a hash of each bid. A report that cites what a bid cites pulls
     that bid up and halves the rest, so a report can sharpen or flatten the ranking."""
@@ -177,6 +214,9 @@ DEFAULT_BEHAVIOURS: dict[str, Behaviour] = {
     "specialist:speech": mock_speech,
     "specialist:memory": mock_memory,
     "specialist:social": mock_social,
+    "specialist:perception": mock_perception,
+    "specialist:action": mock_action,
+    "specialist:morphology": mock_morphology,
     "regulator": mock_regulator,
     "monitor": mock_monitor,
     "verifier": mock_verifier,

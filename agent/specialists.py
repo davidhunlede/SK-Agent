@@ -10,7 +10,14 @@ Own inputs:
 - `memory` searches what was broadcast and what crossed the boundary.
 - `social` gets who is present and the recent exchange.
 
-Stage 5 adds `perception`, `action` and `morphology`.
+- `perception` gets this tick's readings from the body's senses, and what an
+  action read last tick (a web page, a file). It runs only when there are some.
+- `action` gets the effectors the body has besides speech, and the alarms set.
+  It runs only when the body has such a part.
+- `morphology` gets the palette, the never-allowed list, the body plan, realized
+  dE per part, and past requests, refusals, declines and wishes. It runs every
+  MORPHOLOGY_EVERY ticks.
+The body (body.py, machinery) gathers these; the specialists only read them.
 """
 from __future__ import annotations
 
@@ -25,6 +32,7 @@ Search = Callable[[str], list[dict[str, Any]]]
 
 ACTING_KINDS = frozenset({"action", "utterance", "design"})
 DESIGN_VERBS = frozenset({"grow", "prune", "tune"})
+ACTION_VERBS = frozenset({"alarm", "write_outbox", "read_web", "read_file"})
 
 
 @dataclass(frozen=True)
@@ -37,6 +45,9 @@ class GatherContext:
     heard: tuple[dict[str, Any], ...] = ()  # messages since the last tick
     present: tuple[str, ...] = ("user",)  # "user" and any guest in the chat
     recent: tuple[dict[str, Any], ...] = ()  # the last messages and utterances
+    readings: tuple[dict[str, Any], ...] = ()  # sense events for perception
+    effectors: dict[str, Any] | None = None  # for action: what the body can do besides speak
+    morphology: dict[str, Any] | None = None  # for morphology: palette, plan, history
 
 
 @dataclass(frozen=True)
@@ -45,9 +56,12 @@ class Specialist:
     prompt: str
     gather: Callable[[GatherContext], dict[str, Any]]
     every: int = 1  # runs on ticks where tick % every == 0
+    wants: Callable[[GatherContext], bool] | None = None  # runs only when this says so
 
-    def active(self, tick: int) -> bool:
-        return tick % self.every == 0
+    def active(self, tick: int, ctx: GatherContext | None = None) -> bool:
+        if tick % self.every != 0:
+            return False
+        return self.wants is None or ctx is None or self.wants(ctx)
 
 
 def _memory_query(broadcast: dict[str, Any]) -> str:
@@ -77,12 +91,31 @@ def gather_speech(ctx: GatherContext) -> dict[str, Any]:
     return {"may_address": may_address, "present": list(ctx.present), "recent": list(ctx.recent)}
 
 
-USER_IN = Specialist("user_in", "user_in_v2", gather_user_in)
+def gather_perception(ctx: GatherContext) -> dict[str, Any]:
+    return {"readings": [{"event": e["id"], "part": e["payload"]["part"], "reading": e["payload"]["reading"]}
+                         for e in ctx.readings]}
+
+
+def gather_action(ctx: GatherContext) -> dict[str, Any]:
+    return dict(ctx.effectors or {})
+
+
+def gather_morphology(ctx: GatherContext) -> dict[str, Any]:
+    return dict(ctx.morphology or {})
+
+
+USER_IN = Specialist("user_in", "user_in_v4", gather_user_in)
 SPEECH = Specialist("speech", "speech_v3", gather_speech)
-MEMORY = Specialist("memory", "memory_v2", gather_memory)
-SOCIAL = Specialist("social", "social_v2", gather_social)
+MEMORY = Specialist("memory", "memory_v4", gather_memory)
+SOCIAL = Specialist("social", "social_v4", gather_social)
+PERCEPTION = Specialist("perception", "perception_v4", gather_perception,
+                        wants=lambda ctx: bool(ctx.readings))
+ACTION = Specialist("action", "action_v4", gather_action,
+                    wants=lambda ctx: bool((ctx.effectors or {}).get("effectors")))
+MORPHOLOGY = Specialist("morphology", "morphology_v4", gather_morphology, every=config.MORPHOLOGY_EVERY)
 STAGE_2: tuple[Specialist, ...] = (MEMORY, SOCIAL)
 STAGE_3: tuple[Specialist, ...] = (USER_IN, SPEECH, MEMORY, SOCIAL)
+STAGE_5: tuple[Specialist, ...] = (USER_IN, SPEECH, MEMORY, SOCIAL, PERCEPTION, ACTION, MORPHOLOGY)
 
 
 def own_input_record(name: str, own: dict[str, Any]) -> dict[str, Any]:
@@ -106,6 +139,8 @@ def validate(drafts: list[BidDraft]) -> tuple[list[BidDraft], list[dict[str, Any
             problem = "utterance verb must be say"
         elif d.kind == "design" and d.action is not None and d.action.verb not in DESIGN_VERBS:
             problem = "design verb must be grow, prune or tune"
+        elif d.kind == "action" and d.action is not None and d.action.verb not in ACTION_VERBS:
+            problem = "action verb must be one of " + ", ".join(sorted(ACTION_VERBS))
         elif len(kept) >= config.MAX_BIDS_PER_SPECIALIST:
             problem = f"more than {config.MAX_BIDS_PER_SPECIALIST} bids"
         if problem:
@@ -122,6 +157,16 @@ def to_bid(draft: BidDraft, bid_id: str, source: str) -> dict[str, Any]:
         "part": draft.part,
         "kind": draft.kind,
         "content": draft.content,
-        "action": draft.action.model_dump() if draft.action else None,
+        "action": _action(draft),
         "cites": list(draft.cites),
     }
+
+
+def _action(draft: BidDraft) -> dict[str, Any] | None:
+    """The action as the interface spells it: a design's params as an object."""
+    if draft.action is None:
+        return None
+    action = draft.action.model_dump()
+    if action["verb"] in DESIGN_VERBS:
+        action["args"]["params"] = {p["name"]: p["value"] for p in action["args"]["params"]}
+    return action

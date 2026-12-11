@@ -11,9 +11,11 @@ import sys
 from dataclasses import asdict, dataclass
 from typing import Any
 
+from agent.body import summarize_body
 from agent.loop import Runner
 
 CHAT_TYPES = ("user_message", "guest_message", "utterance", "observer_note")
+
 
 HELP = """Commands:
   /report          the current report
@@ -22,10 +24,13 @@ HELP = """Commands:
   /log [n]         the last n events (default 10)
   /guest <name>    messages after this come from a guest, until /guest end
   /observe <note>  an outside observation, entering as a percept from "observer"
+  /body            the body plan, its history, pending requests, wishes and refusals
+  /approve <id> [value]  approve a body request (for web_read or folder_read, the
+                   value names the domains or the folder, replacing the agent's)
+  /decline <id>    decline a body request
   /pause           stop the loop (the agent stops)
   /resume          restart it from the bookmark
-  /quit            pause and exit
-Body commands (/body, /approve, /decline) arrive in stage 5."""
+  /quit            pause and exit"""
 
 
 @dataclass(frozen=True)
@@ -229,10 +234,31 @@ class Commands:
         self.quit_event.set()
         return Reply("Paused and closed. Goodbye.", quit=True)
 
-    async def _body(self, rest: str) -> Reply:
-        return Reply("Body commands arrive in stage 5.")
+    # --- the body -------------------------------------------------------------
 
-    cmd_body = cmd_approve = cmd_decline = _body
+    async def cmd_body(self, rest: str) -> Reply:
+        self._inspect("/body")
+        loop = self.runner.loop
+        if loop is None or self.runner.bookmark is None:
+            return Reply("No bookmark is open.")
+        return Reply(summarize_body(loop.body))
+
+    async def cmd_approve(self, rest: str) -> Reply:
+        rid, _, value = rest.partition(" ")
+        if not rid:
+            return Reply("Usage: /approve <id> [value]")
+        reply = self.runner.approve(rid, value.strip() or None)
+        if reply.startswith("Approved"):
+            self.hub.post("machinery", f"You approved {rid}" + (f" with {value.strip()}" if value.strip() else "") + ".")
+        return Reply(reply)
+
+    async def cmd_decline(self, rest: str) -> Reply:
+        if not rest:
+            return Reply("Usage: /decline <id>")
+        reply = self.runner.decline(rest.split()[0])
+        if reply.startswith("Declined"):
+            self.hub.post("machinery", f"You declined {rest.split()[0]}.")
+        return Reply(reply)
 
 
 def render(entry: ChatEntry) -> str:

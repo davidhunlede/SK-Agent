@@ -9,12 +9,16 @@
 7. The integrity layer verifies it, records the new shared state, and saves the bookmark.
 
 Every event is appended as it happens (a single writer), so the monitor can cite
-this tick's events and a crash leaves an honest partial tick. The scheduler,
-budget guard, pause and resume commands arrive in stage 3.
+this tick's events and a crash leaves an honest partial tick.
+
+The body (stage 5): at the start of a tick its senses are read and logged; the
+admitted design bids reach the builder through the gate at step 4; at step 7,
+before the tick completes, inside changes and approved outward ones are built.
 """
 from __future__ import annotations
 
 import asyncio
+import time
 from dataclasses import dataclass
 from typing import Any, Iterable
 
@@ -23,6 +27,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Protocol
 
+from agent.body import Body
 from agent.bookmark import PRIVATE_TYPES, Bookmark, component_view, search_memory
 from agent.integrity import Integrity, audit_utterance, check_and_log_report
 from agent.llm import LLM, Usage, describe_models
@@ -31,7 +36,8 @@ from agent.monitor import write_report
 from agent.regulator import admit, rank, score_twice
 from agent.schemas import SpecialistOut
 from agent.shared_state import SharedState, Slot
-from agent.specialists import STAGE_3, GatherContext, Specialist, own_input_record, to_bid, validate
+from agent.specialists import (ACTION_VERBS, DESIGN_VERBS, STAGE_5, GatherContext, Specialist,
+                               own_input_record, to_bid, validate)
 
 MESSAGE_TYPES = frozenset({"user_message", "guest_message"})
 RECENT_EXCHANGE = 8
@@ -51,10 +57,14 @@ class Loop:
         bookmark: Bookmark,
         llm: LLM,
         *,
-        specialists: Iterable[Specialist] = STAGE_3,
+        specialists: Iterable[Specialist] = STAGE_5,
         k: int = config.K,
         integrity_mode: str | None = None,
         watchdog_seconds: float | None = None,
+        world_dir: Path | str | None = None,
+        notify: Any = None,
+        max_tokens_per_day: int | None = None,
+        max_ticks_per_hour: int | None = None,
     ) -> None:
         self.bookmark = bookmark
         self.log = bookmark.log
@@ -70,6 +80,21 @@ class Loop:
         self._prev_E: float | None = None
         self._prev_admitted: list[AdmittedRecord] = []
         self._started = False
+        self.body = Body(bookmark, world_dir=world_dir, notify=notify,
+                         max_tokens_per_day=max_tokens_per_day, max_ticks_per_hour=max_ticks_per_hour)
+        for verb in DESIGN_VERBS:
+            self.integrity.gate.register(verb, self.body.design(verb))
+        self.body.on_change(self._body_effectors)
+        self._body_effectors()
+
+    def _body_effectors(self) -> None:
+        """The gate offers exactly the verbs of the parts the body has."""
+        have = self.body.verbs()
+        for verb in ACTION_VERBS:
+            if verb in have:
+                self.integrity.gate.register(verb, have[verb])
+            else:
+                self.integrity.gate.unregister(verb)
 
     # --- start and resume ----------------------------------------------------
 
@@ -137,14 +162,21 @@ class Loop:
         self._last_tick_begin = begin_index
         log.append("trigger", "machinery", {"trigger": trigger}, t)
 
+        # The senses: this tick's readings, and what an action read last tick.
+        readings = [component_view(e) for e in self.body.sense(t)]
+        readings += [e for e in arrived if e["type"] == "sense" and e["payload"].get("via") == "action"]
+
         # 1. Specialists bid.
         broadcast = self.state.broadcast()
-        active = [s for s in self.specialists if s.active(t)]
+        designing = any(s.name == "morphology" and s.active(t) for s in self.specialists)
         ctx = GatherContext(
             tick=t, broadcast=broadcast, search=lambda q: search_memory(log, q),
             heard=tuple(_message(e) for e in arrived if e["type"] in MESSAGE_TYPES),
             present=self.present(), recent=tuple(self.recent_exchange()),
+            readings=tuple(readings), effectors=self.body.action_input(),
+            morphology=self.body.morphology_input(t) if designing else None,
         )
+        active = [s for s in self.specialists if s.active(t, ctx)]
         owns = {}
         for s in active:
             owns[s.name] = s.gather(ctx)
@@ -234,6 +266,7 @@ class Loop:
         if check.usage:
             self._usage("verifier", check.usage, t)
         self._set_state(tuple(admitted), check.slot, t)
+        self.body.apply(t)
         self.integrity.complete_tick()
 
     # --- the chat as the loop sees it ---------------------------------------
@@ -313,8 +346,8 @@ class ChatSink(Protocol):
 class Runner:
     """When to tick, the budget guard, pause and resume.
 
-    Ticks happen on start-up, a message, an observation (a sense event), or the idle timer.
-    (Alarms join in stage 5.) /pause stops the loop, which means the agent stops;
+    Ticks happen on start-up, a message, an observation, an answer to a body
+    request, a sense event (a file in the inbox), an alarm, or the idle timer. /pause stops the loop, which means the agent stops;
     /resume restarts it from the bookmark: the log is re-verified, effectors stay
     off until a tick completes, and the monitor rebuilds the report without past ones.
     """
@@ -325,14 +358,18 @@ class Runner:
         llm: LLM,
         chat: ChatSink,
         *,
-        specialists: Iterable[Specialist] = STAGE_3,
+        specialists: Iterable[Specialist] = STAGE_5,
         idle_seconds: float | None = None,
         max_ticks_per_hour: int | None = None,
         max_tokens_per_day: int | None = None,
         integrity_mode: str | None = None,
         watchdog_seconds: float | None = None,
+        world_dir: Path | str | None = None,
+        poll_seconds: float = 5.0,
     ) -> None:
         self.data_dir = Path(data_dir)
+        self.world_dir = world_dir
+        self.poll_seconds = poll_seconds
         self.llm = llm
         self.chat = chat
         self.specialists = tuple(specialists)
@@ -358,7 +395,9 @@ class Runner:
         if self.bookmark is None:
             self.bookmark = Bookmark(self.data_dir)
         self.loop = Loop(self.bookmark, self.llm, specialists=self.specialists,
-                         integrity_mode=self.integrity_mode, watchdog_seconds=self.watchdog_seconds)
+                         integrity_mode=self.integrity_mode, watchdog_seconds=self.watchdog_seconds,
+                         world_dir=self.world_dir, notify=lambda text: self.chat.post("machinery", text),
+                         max_tokens_per_day=self.max_tokens_per_day, max_ticks_per_hour=self.max_ticks_per_hour)
         self.loop.integrity.gate.register("say", self._say)
         self.bookmark.log.append("models", "machinery", describe_models(self.llm))
         try:
@@ -461,6 +500,28 @@ class Runner:
         self.bookmark.log.append("guest_leave", "machinery", {"name": present[1]})
         return present[1]
 
+    def approve(self, rid: str, value: str | None = None) -> str:
+        if not self.running:
+            return "The agent is paused. /resume first."
+        reply = self.loop.body.approve(rid, value)
+        if reply.startswith("Approved"):
+            self.wake("approval")
+        return reply
+
+    def decline(self, rid: str) -> str:
+        if not self.running:
+            return "The agent is paused. /resume first."
+        reply = self.loop.body.decline(rid)
+        if reply.startswith("Declined"):
+            self.wake("approval")
+        return reply
+
+    def pending_requests(self) -> list[dict[str, Any]]:
+        if not self.running or self.loop is None:
+            return []
+        return [{"id": r["request"], "verb": r["verb"], "part": r["part"], "params": r["params"],
+                 "reason": r["reason"]} for r in self.loop.body.pending()]
+
     def note_inspection(self, command: str) -> None:
         """Your inspection commands are machinery-only: the agent never sees them."""
         if self.bookmark is not None:
@@ -485,18 +546,35 @@ class Runner:
 
     async def _schedule(self) -> None:
         assert self._wake is not None
+        last = time.monotonic()
         while not self._stop:
+            idle_left = self.idle_seconds - (time.monotonic() - last)
+            timeout = max(0.0, min(idle_left, self.poll_seconds))
             try:
-                await asyncio.wait_for(self._wake.wait(), timeout=self.idle_seconds)
+                await asyncio.wait_for(self._wake.wait(), timeout=timeout)
                 trigger = self._trigger or "message"
             except asyncio.TimeoutError:
-                trigger = "idle"
+                trigger = self._due(time.monotonic() - last)
+                if trigger is None:
+                    continue
             self._wake.clear()
             self._trigger = None
             if self._stop:
                 break
             if not await self._tick_once(trigger):
                 return
+            last = time.monotonic()
+
+    def _due(self, since_last: float) -> str | None:
+        """Between ticks: an alarm that came due, a new file in the inbox, or the idle timer."""
+        body = self.loop.body
+        if body.fire_alarms():
+            return "alarm"
+        if body.inbox_changed():
+            return "sense"
+        if since_last >= self.idle_seconds:
+            return "idle"
+        return None
 
     async def _tick_once(self, trigger: str) -> bool:
         """One tick, under the budget guard. False if the agent had to pause."""

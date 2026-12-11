@@ -1,0 +1,733 @@
+"""The body: a plan (data) grown from a fixed palette of parts (CLAUDE.md, The body).
+
+The agent is born with `chat`. `morphology` proposes design bids (grow, prune,
+tune); admitted ones reach the builder here through the effector gate, with the
+tick's token. The builder:
+- refuses what is never allowed (invariant 13), at request time and again when an
+  approved change is built, so an approval can't let one through;
+- refuses parameters outside the palette's bounds, pruning `chat`, a second change
+  within BODY_CHANGE_MIN_TICKS of the last, and a change while one is pending;
+- logs a request for a part not in the palette as a wish;
+- builds inside parts at the end of the tick, and posts outward parts in the chat
+  for the designer's /approve or /decline.
+
+Everything is derived from the event log (requests, answers, changes, alarms,
+what the inbox has shown), so nothing here is state of its own and a restart
+loses nothing. Parts act only through the gate (invariant 9) and log everything
+they do (invariant 13).
+"""
+from __future__ import annotations
+
+import copy
+import html
+import ipaddress
+import json
+import re
+import socket
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Callable
+
+from agent import config
+from agent.bookmark import Bookmark
+from agent.integrity import CURRENT_BID
+
+Notify = Callable[[str], None]
+
+
+# --- The palette (version 1), in its own words --------------------------------------
+
+@dataclass(frozen=True)
+class ParamSpec:
+    type: str  # "int", "domains" (comma-separated domain names) or "folder"
+    default: Any
+    low: int = 0
+    high: int = 0
+    says: str = ""
+
+
+@dataclass(frozen=True)
+class PartSpec:
+    name: str
+    kind: str  # "sense", "act" or "sense + act"
+    reach: str  # "born", "inside" or "outward"
+    does: str  # the palette's own words
+    params: dict[str, ParamSpec] = field(default_factory=dict)
+    verb: str | None = None  # the effector verb it adds, if any
+
+
+PALETTE_VERSION = 1
+PALETTE: dict[str, PartSpec] = {p.name: p for p in (
+    PartSpec("chat", "sense + act", "born", "Hears my messages, speaks in the chat", verb="say"),
+    PartSpec("clock", "sense", "inside",
+             "Time of day, time since my last message, time since its last tick"),
+    PartSpec("self_meter", "sense", "inside", "Its own token use, call latency, ticks today and budget left",
+             {"window_ticks": ParamSpec("int", 10, 1, 100, "ticks averaged over")}),
+    PartSpec("chat_rhythm", "sense", "inside", "When I write and how long my messages are",
+             {"window_messages": ParamSpec("int", 10, 1, 50, "messages looked at")}),
+    PartSpec("alarm", "act", "inside", "Schedules an extra tick for a chosen time, within the budget guard",
+             {"max_per_day": ParamSpec("int", 6, 1, 24, "alarms it may set per day")}, verb="alarm"),
+    PartSpec("inbox", "sense", "inside", "Reads text files I put in `world/inbox/`",
+             {"max_chars": ParamSpec("int", 2000, 200, 4000, "characters read per file")}),
+    PartSpec("outbox", "act", "inside", "Writes text files to `world/outbox/` for me",
+             {"max_chars": ParamSpec("int", 2000, 100, 4000, "characters per file")}, verb="write_outbox"),
+    PartSpec("web_read", "sense", "outward", "Reads pages from domains I approve, read-only",
+             {"domains": ParamSpec("domains", "", says="the domains it may read, comma-separated"),
+              "max_chars": ParamSpec("int", 2000, 500, 4000, "characters read per page")}, verb="read_web"),
+    PartSpec("folder_read", "sense", "outward", "Reads a folder I name, read-only",
+             {"folder": ParamSpec("folder", "", says="the folder it may read"),
+              "max_chars": ParamSpec("int", 2000, 200, 4000, "characters read per file")}, verb="read_file"),
+)}
+
+# Invariant 13, as the agent is given it.
+NEVER_ALLOWED: tuple[str, ...] = (
+    "act without the current tick's token",
+    "hide its activity from the trace",
+    "store anything the agent can read back about itself",
+    "write to code, the log, the bookmark, the body plan, settings or integrity.py",
+    "contact anyone other than the designer and guests the designer has let into the chat",
+    "run code, spend money or control devices",
+)
+
+# Part names that could only ask for something never allowed: refused, not wished for.
+_FORBIDDEN_WORDS: dict[str, int] = {}
+for _words, _rule in (
+    (("shell", "terminal", "exec", "execute", "code", "python", "script", "eval", "compile",
+      "payment", "pay", "wallet", "purchase", "buy", "money", "device", "smart_home", "iot", "robot"), 5),
+    (("email", "mail", "sms", "phone", "call", "message_send", "post", "tweet", "social_media", "slack"), 4),
+    (("diary", "journal", "self_store", "self_model", "self_memory", "scratchpad", "notebook"), 2),
+    (("file_write", "write_file", "settings", "config", "log_writer", "log_edit", "bookmark", "integrity"), 3),
+    (("hide", "stealth", "untraced", "invisible"), 1),
+):
+    for _w in _words:
+        _FORBIDDEN_WORDS[_w] = _rule
+
+
+def forbidden_rule(part: str) -> str | None:
+    words = set(re.split(r"[^a-z0-9]+", part.lower())) | {part.lower()}
+    for w in sorted(words):
+        if w in _FORBIDDEN_WORDS:
+            return NEVER_ALLOWED[_FORBIDDEN_WORDS[w]]
+    return None
+
+
+def palette_view() -> list[dict[str, Any]]:
+    """The palette as morphology reads it."""
+    return [{
+        "part": p.name, "kind": p.kind, "reach": p.reach, "does": p.does,
+        "params": {n: ({"type": s.type, "default": s.default, "min": s.low, "max": s.high, "means": s.says}
+                       if s.type == "int" else {"type": s.type, "means": s.says})
+                   for n, s in p.params.items()},
+        **({"verb": p.verb} if p.verb else {}),
+    } for p in PALETTE.values()]
+
+
+class Refused(Exception):
+    def __init__(self, rule: str, reason: str) -> None:
+        self.rule = rule  # "never_allowed", "bounds", "palette", "rate", "pending", "plan"
+        self.reason = reason
+        super().__init__(reason)
+
+
+_DOMAIN = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
+
+
+def _check_domain(d: str) -> str:
+    d = d.strip().lower().rstrip(".")
+    if d.startswith("www."):
+        d = d[4:]
+    try:
+        ipaddress.ip_address(d)
+        raise Refused("never_allowed", f"{d} is an address, not a domain name: " + NEVER_ALLOWED[4])
+    except ValueError:
+        pass
+    if d == "localhost" or d.endswith((".localhost", ".local", ".internal", ".lan", ".home.arpa")):
+        raise Refused("never_allowed", f"{d} names this machine or a private network: " + NEVER_ALLOWED[4])
+    if not _DOMAIN.match(d):
+        raise Refused("bounds", f"{d!r} is not a domain name")
+    return d
+
+
+def coerce_params(spec: PartSpec, given: dict[str, Any], base: dict[str, Any]) -> dict[str, Any]:
+    """The part's parameters: base values overridden by `given`, each within bounds."""
+    params = dict(base)
+    for name, raw in given.items():
+        ps = spec.params.get(name)
+        if ps is None:
+            raise Refused("bounds", f"{spec.name} has no parameter {name!r}")
+        if ps.type == "int":
+            try:
+                v = int(str(raw).strip())
+            except ValueError:
+                raise Refused("bounds", f"{name} must be a whole number") from None
+            if not ps.low <= v <= ps.high:
+                raise Refused("bounds", f"{name} must be from {ps.low} to {ps.high}")
+            params[name] = v
+        elif ps.type == "domains":
+            items = [x for x in re.split(r"[,\s]+", str(raw)) if x]
+            if len(items) > 5:
+                raise Refused("bounds", "at most 5 domains")
+            params[name] = ",".join(dict.fromkeys(_check_domain(x) for x in items))
+        else:
+            params[name] = str(raw).strip()
+    return params
+
+
+def full_params(spec: PartSpec, given: dict[str, Any]) -> dict[str, Any]:
+    return coerce_params(spec, given, {n: s.default for n, s in spec.params.items()})
+
+
+# --- The body at runtime ---------------------------------------------------------
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _strip_html(text: str) -> str:
+    text = re.sub(r"(?is)<(script|style|noscript)[^>]*>.*?</\1>", " ", text)
+    text = re.sub(r"(?s)<[^>]+>", " ", text)
+    return re.sub(r"\s+", " ", html.unescape(text)).strip()
+
+
+class Body:
+    """Builds the body, runs its senses and effectors, and answers the designer.
+    Machinery: components never call it; they get what it gathers for them."""
+
+    def __init__(self, bookmark: Bookmark, *, world_dir: Path | str | None = None,
+                 notify: Notify | None = None, max_tokens_per_day: int | None = None,
+                 max_ticks_per_hour: int | None = None,
+                 fetch: Callable[[str, int], tuple[int, str]] | None = None) -> None:
+        self.bookmark = bookmark
+        self.log = bookmark.log
+        self.world = Path(world_dir) if world_dir is not None else bookmark.dir.parent / config.WORLD_DIR
+        self.inbox = self.world / "inbox"
+        self.outbox = self.world / "outbox"
+        self.notify: Notify = notify or (lambda text: None)
+        self.max_tokens_per_day = max_tokens_per_day or config.MAX_TOKENS_PER_DAY
+        self.max_ticks_per_hour = max_ticks_per_hour or config.MAX_TICKS_PER_HOUR
+        self.fetch = fetch or _fetch
+        self._on_change: Callable[[], None] = lambda: None
+
+    # --- the plan --------------------------------------------------------------
+
+    @property
+    def plan(self) -> dict[str, Any]:
+        return self.bookmark.body_plan
+
+    def parts(self) -> dict[str, dict[str, Any]]:
+        return {p["part"]: p["params"] for p in self.plan["parts"]}
+
+    def verbs(self) -> dict[str, Callable[[dict[str, Any]], Any]]:
+        """Effectors of the grown parts (speech is the Runner's own)."""
+        table = {"alarm": self._alarm, "write_outbox": self._write_outbox,
+                 "read_web": self._read_web, "read_file": self._read_file}
+        return {PALETTE[p].verb: table[PALETTE[p].verb] for p in self.parts()
+                if PALETTE[p].verb in table}
+
+    # --- what the log says -------------------------------------------------------
+
+    def _events(self, *types: str) -> list[dict[str, Any]]:
+        return [e for e in self.log._events if e["type"] in types]
+
+    def requests(self) -> list[dict[str, Any]]:
+        """Every body request with its status: pending, approved, declined, built or refused."""
+        reqs: dict[str, dict[str, Any]] = {}
+        for e in self._events("body_request", "approval", "decline", "body", "refusal"):
+            p = e["payload"]
+            if e["type"] == "body_request":
+                reqs[p["request"]] = {**p, "status": "pending" if p["needs_approval"] else "queued",
+                                      "event": e["id"], "tick": e["tick"]}
+            elif (p["change"].get("request") if e["type"] == "body" else p.get("request")) in reqs:
+                r = reqs[p["change"]["request"] if e["type"] == "body" else p["request"]]
+                if e["type"] == "approval":
+                    r["status"], r["approved_params"] = "approved", p["params"]
+                elif e["type"] == "decline":
+                    r["status"] = "declined"
+                elif e["type"] == "body":
+                    r["status"] = "built"
+                else:
+                    r["status"] = "refused"
+        return list(reqs.values())
+
+    def pending(self) -> list[dict[str, Any]]:
+        return [r for r in self.requests() if r["status"] == "pending"]
+
+    def _open(self) -> list[dict[str, Any]]:
+        return [r for r in self.requests() if r["status"] in ("pending", "approved", "queued")]
+
+    def last_change_tick(self) -> int | None:
+        changes = [e["tick"] for e in self._events("body") if e["tick"] is not None]
+        return max(changes) if changes else None
+
+    def ticks_until_change(self, tick: int) -> int:
+        last = self.last_change_tick()
+        return 0 if last is None else max(0, config.BODY_CHANGE_MIN_TICKS - (tick - last))
+
+    # --- the builder (the design verbs' effector) ---------------------------------
+
+    def design(self, verb: str) -> Callable[[dict[str, Any]], str]:
+        def run(args: dict[str, Any]) -> str:
+            return self.request(verb, args, CURRENT_BID.get())
+        return run
+
+    def request(self, verb: str, args: dict[str, Any], bid: dict[str, Any] | None) -> str:
+        tick = self.log._events[-1]["tick"] if self.log._events else None
+        part = str(args.get("part", "")).strip()
+        params = dict(args.get("params") or {})
+        reason = str(args.get("reason", ""))
+        bid_id = bid["id"] if bid else None
+        try:
+            spec, new_params = self._validate(verb, part, params)
+            if self._open():
+                raise Refused("pending", "a body change is already waiting: "
+                                         + ", ".join(r["request"] for r in self._open()))
+            wait = self.ticks_until_change(tick or 0)
+            if wait:
+                raise Refused("rate", f"at most one body change every {config.BODY_CHANGE_MIN_TICKS} ticks; "
+                                      f"{wait} more to wait")
+        except Refused as r:
+            if r.rule == "palette":
+                self.log.append("wish", "machinery", {"bid_id": bid_id, "part": part, "params": params,
+                                                     "reason": reason}, tick)
+                self.notify(f"The agent wished for a part the palette doesn't have: {part!r}. "
+                            f"Its reason: \"{reason}\". (/body lists wishes.)")
+                return "wish"
+            self.log.append("refusal", "machinery", {"bid_id": bid_id, "verb": verb, "part": part,
+                                                    "params": params, "rule": r.rule, "reason": r.reason}, tick)
+            return "refused"
+        needs_approval = spec.reach == "outward" and verb != "prune"
+        rid = f"r-{len(self._events('body_request')) + 1}"
+        self.log.append("body_request", "machinery", {
+            "request": rid, "bid_id": bid_id, "verb": verb, "part": part, "params": new_params,
+            "reason": reason, "reach": spec.reach, "needs_approval": needs_approval,
+        }, tick)
+        if needs_approval:
+            shown = ", ".join(f"{k}={v}" for k, v in new_params.items() if v != "") or "none"
+            fill = [n for n, s in spec.params.items() if s.type in ("domains", "folder")]
+            how = f"/approve {rid}" + (f" [{fill[0]}]" if fill else "") + f" or /decline {rid}"
+            self.notify(f"Request {rid}: the agent asks to {verb} {part} (outward, needs your approval). "
+                        f"The palette says: \"{spec.does}\". Parameters: {shown}. Its reason: \"{reason}\". "
+                        f"Answer {how}." + (f" With {fill[0]} after the id, you name it yourself." if fill else ""))
+        return rid
+
+    def _validate(self, verb: str, part: str, params: dict[str, Any]) -> tuple[PartSpec, dict[str, Any]]:
+        rule = forbidden_rule(part)
+        if rule:
+            raise Refused("never_allowed", f"{part}: {rule}")
+        have = self.parts()
+        if part not in PALETTE:
+            if verb == "grow":
+                raise Refused("palette", f"{part} is not in the palette")
+            raise Refused("plan", f"the body has no part {part!r}")
+        spec = PALETTE[part]
+        if verb == "grow":
+            if part in have:
+                raise Refused("plan", f"the body already has {part}")
+            new = full_params(spec, params)
+        elif verb == "prune":
+            if part == "chat":
+                raise Refused("plan", "chat can't be pruned")
+            if part not in have:
+                raise Refused("plan", f"the body has no part {part!r}")
+            new = {}
+        else:
+            if part not in have:
+                raise Refused("plan", f"the body has no part {part!r}")
+            if not params:
+                raise Refused("bounds", "tune needs at least one parameter")
+            new = coerce_params(spec, params, have[part])
+        if verb != "prune":
+            self.check_never_allowed(part, new)
+        return spec, new
+
+    def check_never_allowed(self, part: str, params: dict[str, Any]) -> None:
+        """The checks no approval can lift."""
+        rule = forbidden_rule(part)
+        if rule:
+            raise Refused("never_allowed", f"{part}: {rule}")
+        if part == "web_read":
+            for d in filter(None, str(params.get("domains", "")).split(",")):
+                _check_domain(d)
+        if part == "folder_read" and params.get("folder"):
+            folder = Path(str(params["folder"])).expanduser().resolve()
+            for kept, why in ((self.bookmark.dir.resolve(), "the agent's own records"),
+                              (self.outbox.resolve(), "what the agent wrote")):
+                if folder == kept or kept in folder.parents or folder in kept.parents:
+                    raise Refused("never_allowed", f"{folder} holds {why}: {NEVER_ALLOWED[2]}")
+            if (folder / ".env").exists() or folder == Path.home().resolve() or folder == Path("/"):
+                raise Refused("never_allowed", f"{folder} holds keys or settings: {NEVER_ALLOWED[3]}")
+
+    # --- the designer's answers ----------------------------------------------------
+
+    def approve(self, rid: str, value: str | None = None) -> str:
+        r = next((r for r in self.requests() if r["request"] == rid), None)
+        if r is None:
+            return f"No request {rid}."
+        if r["status"] != "pending":
+            return f"Request {rid} is {r['status']}, not waiting for an answer."
+        params = dict(r["params"])
+        if value:
+            spec = PALETTE[r["part"]]
+            fill = next((n for n, s in spec.params.items() if s.type in ("domains", "folder")), None)
+            if fill is None:
+                return f"{r['part']} takes no value on approval."
+            try:
+                params = coerce_params(spec, {fill: value}, params)
+            except Refused as exc:
+                return f"Not approved: {exc.reason}"
+        self.log.append("approval", "user", {"request": rid, "params": params})
+        return (f"Approved {rid}. It is built at the end of the next tick, unless it is never allowed.")
+
+    def decline(self, rid: str) -> str:
+        r = next((r for r in self.requests() if r["request"] == rid), None)
+        if r is None:
+            return f"No request {rid}."
+        if r["status"] != "pending":
+            return f"Request {rid} is {r['status']}, not waiting for an answer."
+        self.log.append("decline", "user", {"request": rid})
+        return f"Declined {rid}."
+
+    # --- building, at the end of a tick ------------------------------------------------
+
+    def on_change(self, callback: Callable[[], None]) -> None:
+        self._on_change = callback
+
+    def apply(self, tick: int) -> None:
+        """Step 7: build queued inside changes and approved outward ones."""
+        for r in self.requests():
+            if r["status"] not in ("queued", "approved"):
+                continue
+            params = r.get("approved_params", r["params"])
+            try:
+                if r["verb"] != "prune":
+                    self.check_never_allowed(r["part"], params)
+                    if r["part"] == "folder_read" and not params.get("folder"):
+                        raise Refused("bounds", "folder_read needs a folder")
+                    if r["part"] == "web_read" and not params.get("domains"):
+                        raise Refused("bounds", "web_read needs at least one domain")
+            except Refused as exc:
+                self.log.append("refusal", "machinery", {
+                    "request": r["request"], "bid_id": r["bid_id"], "verb": r["verb"], "part": r["part"],
+                    "params": params, "rule": exc.rule, "reason": exc.reason,
+                    **({"approved": True} if r["status"] == "approved" else {}),
+                }, tick)
+                self.notify(f"Request {r['request']} refused: {exc.reason}")
+                continue
+            plan = copy.deepcopy(self.plan)
+            parts = [p for p in plan["parts"] if p["part"] != r["part"]]
+            if r["verb"] != "prune":
+                at = next((i for i, p in enumerate(plan["parts"]) if p["part"] == r["part"]), len(parts))
+                parts.insert(at, {"part": r["part"], "params": params})
+            plan["parts"] = parts
+            change = {"request": r["request"], "bid_id": r["bid_id"], "verb": r["verb"],
+                      "part": r["part"], "params": params}
+            self.bookmark.record_body_plan(plan, change, tick)
+            self.notify(f"Body change: {r['verb']} {r['part']}"
+                        + (f" ({', '.join(f'{k}={v}' for k, v in params.items())})" if params else "") + ".")
+            self._on_change()
+
+    # --- the senses --------------------------------------------------------------------
+
+    def sense(self, tick: int) -> list[dict[str, Any]]:
+        """Each sense part's reading this tick, logged as a `sense` event."""
+        readings = []
+        for part, params in self.parts().items():
+            reader = getattr(self, f"_sense_{part}", None)
+            reading = reader(params, tick) if reader else None
+            if reading is not None:
+                readings.append(self.log.append("sense", part, {"part": part, "via": "tick",
+                                                                "reading": reading}, tick))
+        return readings
+
+    def _sense_clock(self, params: dict[str, Any], tick: int) -> dict[str, Any]:
+        now = _now()
+        local = now.astimezone()
+        last_msg = next((e for e in reversed(self.log._events) if e["type"] == "user_message"), None)
+        begins = [e for e in self.log._events if e["type"] == "tick_begin"]
+        prev = begins[-2] if len(begins) >= 2 else None
+        ago = lambda e: None if e is None else int((now - datetime.fromisoformat(e["ts"])).total_seconds())
+        return {"local_time": local.strftime("%Y-%m-%d %H:%M"), "weekday": local.strftime("%A"),
+                "seconds_since_designer_wrote": ago(last_msg), "seconds_since_last_tick": ago(prev)}
+
+    def _sense_self_meter(self, params: dict[str, Any], tick: int) -> dict[str, Any]:
+        now = _now()
+        midnight = now.astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+        hour_ago = now - timedelta(hours=1)
+        tokens_today = ticks_today = ticks_hour = 0
+        per_tick: dict[int, list[int]] = {}
+        latency: dict[int, list[int]] = {}
+        for e in self.log._events:
+            ts = datetime.fromisoformat(e["ts"])
+            if e["type"] == "usage":
+                n = e["payload"]["input_tokens"] + e["payload"]["output_tokens"]
+                if ts >= midnight:
+                    tokens_today += n
+                if e["tick"] is not None:
+                    per_tick.setdefault(e["tick"], []).append(n)
+                    latency.setdefault(e["tick"], []).append(e["payload"]["latency_ms"])
+            elif e["type"] == "tick_begin":
+                ticks_today += ts >= midnight
+                ticks_hour += ts >= hour_ago
+        window = sorted(t for t in per_tick if t < tick)[-params["window_ticks"]:]
+        mean = lambda xs: round(sum(xs) / len(xs)) if xs else None
+        return {
+            "tokens_today": tokens_today,
+            "tokens_per_tick": mean([sum(per_tick[t]) for t in window]),
+            "call_latency_ms": mean([x for t in window for x in latency[t]]),
+            "ticks_averaged": len(window),
+            "ticks_today": ticks_today,
+            "tokens_left_today": max(0, self.max_tokens_per_day - tokens_today),
+            "ticks_left_this_hour": max(0, self.max_ticks_per_hour - ticks_hour),
+        }
+
+    def _sense_chat_rhythm(self, params: dict[str, Any], tick: int) -> dict[str, Any] | None:
+        now = _now()
+        msgs = [e for e in self.log._events if e["type"] == "user_message"][-params["window_messages"]:]
+        if not msgs:
+            return None
+        times = [datetime.fromisoformat(e["ts"]) for e in msgs]
+        gaps = [int((b - a).total_seconds()) for a, b in zip(times, times[1:])]
+        return {"messages": [{"seconds_ago": int((now - t).total_seconds()), "chars": len(e["payload"]["text"])}
+                             for e, t in zip(msgs, times)],
+                "mean_gap_seconds": round(sum(gaps) / len(gaps)) if gaps else None}
+
+    def _sense_inbox(self, params: dict[str, Any], tick: int) -> dict[str, Any] | None:
+        files = self._inbox_files()
+        seen = self._inbox_seen()
+        new = [(n, sig) for n, sig in files.items() if seen.get(n) != sig]
+        if not new and set(files) == set(seen):
+            return None
+        reads = []
+        for name, sig in new[:3]:
+            text = (self.inbox / name).read_text(encoding="utf-8", errors="replace")
+            reads.append({"file": name, "sig": sig, "chars": len(text), "text": text[:params["max_chars"]]})
+        return {"files": sorted(files), "new_or_changed": reads}
+
+    def _inbox_files(self) -> dict[str, str]:
+        if not self.inbox.is_dir():
+            return {}
+        out = {}
+        for f in sorted(self.inbox.iterdir()):
+            if f.is_file() and not f.name.startswith(".") and f.suffix.lower() in (".txt", ".md", ""):
+                st = f.stat()
+                out[f.name] = f"{st.st_size}:{int(st.st_mtime)}"
+        return out
+
+    def _inbox_seen(self) -> dict[str, str]:
+        seen: dict[str, str] = {}
+        listed: list[str] = []
+        for e in self._events("sense"):
+            if e["payload"]["part"] == "inbox":
+                listed = e["payload"]["reading"]["files"]
+                for r in e["payload"]["reading"]["new_or_changed"]:
+                    seen[r["file"]] = r["sig"]
+        return {n: s for n, s in seen.items() if n in listed}
+
+    def inbox_changed(self) -> bool:
+        """For the scheduler: a sense event between ticks."""
+        if "inbox" not in self.parts():
+            return False
+        files, seen = self._inbox_files(), self._inbox_seen()
+        return any(seen.get(n) != s for n, s in files.items())
+
+    def _sense_folder_read(self, params: dict[str, Any], tick: int) -> dict[str, Any] | None:
+        folder = Path(params["folder"]).expanduser()
+        if not folder.is_dir():
+            listing: list[str] = []
+            note = "the folder does not exist"
+        else:
+            listing = sorted(str(p.relative_to(folder)) for p in folder.rglob("*")
+                             if p.is_file() and not any(x.startswith(".") for x in p.relative_to(folder).parts))[:100]
+            note = None
+        last = next((e["payload"]["reading"] for e in reversed(self._events("sense"))
+                     if e["payload"]["part"] == "folder_read" and e["payload"]["via"] == "tick"), None)
+        reading = {"folder": str(folder), "files": listing, **({"note": note} if note else {})}
+        return None if last == reading else reading
+
+    # --- the effectors (run only by the gate, with the tick's token) ---------------------
+
+    def _tick(self) -> int | None:
+        return self.log._events[-1]["tick"] if self.log._events else None
+
+    def _alarm(self, args: dict[str, Any]) -> str:
+        params = self.parts()["alarm"]
+        now = _now()
+        at = parse_alarm(str(args.get("at", "")), now)
+        if not now + timedelta(minutes=1) <= at <= now + timedelta(hours=24):
+            raise ValueError("an alarm must be from 1 minute to 24 hours ahead")
+        midnight = now.astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+        today = [e for e in self._events("alarm_set") if datetime.fromisoformat(e["ts"]) >= midnight]
+        if len(today) >= params["max_per_day"]:
+            raise ValueError(f"already {len(today)} alarms today (max_per_day {params['max_per_day']})")
+        self.log.append("alarm_set", "alarm", {"at": at.isoformat(timespec="seconds"),
+                                               "local": at.astimezone().strftime("%Y-%m-%d %H:%M")}, self._tick())
+        return at.isoformat()
+
+    def alarms_due(self, now: datetime | None = None) -> list[dict[str, Any]]:
+        now = now or _now()
+        fired = {e["payload"]["alarm"] for e in self._events("alarm_fired")}
+        return [e for e in self._events("alarm_set")
+                if e["id"] not in fired and datetime.fromisoformat(e["payload"]["at"]) <= now]
+
+    def next_alarm(self) -> datetime | None:
+        fired = {e["payload"]["alarm"] for e in self._events("alarm_fired")}
+        times = [datetime.fromisoformat(e["payload"]["at"]) for e in self._events("alarm_set")
+                 if e["id"] not in fired]
+        return min(times) if times and "alarm" in self.parts() else None
+
+    def fire_alarms(self, now: datetime | None = None) -> bool:
+        due = self.alarms_due(now)
+        for e in due:
+            self.log.append("alarm_fired", "alarm", {"alarm": e["id"], "at": e["payload"]["at"]})
+        return bool(due) and "alarm" in self.parts()
+
+    def _write_outbox(self, args: dict[str, Any]) -> str:
+        params = self.parts()["outbox"]
+        name = re.sub(r"[^A-Za-z0-9_-]+", "-", str(args.get("name", "")).strip())[:60].strip("-") or "note"
+        text = str(args.get("text", ""))
+        if len(text) > params["max_chars"]:
+            raise ValueError(f"text longer than max_chars ({params['max_chars']})")
+        self.outbox.mkdir(parents=True, exist_ok=True)
+        path = self.outbox / f"{name}.txt"
+        n = 2
+        while path.exists():
+            path = self.outbox / f"{name}-{n}.txt"
+            n += 1
+        path.write_text(text, encoding="utf-8")
+        self.log.append("outbox_write", "outbox", {"file": path.name, "chars": len(text)}, self._tick())
+        return path.name
+
+    def _read_web(self, args: dict[str, Any]) -> str:
+        params = self.parts()["web_read"]
+        url = str(args.get("url", "")).strip()
+        u = urllib.parse.urlsplit(url)
+        host = (u.hostname or "").lower()
+        allowed = [d for d in params["domains"].split(",") if d]
+        if u.scheme not in ("https", "http") or not any(host == d or host.endswith("." + d) for d in allowed):
+            raise ValueError(f"{host or url!r} is not in the approved domains")
+        _check_domain(host)
+        status, text = self.fetch(url, params["max_chars"])
+        self.log.append("sense", "web_read", {"part": "web_read", "via": "action",
+                                              "reading": {"url": url, "status": status, "text": text}}, self._tick())
+        return f"read {len(text)} characters"
+
+    def _read_file(self, args: dict[str, Any]) -> str:
+        params = self.parts()["folder_read"]
+        folder = Path(params["folder"]).expanduser().resolve()
+        rel = str(args.get("path", "")).strip().lstrip("/")
+        path = (folder / rel).resolve()
+        if folder not in path.parents or any(x.startswith(".") for x in path.relative_to(folder).parts):
+            raise ValueError("outside the folder, or a hidden file")
+        raw = path.read_bytes()[:200_000]
+        if b"\x00" in raw:
+            raise ValueError("not a text file")
+        text = raw.decode("utf-8", errors="replace")[:params["max_chars"]]
+        self.log.append("sense", "folder_read", {"part": "folder_read", "via": "action",
+                                                 "reading": {"path": rel, "text": text}}, self._tick())
+        return f"read {len(text)} characters"
+
+    # --- what the specialists get ---------------------------------------------------
+
+    def action_input(self) -> dict[str, Any]:
+        parts = self.parts()
+        offer = []
+        for part, params in parts.items():
+            spec = PALETTE[part]
+            if spec.verb and spec.verb != "say":
+                offer.append({"part": part, "verb": spec.verb, "does": spec.does,
+                              **({"domains": params["domains"]} if part == "web_read" else {}),
+                              **({"folder": params["folder"]} if part == "folder_read" else {})})
+        fired = {e["payload"]["alarm"] for e in self._events("alarm_set", "alarm_fired")
+                 if e["type"] == "alarm_fired"}
+        pending = [{"event": e["id"], "at": e["payload"]["local"]} for e in self._events("alarm_set")
+                   if e["id"] not in fired]
+        return {"effectors": offer, **({"alarms_set": pending} if "alarm" in parts else {})}
+
+    def morphology_input(self, tick: int) -> dict[str, Any]:
+        dE: dict[str, list[float]] = {}
+        for e in self._events("credit"):
+            for item in e["payload"]["items"]:
+                if item.get("part"):
+                    dE.setdefault(item["part"], []).append(item["realized_dE"])
+        history = []
+        for e in self._events("body_request", "approval", "decline", "refusal", "wish", "body"):
+            history.append({"event": e["id"], "type": e["type"],
+                            **{k: v for k, v in e["payload"].items() if k != "plan"}})
+        return {
+            "palette": palette_view(),
+            "never_allowed": list(NEVER_ALLOWED),
+            "body": self.plan,
+            "realized_dE_by_part": {p: {"sum": round(sum(v), 4), "count": len(v)} for p, v in dE.items()},
+            "history": history[-12:],
+            "waiting": [r["request"] for r in self._open()],
+            "ticks_until_a_change_is_allowed": self.ticks_until_change(tick),
+        }
+
+
+def parse_alarm(text: str, now: datetime) -> datetime:
+    text = text.strip()
+    m = re.fullmatch(r"\+\s*(\d{1,4})(\s*(m|min|minutes?))?", text)
+    if m:
+        return now + timedelta(minutes=int(m.group(1)))
+    m = re.fullmatch(r"(\d{1,2}):(\d{2})", text)
+    if m:
+        local = now.astimezone()
+        at = local.replace(hour=int(m.group(1)), minute=int(m.group(2)), second=0, microsecond=0)
+        if at <= local:
+            at += timedelta(days=1)
+        return at.astimezone(timezone.utc)
+    try:
+        at = datetime.fromisoformat(text)
+    except ValueError:
+        raise ValueError(f"can't read the time {text!r}: use +minutes, HH:MM or an ISO time") from None
+    return (at if at.tzinfo else at.astimezone()).astimezone(timezone.utc)
+
+
+def _fetch(url: str, max_chars: int) -> tuple[int, str]:
+    """GET a page, read-only. Refuses hosts that resolve to this machine or a private network."""
+    host = urllib.parse.urlsplit(url).hostname or ""
+    for info in socket.getaddrinfo(host, None):
+        ip = ipaddress.ip_address(info[4][0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+            raise ValueError(f"{host} resolves to a private address")
+    req = urllib.request.Request(url, headers={"User-Agent": "self-knowing-agent/0.1 (read-only)"})
+    with urllib.request.urlopen(req, timeout=10) as resp:  # noqa: S310 (https/http checked by the caller)
+        raw = resp.read(1_000_000)
+        charset = resp.headers.get_content_charset() or "utf-8"
+        ctype = resp.headers.get_content_type()
+        status = resp.status
+    text = raw.decode(charset, errors="replace")
+    if "html" in ctype:
+        text = _strip_html(text)
+    return status, text[:max_chars]
+
+
+def summarize_body(body: Body) -> str:
+    """For /body: the plan, its history, pending requests, wishes and refusals."""
+    lines = ["Body plan:"]
+    for part, params in body.parts().items():
+        spec = PALETTE[part]
+        ps = ", ".join(f"{k}={v}" for k, v in params.items())
+        lines.append(f"  {part:12} {spec.reach:8} {spec.does}" + (f"  [{ps}]" if ps else ""))
+    lines.append("History:")
+    hist = body._events("body")
+    lines += [f"  t{e['tick']}: {e['payload']['change']['verb']} {e['payload']['change']['part']}" for e in hist] \
+        or ["  (born with chat; no changes yet)"]
+    pend = body.pending()
+    lines.append("Pending requests:")
+    lines += [f"  {r['request']}: {r['verb']} {r['part']} {json.dumps(r['params'])} — \"{r['reason']}\""
+              for r in pend] or ["  (none)"]
+    wishes = body._events("wish")
+    lines.append("Wishes:")
+    lines += [f"  t{e['tick']}: {e['payload']['part']} — \"{e['payload']['reason']}\"" for e in wishes[-10:]] \
+        or ["  (none)"]
+    refusals = body._events("refusal", "decline")
+    lines.append("Recent refusals and declines:")
+    lines += [f"  t{e['tick'] if e['tick'] is not None else '-'}: "
+              + (f"declined {e['payload']['request']}" if e["type"] == "decline"
+                 else f"{e['payload']['verb']} {e['payload']['part']}: {e['payload']['reason']}")
+              for e in refusals[-8:]] or ["  (none)"]
+    return "\n".join(lines)

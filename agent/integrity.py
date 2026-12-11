@@ -21,6 +21,7 @@ The never-allowed list belongs to the builder (body.py), not here: integrity is 
 """
 from __future__ import annotations
 
+import contextvars
 import hashlib
 import secrets
 import threading
@@ -37,6 +38,10 @@ from agent.shared_state import Slot
 ACTING_KINDS = frozenset({"action", "utterance", "design"})
 
 Effector = Callable[[dict[str, Any]], Any]
+
+# The bid the gate is running right now. Effectors take only their arguments; the
+# builder (body.py) reads this to name the bid in what it logs.
+CURRENT_BID: contextvars.ContextVar[dict[str, Any] | None] = contextvars.ContextVar("current_bid", default=None)
 
 
 def action_digest(action: Any) -> str:
@@ -75,6 +80,15 @@ class EffectorGate:
     def register(self, verb: str, effector: Effector) -> None:
         with self._lock:
             self._effectors[verb] = effector
+
+    def unregister(self, verb: str) -> None:
+        """A pruned part's verb: its bids are then refused as no_such_effector."""
+        with self._lock:
+            self._effectors.pop(verb, None)
+
+    def verbs(self) -> set[str]:
+        with self._lock:
+            return set(self._effectors)
 
     @property
     def enabled(self) -> bool:
@@ -132,13 +146,16 @@ class EffectorGate:
         }, token.tick)
         if reason is not None:
             return GateResult(False, reason)
+        running = CURRENT_BID.set(bid)
         try:
             result = effector(dict(action.get("args") or {}))
         except Exception as exc:  # an effector failure is logged, never hidden
             self._log.append("effector_result", "machinery", {
-                "bid_id": bid["id"], "ok": False, "error": type(exc).__name__,
+                "bid_id": bid["id"], "ok": False, "error": type(exc).__name__, "detail": str(exc)[:200],
             }, token.tick)
             return GateResult(False, "effector_error")
+        finally:
+            CURRENT_BID.reset(running)
         self._log.append("effector_result", "machinery", {"bid_id": bid["id"], "ok": True}, token.tick)
         return GateResult(True, None, result)
 
@@ -243,7 +260,7 @@ class Integrity:
 
 # --- The report check ------------------------------------------------------------
 
-VERIFIER_PROMPT = "verifier_v2"
+VERIFIER_PROMPT = "verifier_v4"
 
 
 def word_count(text: str) -> int:
