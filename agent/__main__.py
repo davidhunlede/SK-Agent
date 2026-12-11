@@ -43,8 +43,9 @@ async def run_web(runner: Runner, hub: ChatHub, commands: Commands, port: int) -
     if runner.running:
         print(f"The agent is running. Chat at {where}  (Ctrl-C to stop)", flush=True)
     else:
-        print(f"The agent could not start and is paused; the chat says why. Chat at {where}, "
-              "where /resume tries again.  (Ctrl-C to stop)", flush=True)
+        why = next((e.text for e in reversed(hub.entries) if e.speaker == "machinery"), "")
+        print(f"The agent could not start and is paused. {why}", flush=True)
+        print(f"Chat at {where}, where /resume tries again.  (Ctrl-C to stop)", flush=True)
     try:
         await commands.quit_event.wait()
     finally:

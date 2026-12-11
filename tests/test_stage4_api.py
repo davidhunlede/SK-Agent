@@ -311,3 +311,28 @@ async def test_a_failed_report_rebuild_on_resume_pauses_instead_of_crashing(data
         assert runner.running
     finally:
         await runner.close()
+
+
+async def test_the_web_start_prints_why_the_agent_is_paused(data_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from agent.__main__ import run_web
+    from agent.llm import MockLLM
+    hub = ChatHub()
+    runner = Runner(data_dir, MockLLM(), hub, idle_seconds=30)
+    await runner.start()
+    await runner.close()
+
+    def broken(payload: dict[str, Any]) -> dict[str, Any]:
+        raise LLMError("the monitor's model is overloaded")
+    hub = ChatHub()
+    runner = Runner(data_dir, MockLLM(overrides={"monitor": broken}), hub, idle_seconds=30)
+    commands = Commands(runner, hub)
+    task = asyncio.create_task(run_web(runner, hub, commands, 0))
+    for _ in range(200):
+        if runner.bookmark is not None and any(e.speaker == "machinery" for e in hub.entries):
+            break
+        await asyncio.sleep(0.02)
+    await asyncio.sleep(0.1)
+    commands.quit_event.set()
+    await task
+    out = capsys.readouterr().out
+    assert "could not start" in out and "overloaded" in out
