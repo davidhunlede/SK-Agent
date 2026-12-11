@@ -25,7 +25,7 @@ from agent.prompts import ARCHITECTURE, ARCHITECTURES, PROMPTS, system_prompt
 from agent.regulator import PROMPT as REGULATOR_PROMPT
 from agent.monitor import PROMPT as MONITOR_PROMPT
 from agent.integrity import VERIFIER_PROMPT
-from agent.schemas import MonitorOut, RegulatorOut, SpecialistOut, VerifierOut
+from agent.schemas import MonitorOut, RegulatorOut, SpecialistOut, UtteranceAuditOut, VerifierOut
 from agent.specialists import STAGE_3, STAGE_5
 
 
@@ -36,6 +36,8 @@ def role_of(body: dict[str, Any]) -> str:
     system = body["system"] if isinstance(body["system"], str) else body["system"][0]["text"]
     for name in PROMPTS:
         if PROMPTS[name] in system:
+            if name.startswith("utterance_audit"):
+                return "auditor"
             role = name.rsplit("_", 1)[0]
             if role in ("regulator", "monitor", "verifier"):
                 return role
@@ -92,7 +94,7 @@ def _objects(schema: Any) -> list[dict[str, Any]]:
     return found
 
 
-@pytest.mark.parametrize("model", [SpecialistOut, RegulatorOut, MonitorOut, VerifierOut])
+@pytest.mark.parametrize("model", [SpecialistOut, RegulatorOut, MonitorOut, VerifierOut, UtteranceAuditOut])
 def test_every_output_schema_is_closed_and_has_no_empty_objects(model: type[pydantic.BaseModel]) -> None:
     schema = transformed_json_schema(pydantic.TypeAdapter(model))
     for obj in _objects(schema):

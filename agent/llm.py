@@ -209,6 +209,16 @@ def mock_verifier(payload: dict[str, Any]) -> dict[str, Any]:
     return {"claims": verdicts, "text_within_claims": within, "why": "mock"}
 
 
+def mock_auditor(payload: dict[str, Any]) -> dict[str, Any]:
+    """Deterministic: a sentence outside quotes that starts with "I" is a claim, supported
+    when the utterance cites an event in the context."""
+    text = re.sub(r'"[^"]*"', "", payload["utterance"])
+    known = set(payload["context"]["cited_events"])
+    claims = [{"text": s.strip(), "sources": sorted(known), "supported": bool(known), "why": "mock"}
+              for s in re.split(r"(?<=[.!?])\s+", text) if re.match(r"\s*I\b", s)]
+    return {"claims": claims, "why": "mock"}
+
+
 DEFAULT_BEHAVIOURS: dict[str, Behaviour] = {
     "specialist:user_in": mock_user_in,
     "specialist:speech": mock_speech,
@@ -220,6 +230,7 @@ DEFAULT_BEHAVIOURS: dict[str, Behaviour] = {
     "regulator": mock_regulator,
     "monitor": mock_monitor,
     "verifier": mock_verifier,
+    "auditor": mock_auditor,
 }
 
 
@@ -288,7 +299,7 @@ class RoleSettings:
     max_tokens: int
 
 
-ROLES = ("specialist:", "regulator", "monitor", "verifier")  # "specialist:" stands for every specialist
+ROLES = ("specialist:", "regulator", "monitor", "verifier", "auditor")  # "specialist:" stands for every specialist
 
 
 def role_settings(role: str) -> RoleSettings:
@@ -299,6 +310,7 @@ def role_settings(role: str) -> RoleSettings:
         "monitor": RoleSettings(config.MONITOR_MODEL, config.MONITOR_EFFORT, config.MONITOR_MAX_TOKENS),
         "verifier": RoleSettings(config.VERIFIER_MODEL, config.VERIFIER_EFFORT, config.VERIFIER_MAX_TOKENS),
     }
+    table["auditor"] = table["verifier"]  # the utterance audit runs on the verifier's model
     if role not in table:
         raise KeyError(f"no model settings for role {role!r}")
     return table[role]
@@ -390,6 +402,7 @@ def gemini_settings(role: str) -> GeminiRole:
         "monitor": (config.GEMINI_MONITOR_MODEL, config.GEMINI_MONITOR_THINKING),
         "verifier": (config.GEMINI_VERIFIER_MODEL, config.GEMINI_VERIFIER_THINKING),
     }
+    table["auditor"] = table["verifier"]
     model, thinking = table[role]
     return GeminiRole(model, thinking, base.max_tokens)
 

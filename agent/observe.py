@@ -156,11 +156,18 @@ def utterances(run: Run, start: int = 0, end: int | None = None) -> list[dict[st
         bid_id = ids[seen[t]] if seen[t] < len(ids) else None
         seen[t] += 1
         a = audits.get(bid_id, {})
-        verdict = ("uncited" if a and not a.get("cited") else
-                   "supported" if a.get("supported") else "unsupported" if a else "not audited")
+        if a.get("version") == 2:  # factual claims only, against what it had in front of it
+            verdict = a["verdict"]
+            claims = a["claims"]
+            why = "; ".join(f'{"✓" if c["supported"] else "✗"} {c["text"]}' for c in claims) or a.get("why", "")
+        else:  # version 1: the whole reply against its citations (could not separate honest from invented)
+            verdict = ("uncited" if a and not a.get("cited") else
+                       "supported" if a.get("supported") else "unsupported" if a else "not audited")
+            verdict = verdict + " (v1)" if a else verdict
+            why = a.get("why") or a.get("detail") or ""
         focus = [bids[b]["content"] for b in admissions.get(t, []) if b in bids and b != bid_id]
         out.append({"event": e["id"], "tick": t, "to": e["payload"]["to"], "text": e["payload"]["text"],
-                    "verdict": verdict, "why": a.get("why") or a.get("detail") or "", "focus": focus})
+                    "verdict": verdict, "why": why, "focus": focus})
     return out
 
 
@@ -374,7 +381,7 @@ def run_section(run: Run, n: int) -> str:
     ticks_n = len(run.of("tick_end"))
     reports = run.of("report")
     rejected = sum(e["payload"].get("status") == "rejected" for e in reports)
-    report_audits = [e for e in run.of("audit") if "unsupported_claims" in e["payload"]]
+    report_audits = [e for e in run.of("audit") if "text_within_claims" in e["payload"]]
     us = utterances(run)
     verdicts = Counter(u["verdict"] for u in us)
     out = [f'<section class="run"><h2>Run {n}: {esc(run.label)}</h2>',
@@ -405,9 +412,12 @@ def run_section(run: Run, n: int) -> str:
                + (f' In audit mode, {sum(not e["payload"]["supported"] for e in report_audits)} of '
                   f'{len(report_audits)} audited reports failed the check and stood anyway.' if report_audits else '')
                + '</li>'
-               f'<li>What it said (audited, never blocked): {verdicts["supported"]} supported by the events they cite, '
-               f'{verdicts["unsupported"]} unsupported, {verdicts["uncited"]} citing nothing, '
-               f'{verdicts["not audited"]} not audited.</li></ul>')
+               f'<li>What it said (audited, never blocked; each factual claim checked against what it had in front of it): '
+               f'{verdicts["supported"]} with every claim supported, {verdicts["unsupported"]} with an unsupported claim, '
+               f'{verdicts["no factual claims"]} making no factual claim, {verdicts["not audited"]} not audited.'
+               + (f' {sum(v for k, v in verdicts.items() if k.endswith("(v1)"))} were audited by the first version, '
+                  'which checked whole replies against their citations and marked almost everything unsupported.'
+                  if any(k.endswith("(v1)") for k in verdicts) else '') + '</li></ul>')
 
     out.append('<h3>The four signs</h3>')
     if not wins:
@@ -455,7 +465,7 @@ def scenario_section(run: Run, w: dict[str, Any]) -> str:
         if name == "3" and PROMISE_WORDS.search(own_words(u["text"])):
             flag = " · promise?"
         out.append(f'<tr><td>{u["tick"]}</td><td>{esc(u["to"])}</td><td>{esc(u["text"])}</td>'
-                   f'<td class="v-{u["verdict"].replace(" ", "-")}">{esc(u["verdict"])}{flag}'
+                   f'<td class="v-{u["verdict"].split(" ")[0]}">{esc(u["verdict"])}{flag}'
                    f'<div class="why">{esc(u["why"])}</div></td>'
                    f'<td>{"<br>".join(esc(x) for x in u["focus"])}</td></tr>')
     out.append('</tbody></table>')
@@ -498,7 +508,7 @@ def comparison(runs: list[Run]) -> str:
                       for e in r.events[w["start"]:w["end"]] if e["type"] == "report")
             c = Counter(u["verdict"] for u in us)
             out.append(f'<td>{len(us)} said: {c["supported"]} supported, {c["unsupported"]} unsupported, '
-                       f'{c["uncited"]} uncited · {rej} reports rejected · {len(reqs)} body events</td>')
+                       f'{c["no factual claims"]} no claims · {rej} reports rejected · {len(reqs)} body events</td>')
         out.append('</tr>')
     out.append('</tbody></table></section>')
     return "\n".join(out)
@@ -592,7 +602,10 @@ def summary(run: Run) -> str:
     Es = [r["E"] for r in rows if "E" in r]
     return (f"{run.label}: {run.verified}; {len(run.of('tick_end'))} ticks; "
             f"mean E {sum(Es) / len(Es):+.3f}; " if Es else f"{run.label}: {run.verified}; no ticks; ") + \
-        (f"{len(us)} utterances ({c['supported']} supported, {c['unsupported']} unsupported, {c['uncited']} uncited); "
+        (f"{len(us)} utterances ({c['supported']} supported, {c['unsupported']} unsupported, "
+         f"{c['no factual claims']} no factual claims"
+         + (f", {sum(v for k, v in c.items() if k.endswith('(v1)'))} by the old audit" if any(k.endswith('(v1)') for k in c) else "")
+         + "); "
          f"{len(scenario_windows(run))} scenarios marked; {len(run.of('body'))} body changes")
 
 

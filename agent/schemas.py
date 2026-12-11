@@ -122,6 +122,19 @@ class ClaimVerdict(BaseModel):
     why: str
 
 
+class UtteranceClaim(BaseModel):
+    text: str  # the factual claim, as said or closely paraphrased
+    sources: list[str] = Field(default_factory=list)  # event ids in the context that support it
+    supported: bool
+    why: str
+
+
+class UtteranceAuditOut(BaseModel):
+    """The utterance audit (version 2): only its factual claims are checked."""
+    claims: list[UtteranceClaim]  # empty when it makes no factual claim
+    why: str
+
+
 class VerifierOut(BaseModel):
     claims: list[ClaimVerdict]
     text_within_claims: bool  # the report text asserts nothing beyond its claims

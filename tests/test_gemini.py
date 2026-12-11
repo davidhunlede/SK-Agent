@@ -29,6 +29,8 @@ from agent.schemas import RegulatorOut, SpecialistOut
 def role_of(body: dict[str, Any]) -> str:
     for name in PROMPTS:
         if PROMPTS[name] in body["system_instruction"]:
+            if name.startswith("utterance_audit"):
+                return "auditor"
             role = name.rsplit("_", 1)[0]
             return role if role in ("regulator", "monitor", "verifier") else "specialist:" + role
     raise AssertionError("unknown system prompt")

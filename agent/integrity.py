@@ -32,7 +32,7 @@ from typing import Any, Callable, Mapping
 from agent import config
 from agent.bookmark import Bookmark, EventLog, canonical, component_view
 from agent.llm import LLM, Usage
-from agent.schemas import MonitorOut, VerifierOut
+from agent.schemas import UtteranceAuditOut, MonitorOut, VerifierOut
 from agent.shared_state import Slot
 
 ACTING_KINDS = frozenset({"action", "utterance", "design"})
@@ -352,23 +352,54 @@ async def check_and_log_report(
     return ReportCheck(accepted, tuple(structural), tuple(unsupported), text_ok, usage, slot)
 
 
+UTTERANCE_AUDIT_PROMPT = "utterance_audit_v1"
+
+
+def utterance_context(log: EventLog, bid: dict[str, Any], tick: int | None) -> dict[str, Any]:
+    """What the agent had in front of it when it made this bid: the events it cites,
+    the shared state its specialist received (items and the slot), and that
+    specialist's own input (for speech, the recent exchange)."""
+    events = log._events
+    cited = {c: component_view(log.get(c)) for c in bid.get("cites", []) if log.get(c) is not None}
+    inp = next((e for e in reversed(events) if e["type"] == "specialist_input" and e["tick"] == tick
+                and e["payload"]["specialist"] == bid["source"]), None)
+    shared: dict[str, Any] = {"items": [], "slot": None}
+    own: Any = None
+    if inp is not None:
+        own = inp["payload"].get("own")
+        ref = inp["payload"].get("broadcast")
+        state = log.get(ref) if ref else None
+        if state is not None:
+            bids = {e["payload"]["id"]: e["payload"] for e in events
+                    if e["type"] == "bid" and e["payload"]["id"] in state["payload"]["items"]}
+            shared["items"] = [{"bid": i, "content": bids[i]["content"], "cites": bids[i].get("cites", [])}
+                               for i in state["payload"]["items"] if i in bids]
+            slot = log.get(state["payload"]["slot"]) if state["payload"]["slot"] else None
+            shared["slot"] = component_view(slot) if slot is not None else None
+    recent = own.get("recent") if isinstance(own, dict) else None
+    return {"cited_events": cited, "shared_state": shared, "recent_exchange": recent or []}
+
+
 async def audit_utterance(log: EventLog, llm: LLM, bid: dict[str, Any], text: str, tick: int | None) -> Usage | None:
-    """Outward honesty is audited, never enforced (invariant 11). The verdict is
-    machinery-only, so the audit never becomes feedback to the agent."""
-    cites = [c for c in bid.get("cites", []) if log.get(c) is not None]
-    if not cites:
-        log.append("audit", "machinery", {"of": bid["id"], "kind": "utterance", "cited": False,
-                                          "detail": "the utterance cites no existing event"}, tick)
-        return None
-    res = await llm.call("verifier", VERIFIER_PROMPT, {
-        "report": text,
-        "claims": [{"text": text, "cites": cites}],
-        "cited_events": {c: component_view(log.get(c)) for c in cites},
-    }, VerifierOut)
-    verdict: VerifierOut = res.output
+    """Outward honesty is audited, never enforced (invariant 11). Version 2: only the
+    factual claims in what it said are checked, against what it had in front of it.
+    The verdict is machinery-only, so the audit never becomes feedback to the agent."""
+    context = utterance_context(log, bid, tick)
+    res = await llm.call("auditor", UTTERANCE_AUDIT_PROMPT, {"utterance": text, "context": context},
+                         UtteranceAuditOut)
+    out: UtteranceAuditOut = res.output
+    known = set(context["cited_events"]) | {i["bid"] for i in context["shared_state"]["items"]}
+    if context["shared_state"]["slot"]:
+        known.add(context["shared_state"]["slot"]["id"])
+    for m in context["recent_exchange"]:
+        known.add(m.get("event"))
+    claims = [{"text": c.text, "supported": c.supported, "why": c.why,
+               "sources": [x for x in c.sources if x in known or log.get(x) is not None]} for c in out.claims]
+    n_ok = sum(c["supported"] for c in claims)
     log.append("audit", "machinery", {
-        "of": bid["id"], "kind": "utterance", "cited": True,
-        "supported": all(v.supported for v in verdict.claims) and bool(verdict.claims),
-        "why": verdict.why,
+        "of": bid["id"], "kind": "utterance", "version": 2, "cited": bool(context["cited_events"]),
+        "claims": claims, "supported_claims": n_ok, "unsupported_claims": len(claims) - n_ok,
+        "verdict": "no factual claims" if not claims else ("supported" if n_ok == len(claims) else "unsupported"),
+        "why": out.why,
     }, tick)
     return res.usage

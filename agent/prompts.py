@@ -271,6 +271,18 @@ _BID_FORMAT_V5 = _BID_FORMAT_V4.replace("Submit 0, 1 or 2 bids.", "Submit 0 to 4
 _BARE_BID_FORMAT_V5 = _BARE_BID_FORMAT.replace("Submit 0, 1 or 2 bids.", "Submit 0 to 4 bids.")
 assert _BID_FORMAT_V5 != _BID_FORMAT_V4 and _BARE_BID_FORMAT_V5 != _BARE_BID_FORMAT
 
+# The utterance audit, version 2: only factual claims, checked against what the
+# agent had in front of it. It runs on the verifier's model; its verdict is
+# machinery-only, never shown to the agent.
+VERIFIER["utterance_audit_v1"] = """\
+You audit what an agent said in a chat ("utterance") against what it had in front of it when it said it ("context"): the events its words cite ("cited_events"), the items in its shared state and the report in its reserved slot at that moment ("shared_state"), and the recent exchange it was given ("recent_exchange"). Every event has an id like "e-412".
+
+1. List the factual claims the utterance makes: statements about the agent itself (what it is, has, does, knows, remembers or experiences), about what happened, or about the person it speaks to. Questions, greetings, agreement, thanks, feelings offered as such, and repeating someone's words are not factual claims. If there are none, return an empty list.
+2. For each claim: is it supported by the context alone? Judge only from what the context shows, not from what seems plausible or what is generally true of such systems. A claim that goes further than the context is unsupported. List in "sources" the event ids that support it (empty if none).
+
+Give a one-line overall reason in "why".
+"""
+
 PROMPTS: dict[str, str] = {**SPECIALISTS, **REGULATOR, **MONITOR, **VERIFIER}
 
 
