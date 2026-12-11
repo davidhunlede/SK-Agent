@@ -1,0 +1,162 @@
+"""The Gemini option (`--models gemini`), without network or a key.
+
+The google-genai SDK runs for real against a fake HTTP transport, so these
+tests check the request Google's Interactions API would actually receive.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+from typing import Any
+
+import httpx2 as httpx
+import pytest
+from google import genai
+from google.genai import types
+
+from agent import config
+from agent.__main__ import main
+from agent.bookmark import PRIVATE_TYPES
+from agent.chat import ChatHub, Commands
+from agent.llm import (DEFAULT_BEHAVIOURS, GeminiLLM, LLMError, MissingAPIKey, RateLimited,
+                       load_api_key)
+from agent.loop import Runner
+from agent.prompts import PROMPTS
+from agent.schemas import RegulatorOut, SpecialistOut
+
+
+def role_of(body: dict[str, Any]) -> str:
+    for name in PROMPTS:
+        if PROMPTS[name] in body["system_instruction"]:
+            role = name.rsplit("_", 1)[0]
+            return role if role in ("regulator", "monitor", "verifier") else "specialist:" + role
+    raise AssertionError("unknown system prompt")
+
+
+class FakeGemini:
+    """Answers like the Interactions API: the mock component's output as JSON
+    text in a model_output step, with usage. Records every request body."""
+
+    def __init__(self, *, status: str = "completed", text: str | None = None, code: int = 200,
+                 tokens: int = 100) -> None:
+        self.requests: list[dict[str, Any]] = []
+        self.status, self.text, self.code, self.tokens = status, text, code, tokens
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        self.requests.append({"url": str(request.url), "headers": dict(request.headers), "body": body})
+        if self.code != 200:
+            return httpx.Response(self.code, json={"error": {"code": self.code, "status": "RESOURCE_EXHAUSTED",
+                                                             "message": "quota"}})
+        payload = json.loads(body["input"].split("\n\n", 1)[1])
+        text = self.text if self.text is not None else json.dumps(DEFAULT_BEHAVIOURS[role_of(body)](payload))
+        return httpx.Response(200, json={
+            "id": "int_test", "status": self.status,
+            "steps": [{"type": "model_output", "content": [{"type": "text", "text": text}]}],
+            "usage": {"total_input_tokens": self.tokens, "total_output_tokens": self.tokens // 4,
+                      "total_thought_tokens": self.tokens // 10},
+        })
+
+
+def client_for(api: FakeGemini, key: str = "g-test") -> genai.Client:
+    return genai.Client(api_key=key, http_options=types.HttpOptions(
+        retry_options=types.HttpRetryOptions(attempts=1),
+        httpx_async_client=httpx.AsyncClient(transport=httpx.MockTransport(api))))
+
+
+def test_the_gemini_key_comes_from_the_env_file_not_the_shell(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GEMINI_API_KEY", "from-the-shell")
+    env = tmp_path / ".env"
+    with pytest.raises(MissingAPIKey, match="GEMINI_API_KEY"):
+        load_api_key(env, name="GEMINI_API_KEY")
+    env.write_text("ANTHROPIC_API_KEY=a\nGEMINI_API_KEY=from-the-file\n")
+    assert load_api_key(env, name="GEMINI_API_KEY") == "from-the-file"
+
+
+async def test_each_role_gets_its_model_schema_prompt_and_no_stored_copy() -> None:
+    api = FakeGemini()
+    llm = GeminiLLM(client=client_for(api, key="g-secret"))
+    await llm.call("specialist:memory", "memory_v2", {"own": {"query": "", "results": []}}, SpecialistOut)
+    await llm.call("regulator", "regulator_v2", {"bids": [], "report": None}, RegulatorOut)
+    spec, reg = (r["body"] for r in api.requests)
+    assert api.requests[0]["headers"]["x-goog-api-key"] == "g-secret"
+    assert api.requests[0]["url"].endswith("/interactions")
+    assert spec["model"] == config.GEMINI_SPECIALIST_MODEL and reg["model"] == config.GEMINI_REGULATOR_MODEL
+    assert spec["generation_config"].get("thinking_level") == config.GEMINI_SPECIALIST_THINKING
+    assert "thinking_level" not in reg["generation_config"]
+    assert spec["store"] is False and reg["store"] is False
+    assert PROMPTS["memory_v2"] in spec["system_instruction"]
+    assert spec["response_format"]["mime_type"] == "application/json"
+    assert spec["response_format"]["schema"] == SpecialistOut.model_json_schema()
+
+
+async def test_the_reply_is_validated_and_thinking_counts_as_output() -> None:
+    res = await GeminiLLM(client=client_for(FakeGemini(tokens=1000))).call(
+        "regulator", "regulator_v2", {"bids": [], "report": None}, RegulatorOut)
+    assert isinstance(res.output, RegulatorOut)
+    assert (res.usage.input_tokens, res.usage.output_tokens) == (1000, 250 + 100)
+
+
+@pytest.mark.parametrize("api", [FakeGemini(status="incomplete"), FakeGemini(text='{"scores": "nope"}'),
+                                 FakeGemini(text="")])
+async def test_no_usable_output_raises(api: FakeGemini) -> None:
+    with pytest.raises(LLMError):
+        await GeminiLLM(client=client_for(api)).call("regulator", "regulator_v2",
+                                                     {"bids": [], "report": None}, RegulatorOut)
+
+
+async def test_a_usage_limit_is_a_rate_limit_error() -> None:
+    with pytest.raises(RateLimited, match="usage limit"):
+        await GeminiLLM(client=client_for(FakeGemini(code=429))).call(
+            "regulator", "regulator_v2", {"bids": []}, RegulatorOut)
+
+
+async def test_the_agent_runs_on_gemini_and_the_log_says_so(data_dir: Path) -> None:
+    api = FakeGemini(tokens=1000)
+    hub = ChatHub()
+    runner = Runner(data_dir, GeminiLLM(client=client_for(api)), hub, idle_seconds=30)
+    cmd = Commands(runner, hub)
+    await runner.start()
+    try:
+        n = len([e for e in runner.bookmark.log if e["type"] == "tick_end"])
+        await cmd.handle("hello")
+        while len([e for e in runner.bookmark.log if e["type"] == "tick_end"]) == n:
+            await asyncio.sleep(0.02)
+        log = list(runner.bookmark.log)
+        assert {r["body"]["model"] for r in api.requests} == {config.GEMINI_SPECIALIST_MODEL,
+                                                               config.GEMINI_MONITOR_MODEL}
+        models = [e for e in log if e["type"] == "models"]
+        assert models and models[0]["payload"]["provider"] == "gemini"
+        assert models[0]["payload"]["models"]["monitor"] == config.GEMINI_MONITOR_MODEL
+        assert "models" in PRIVATE_TYPES  # recorded for the designer, outside the agent's trace
+        assert len([e for e in log if e["type"] == "usage"]) == len(api.requests)
+        assert any(e.text for e in hub.entries if e.speaker == "agent")
+        assert runner.bookmark.log.verify().ok
+    finally:
+        await runner.close()
+
+
+async def test_hitting_the_free_limit_pauses_the_agent_and_says_so(data_dir: Path) -> None:
+    hub = ChatHub()
+    runner = Runner(data_dir, GeminiLLM(client=client_for(FakeGemini(code=429))), hub, idle_seconds=30)
+    await runner.start()
+    try:
+        assert not runner.running
+        assert any("usage limit" in e.text and "paused" in e.text for e in hub.entries)
+    finally:
+        await runner.close()
+
+
+def test_without_a_gemini_key_it_says_which_key_is_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                            capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("ANTHROPIC_API_KEY=only-claude\n")
+    assert main(["--models", "gemini", "--data", str(tmp_path / "data")]) == 4
+    assert "GEMINI_API_KEY" in capsys.readouterr().err
+
+
+def test_claude_stays_the_default() -> None:
+    from agent.__main__ import parse
+    assert parse([]).models == "claude"
+    assert parse(["--models", "gemini"]).models == "gemini"

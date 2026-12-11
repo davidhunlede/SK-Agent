@@ -75,6 +75,23 @@ API_MAX_RETRIES = 1
 # The API key is read from this file and nowhere else (not the shell).
 ENV_FILE = Path(".env")
 
+# --- Gemini (a free option: python -m agent --models gemini) ---
+# Google's free tier: no card needed, but Google may use what is sent to improve
+# its products, and human reviewers may read it (outside the EEA, Switzerland and
+# the UK). The free limits are shown only in your AI Studio account. Key from .env
+# as GEMINI_API_KEY. A Gemini run is not comparable with a Claude run.
+GEMINI_SPECIALIST_MODEL = "gemini-3.5-flash-lite"
+GEMINI_REGULATOR_MODEL = "gemini-3.5-flash-lite"
+GEMINI_VERIFIER_MODEL = "gemini-3.5-flash-lite"
+GEMINI_MONITOR_MODEL = "gemini-4-hydrogen"
+# Thinking level per role ("minimal", "low", "medium", "high"); None = the model's default.
+GEMINI_SPECIALIST_THINKING: str | None = "low"
+GEMINI_REGULATOR_THINKING: str | None = None
+GEMINI_VERIFIER_THINKING: str | None = None
+GEMINI_MONITOR_THINKING: str | None = None
+# Fewer idle ticks on Gemini, to stay under the free limits (5 min on Claude).
+GEMINI_IDLE_TICK_SECONDS = 1800
+
 # --- Chat ---
 WEB_HOST = "127.0.0.1"  # never other interfaces
 WEB_PORT = 8765

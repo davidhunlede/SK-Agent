@@ -7,7 +7,7 @@ name = "self-knowing-agent"
 version = "0.1.0"
 description = "A persistent agent that builds a report of itself (see DESIGN.md)."
 requires-python = ">=3.11"
-dependencies = ["anthropic>=2.18,<3", "pydantic>=2.6", "python-dotenv>=1.0"]
+dependencies = ["anthropic>=2.18,<3", "pydantic>=2.6", "python-dotenv>=1.0", "google-genai>=3.9,<4"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]

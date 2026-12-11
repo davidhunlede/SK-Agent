@@ -25,7 +25,7 @@ from typing import Protocol
 
 from agent.bookmark import PRIVATE_TYPES, Bookmark, component_view, search_memory
 from agent.integrity import Integrity, audit_utterance, check_and_log_report
-from agent.llm import LLM, Usage
+from agent.llm import LLM, Usage, describe_models
 from agent.metrics import exactness
 from agent.monitor import write_report
 from agent.regulator import admit, rank, score_twice
@@ -361,6 +361,7 @@ class Runner:
                          integrity_mode=self.integrity_mode, watchdog_seconds=self.watchdog_seconds)
         self.loop.integrity.gate.register("say", self._say)
         await self.loop.start()
+        self.bookmark.log.append("models", "machinery", describe_models(self.llm))
         self.running = True
         self._stop = False
         self._task = None

@@ -31,7 +31,8 @@ REPORT_TYPES = frozenset({"report"})
 # commands. Outside the trace and memory; `self_meter` reads usage once grown.
 # Exactness metrics and audit verdicts are kept here too: the agent pursues its
 # need through the regulator, it is not shown the measure or graded by audits.
-PRIVATE_TYPES = frozenset({"usage", "budget", "inspection", "metrics", "credit", "audit"})
+# Which models a run used ("models") is recorded for the designer, not the agent.
+PRIVATE_TYPES = frozenset({"usage", "budget", "inspection", "metrics", "credit", "audit", "models"})
 # Outbox contents: skipped by memory.
 OUTBOX_TYPES = frozenset({"outbox_write"})
 OUTBOX_VERBS = frozenset({"write_outbox"})

@@ -14,7 +14,7 @@ from pathlib import Path
 from agent import config
 from agent.bookmark import BookmarkLock, BookmarkLocked, LogTampered
 from agent.chat import ChatHub, Commands, run_terminal
-from agent.llm import LLM, AnthropicLLM, MissingAPIKey, MockLLM
+from agent.llm import LLM, AnthropicLLM, GeminiLLM, MissingAPIKey, MockLLM
 from agent.loop import Runner
 
 
@@ -25,6 +25,8 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--port", type=int, default=config.WEB_PORT)
     p.add_argument("--idle", type=float, default=None, help="idle tick seconds (default from config)")
     p.add_argument("--mock", action="store_true", help="run on MockLLM: no API key, no cost")
+    p.add_argument("--models", choices=("claude", "gemini"), default="claude",
+                   help="claude (default, ANTHROPIC_API_KEY) or gemini (Google's free tier, GEMINI_API_KEY)")
     return p.parse_args(argv)
 
 
@@ -71,12 +73,20 @@ def main(argv: list[str] | None = None) -> int:
         print(exc, file=sys.stderr)
         return 2
     try:
-        llm: LLM = MockLLM() if args.mock else AnthropicLLM()
+        llm: LLM = MockLLM() if args.mock else GeminiLLM() if args.models == "gemini" else AnthropicLLM()
     except MissingAPIKey as exc:
         lock.release()
         print(exc, file=sys.stderr)
         return 4
-    print("Models: " + ("MockLLM (no API calls)" if args.mock else "Claude API, key from .env"), flush=True)
+    if args.mock:
+        print("Models: MockLLM (no API calls)", flush=True)
+    elif args.models == "gemini":
+        if args.idle is None:
+            args.idle = config.GEMINI_IDLE_TICK_SECONDS
+        print("Models: Gemini API (free tier if your key has no billing), key from .env. "
+              "On the free tier Google may use what is sent to improve its products.", flush=True)
+    else:
+        print("Models: Claude API, key from .env", flush=True)
     try:
         asyncio.run(amain(args, llm))
     except KeyboardInterrupt:

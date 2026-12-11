@@ -1,7 +1,8 @@
 """Every model call goes through here.
 
-`AnthropicLLM` calls the Claude API (stage 4). `MockLLM` gives deterministic
-outputs, for the tests and for `python -m agent --mock`.
+`AnthropicLLM` calls the Claude API (stage 4), the default. `GeminiLLM` calls
+Google's Gemini API, a free option (`--models gemini`). `MockLLM` gives
+deterministic outputs, for the tests and for `python -m agent --mock`.
 A call names a role ("specialist:memory", "regulator", "monitor", "verifier"),
 a static system prompt by name, a JSON payload and an output schema.
 """
@@ -196,6 +197,9 @@ class MockLLM:
     overrides: dict[str, Behaviour] = field(default_factory=dict)
     calls: list[MockCall] = field(default_factory=list)
 
+    def describe(self) -> dict[str, Any]:
+        return {"provider": "mock"}
+
     async def call(self, role: str, prompt: str, payload: dict[str, Any], schema: type[T]) -> LLMResult:
         behaviour = self.overrides.get(role) or DEFAULT_BEHAVIOURS.get(role)
         if behaviour is None:
@@ -221,17 +225,17 @@ class MissingAPIKey(RuntimeError):
     pass
 
 
-def load_api_key(env_file: Path | str | None = None) -> str:
-    """ANTHROPIC_API_KEY from the .env file, never from the shell's environment,
-    so the agent's key and whatever else on this machine uses one stay separate."""
+def load_api_key(env_file: Path | str | None = None, name: str = "ANTHROPIC_API_KEY") -> str:
+    """A key from the .env file, never from the shell's environment, so the
+    agent's key and whatever else on this machine uses one stay separate."""
     from dotenv import dotenv_values
 
     path = Path(env_file if env_file is not None else config.ENV_FILE)
-    key = (dotenv_values(path).get("ANTHROPIC_API_KEY") or "").strip() if path.is_file() else ""
+    key = (dotenv_values(path).get(name) or "").strip() if path.is_file() else ""
     if not key:
         raise MissingAPIKey(
-            f"No ANTHROPIC_API_KEY in {path.resolve()}. Create that file with the line\n"
-            "    ANTHROPIC_API_KEY=<your key>\n"
+            f"No {name} in {path.resolve()}. Add this line to that file:\n"
+            f"    {name}=<your key>\n"
             "(it is gitignored), or run on the mock models with --mock."
         )
     return key
@@ -242,6 +246,9 @@ class RoleSettings:
     model: str
     effort: str | None
     max_tokens: int
+
+
+ROLES = ("specialist:", "regulator", "monitor", "verifier")  # "specialist:" stands for every specialist
 
 
 def role_settings(role: str) -> RoleSettings:
@@ -276,6 +283,9 @@ class AnthropicLLM:
             )
         self.client = client
 
+    def describe(self) -> dict[str, Any]:
+        return {"provider": "anthropic", "models": {r: role_settings(r).model for r in ROLES}}
+
     async def call(self, role: str, prompt: str, payload: dict[str, Any], schema: type[T]) -> LLMResult:
         from agent.prompts import system_prompt
 
@@ -304,4 +314,108 @@ class AnthropicLLM:
             if response.stop_reason == "refusal" and stop_details is not None:
                 detail += f" ({getattr(stop_details, 'category', None)})"
             raise LLMError(f"{role} returned no usable output (stop reason: {detail})")
+        return LLMResult(output, usage)
+
+
+def describe_models(llm: Any) -> dict[str, Any]:
+    """Which models a run uses, for the log (machinery-only)."""
+    describe = getattr(llm, "describe", None)
+    return describe() if callable(describe) else {"provider": type(llm).__name__}
+
+
+
+# --- The Gemini API -------------------------------------------------------------
+
+class RateLimited(LLMError):
+    """The provider refused a call for a usage limit. The tick fails and the agent pauses."""
+
+
+@dataclass(frozen=True)
+class GeminiRole:
+    model: str
+    thinking: str | None
+    max_tokens: int
+
+
+def gemini_settings(role: str) -> GeminiRole:
+    base = role_settings(role)  # max output tokens are shared with the Claude settings
+    if role.startswith("specialist:"):
+        return GeminiRole(config.GEMINI_SPECIALIST_MODEL, config.GEMINI_SPECIALIST_THINKING, base.max_tokens)
+    table = {
+        "regulator": (config.GEMINI_REGULATOR_MODEL, config.GEMINI_REGULATOR_THINKING),
+        "monitor": (config.GEMINI_MONITOR_MODEL, config.GEMINI_MONITOR_THINKING),
+        "verifier": (config.GEMINI_VERIFIER_MODEL, config.GEMINI_VERIFIER_THINKING),
+    }
+    model, thinking = table[role]
+    return GeminiRole(model, thinking, base.max_tokens)
+
+
+class GeminiLLM:
+    """Calls Gemini through the Interactions API (google-genai) with a JSON schema
+    for the reply, then validates it against the component's Pydantic schema.
+    `store=False`: Google keeps no server-side copy of the interaction for later
+    turns, which the agent never uses (every call stands alone)."""
+
+    def __init__(self, api_key: str | None = None, *, client: Any = None) -> None:
+        if client is None:
+            from google import genai
+            from google.genai import types
+
+            client = genai.Client(
+                api_key=api_key if api_key is not None else load_api_key(name="GEMINI_API_KEY"),
+                http_options=types.HttpOptions(
+                    timeout=int(config.API_TIMEOUT_SECONDS * 1000),  # milliseconds
+                    retry_options=types.HttpRetryOptions(attempts=1 + config.API_MAX_RETRIES),
+                ),
+            )
+        self.client = client
+
+    def describe(self) -> dict[str, Any]:
+        return {"provider": "gemini",
+                "models": {r: gemini_settings(r).model for r in ROLES}}
+
+    async def call(self, role: str, prompt: str, payload: dict[str, Any], schema: type[T]) -> LLMResult:
+        from pydantic import ValidationError
+
+        from agent.prompts import system_prompt
+
+        settings = gemini_settings(role)
+        generation: dict[str, Any] = {"max_output_tokens": settings.max_tokens}
+        if settings.thinking is not None:
+            generation["thinking_level"] = settings.thinking
+        start = time.monotonic()
+        try:
+            response = await self.client.aio.interactions.create(
+                model=settings.model,
+                system_instruction=system_prompt(prompt),
+                input=render_payload(payload),
+                response_format={"type": "text", "mime_type": "application/json",
+                                 "schema": schema.model_json_schema()},
+                generation_config=generation,
+                store=False,
+            )
+        except Exception as exc:
+            if getattr(exc, "status_code", None) == 429:
+                raise RateLimited(
+                    "Gemini refused the call: a usage limit was reached (on the free tier, "
+                    "per minute or per day; daily limits reset at midnight Pacific time)"
+                ) from exc
+            raise
+        latency_ms = int((time.monotonic() - start) * 1000)
+        u = getattr(response, "usage", None)
+        usage = Usage(
+            input_tokens=int(getattr(u, "total_input_tokens", 0) or 0),
+            # Thinking is counted with the output, as the Claude API counts it.
+            output_tokens=int(getattr(u, "total_output_tokens", 0) or 0)
+            + int(getattr(u, "total_thought_tokens", 0) or 0),
+            latency_ms=latency_ms,
+        )
+        status = getattr(response, "status", None)
+        text = getattr(response, "output_text", None)
+        if status != "completed" or not text:
+            raise LLMError(f"{role} returned no usable output (status: {status})")
+        try:
+            output = schema.model_validate_json(text)
+        except ValidationError as exc:
+            raise LLMError(f"{role} returned output that does not fit its schema: {exc.error_count()} error(s)") from exc
         return LLMResult(output, usage)
