@@ -79,7 +79,7 @@ Bid:
 Regulator output: `{"scores": [{"bid_id": "...", "priority": 0.0-1.0, "predicted_dE": float, "why": "..."}]}`
 
 Monitor output: `{"report": "...", "claims": [{"text": "...", "cites": ["e-..."]}], "open_questions": ["..."]}`
-Do not prescribe the report's voice or how it describes the agent. What self-description emerges is one of the things being observed.
+Do not prescribe the report's voice, the agent's voice in the chat, or how either describes the agent. Speech and the monitor are told only that they have no given voice and are to work out their own and use it; speech is not given the shared account of what the agent is, so what it says of itself can come only from what it receives each tick. What voice and self-description emerge is one of the things being observed.
 
 Event, one per line in `data/events.jsonl`:
 `{"id": "e-<n>", "tick": t, "ts": "...", "type": "...", "source": "...", "payload": {...}, "prev_hash": "...", "hash": "..."}`

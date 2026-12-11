@@ -78,7 +78,7 @@ def gather_speech(ctx: GatherContext) -> dict[str, Any]:
 
 
 USER_IN = Specialist("user_in", "user_in_v2", gather_user_in)
-SPEECH = Specialist("speech", "speech_v2", gather_speech)
+SPEECH = Specialist("speech", "speech_v3", gather_speech)
 MEMORY = Specialist("memory", "memory_v2", gather_memory)
 SOCIAL = Specialist("social", "social_v2", gather_social)
 STAGE_2: tuple[Specialist, ...] = (MEMORY, SOCIAL)

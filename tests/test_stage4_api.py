@@ -115,7 +115,23 @@ def test_every_prompt_the_components_name_exists() -> None:
     names = {s.prompt for s in STAGE_3} | {REGULATOR_PROMPT, MONITOR_PROMPT, VERIFIER_PROMPT}
     for name in names:
         assert name in PROMPTS
-        assert system_prompt(name).startswith(ARCHITECTURE)
+        if name != "speech_v3":
+            assert system_prompt(name).startswith(ARCHITECTURE)
+
+
+def test_speech_is_not_told_what_the_agent_is_and_has_no_given_voice() -> None:
+    text = system_prompt("speech_v3").lower()
+    for word in ("agent", "specialist", "regulator", "monitor", "tick", "need", "assistant"):
+        assert word not in text, word
+    assert "no given voice" in text
+    assert "say" in text and "may_address" in text  # it can still do its job
+
+
+def test_the_report_has_no_given_voice_and_the_old_prompts_are_kept() -> None:
+    assert system_prompt("monitor_v3").startswith(ARCHITECTURE)
+    assert "no given voice" in PROMPTS["monitor_v3"]
+    assert PROMPTS["monitor_v3"].startswith(PROMPTS["monitor_v2"])
+    assert "voice" not in PROMPTS["speech_v2"] and "voice" not in PROMPTS["monitor_v2"]
 
 
 def test_the_regulator_is_told_what_priority_means() -> None:
