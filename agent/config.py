@@ -89,6 +89,8 @@ GEMINI_SPECIALIST_THINKING: str | None = "low"
 GEMINI_REGULATOR_THINKING: str | None = None
 GEMINI_VERIFIER_THINKING: str | None = None
 GEMINI_MONITOR_THINKING: str | None = None
+# Tries per call when Google's servers are overloaded or failing (with backoff).
+GEMINI_ATTEMPTS = 4
 # Fewer idle ticks on Gemini, to stay under the free limits (5 min on Claude).
 GEMINI_IDLE_TICK_SECONDS = 1800
 

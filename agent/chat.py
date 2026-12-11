@@ -248,7 +248,10 @@ def render(entry: ChatEntry) -> str:
 async def run_terminal(runner: Runner, hub: ChatHub, commands: Commands) -> None:
     """The terminal chat window."""
     await runner.start()
-    print("The agent is running. Type to talk to it; /help for commands.", flush=True)
+    if runner.running:
+        print("The agent is running. Type to talk to it; /help for commands.", flush=True)
+    else:
+        print("The agent could not start and is paused (see below); /resume tries again.", flush=True)
     for entry in hub.entries[-10:]:
         print(render(entry), flush=True)
     shown = len(hub.entries)

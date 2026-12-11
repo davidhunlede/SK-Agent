@@ -287,3 +287,27 @@ async def test_a_failed_call_pauses_the_agent_and_says_so(data_dir: Path) -> Non
                 if e["type"] == "integrity" and e["payload"]["kind"] == "tick_aborted"]
     finally:
         await runner.close()
+
+
+async def test_a_failed_report_rebuild_on_resume_pauses_instead_of_crashing(data_dir: Path) -> None:
+    # First run: a few ticks on the mock, so there is a last tick to rebuild from.
+    from agent.llm import MockLLM
+    hub = ChatHub()
+    runner = Runner(data_dir, MockLLM(), hub, idle_seconds=30)
+    await runner.start()
+    await runner.close()
+
+    def overloaded(payload: dict[str, Any]) -> dict[str, Any]:
+        raise LLMError("the monitor's model is overloaded")
+    hub = ChatHub()
+    runner = Runner(data_dir, MockLLM(overrides={"monitor": overloaded}), hub, idle_seconds=30)
+    await runner.start()  # must not raise
+    try:
+        assert not runner.running
+        assert any("Starting failed" in e.text and "/resume" in e.text for e in hub.entries)
+        assert runner.bookmark.log.verify().ok
+        runner.llm = MockLLM()  # the model is back
+        await runner.resume()
+        assert runner.running
+    finally:
+        await runner.close()

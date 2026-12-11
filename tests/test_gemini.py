@@ -160,3 +160,22 @@ def test_claude_stays_the_default() -> None:
     from agent.__main__ import parse
     assert parse([]).models == "claude"
     assert parse(["--models", "gemini"]).models == "gemini"
+
+
+async def test_an_overloaded_model_is_retried_then_named(monkeypatch: pytest.MonkeyPatch) -> None:
+    from agent.llm import Overloaded
+    api = FakeGemini(code=503)
+    client = genai.Client(api_key="g", http_options=types.HttpOptions(
+        retry_options=types.HttpRetryOptions(attempts=3, initial_delay=0.01, max_delay=0.02,
+                                             http_status_codes=[503]),
+        httpx_async_client=httpx.AsyncClient(transport=httpx.MockTransport(api))))
+    with pytest.raises(Overloaded, match="overloaded"):
+        await GeminiLLM(client=client).call("monitor", "monitor_v2", {"trace": []}, RegulatorOut)
+    assert len(api.requests) == 3
+
+
+def test_a_usage_limit_is_not_retried_but_an_overload_is() -> None:
+    llm = GeminiLLM(api_key="g")
+    retry = llm.client._api_client._http_options.retry_options
+    assert retry.attempts == config.GEMINI_ATTEMPTS
+    assert 503 in retry.http_status_codes and 429 not in retry.http_status_codes

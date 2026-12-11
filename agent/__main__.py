@@ -40,7 +40,11 @@ async def run_web(runner: Runner, hub: ChatHub, commands: Commands, port: int) -
 
     forwarded = codespace_host(web.port)
     where = f"https://{forwarded}" if forwarded else f"http://{web.host}:{web.port}"
-    print(f"The agent is running. Chat at {where}  (Ctrl-C to stop)", flush=True)
+    if runner.running:
+        print(f"The agent is running. Chat at {where}  (Ctrl-C to stop)", flush=True)
+    else:
+        print(f"The agent could not start and is paused; the chat says why. Chat at {where}, "
+              "where /resume tries again.  (Ctrl-C to stop)", flush=True)
     try:
         await commands.quit_event.wait()
     finally:

@@ -360,8 +360,17 @@ class Runner:
         self.loop = Loop(self.bookmark, self.llm, specialists=self.specialists,
                          integrity_mode=self.integrity_mode, watchdog_seconds=self.watchdog_seconds)
         self.loop.integrity.gate.register("say", self._say)
-        await self.loop.start()
         self.bookmark.log.append("models", "machinery", describe_models(self.llm))
+        try:
+            # After a pause the monitor rebuilds the report here: a model call that can fail.
+            await self.loop.start()
+        except Exception as exc:
+            self.bookmark.log.append("pause", "machinery", {})
+            self.loop.close()
+            self.bookmark.save()
+            self.chat.post("machinery", f"Starting failed while the report was rebuilt ({type(exc).__name__}: "
+                                        f"{exc}). The agent is paused; /resume tries again.")
+            return
         self.running = True
         self._stop = False
         self._task = None

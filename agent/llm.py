@@ -330,6 +330,10 @@ class RateLimited(LLMError):
     """The provider refused a call for a usage limit. The tick fails and the agent pauses."""
 
 
+class Overloaded(LLMError):
+    """The provider's model was too busy to answer, after retries. The agent pauses."""
+
+
 @dataclass(frozen=True)
 class GeminiRole:
     model: str
@@ -365,7 +369,11 @@ class GeminiLLM:
                 api_key=api_key if api_key is not None else load_api_key(name="GEMINI_API_KEY"),
                 http_options=types.HttpOptions(
                     timeout=int(config.API_TIMEOUT_SECONDS * 1000),  # milliseconds
-                    retry_options=types.HttpRetryOptions(attempts=1 + config.API_MAX_RETRIES),
+                    # Retry an overloaded or failing server with backoff. Not 429: a
+                    # usage limit pauses the agent rather than spend more requests.
+                    retry_options=types.HttpRetryOptions(
+                        attempts=config.GEMINI_ATTEMPTS, initial_delay=2.0, max_delay=15.0,
+                        http_status_codes=[408, 500, 502, 503, 504]),
                 ),
             )
         self.client = client
@@ -395,10 +403,16 @@ class GeminiLLM:
                 store=False,
             )
         except Exception as exc:
-            if getattr(exc, "status_code", None) == 429:
+            code = getattr(exc, "status_code", None)
+            if code == 429:
                 raise RateLimited(
                     "Gemini refused the call: a usage limit was reached (on the free tier, "
                     "per minute or per day; daily limits reset at midnight Pacific time)"
+                ) from exc
+            if code == 503:
+                raise Overloaded(
+                    f"Google says {settings.model} is overloaded right now, even after "
+                    f"{config.GEMINI_ATTEMPTS} tries. This is usually temporary"
                 ) from exc
             raise
         latency_ms = int((time.monotonic() - start) * 1000)
