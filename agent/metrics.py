@@ -7,7 +7,7 @@ weights cannot feed back into the measure that trains them.
 from __future__ import annotations
 
 import math
-from typing import Sequence
+from typing import Any, Iterable, Sequence
 
 from agent import config
 
@@ -28,3 +28,18 @@ def exactness(s_with: Sequence[float], s_without: Sequence[float], tau: float = 
     if n < 2:
         return 0.0
     return (entropy_of_softmax(s_without, tau) - entropy_of_softmax(s_with, tau)) / math.log(n)
+
+
+def learn_weights(weights: dict[str, float], items: Iterable[dict[str, Any]],
+                  rate: float = config.WEIGHT_LEARNING_RATE) -> dict[str, float]:
+    """One weight per specialist: w = clip(w + rate * (realized - predicted), WEIGHT_MIN, WEIGHT_MAX),
+    once for each credited item, in order. Items from a source with no weight
+    (the observer's notes) teach nothing."""
+    new = dict(weights)
+    for item in items:
+        source = item["source"]
+        if source not in new:
+            continue
+        step = rate * (item["realized_dE"] - item["predicted_dE"])
+        new[source] = min(config.WEIGHT_MAX, max(config.WEIGHT_MIN, new[source] + step))
+    return new

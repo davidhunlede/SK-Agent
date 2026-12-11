@@ -1,7 +1,7 @@
 """The process: one tick at a time, the seven steps of CLAUDE.md.
 
 1. Specialists read the broadcast plus their own input and bid (concurrently).
-2. The regulator scores every bid twice; the top K (with-report, after weights) are admitted.
+2. The regulator scores every bid twice; the top K (with-report, after the learned weights) are admitted.
 3. The monitor's report stays in its slot; it never competes.
 4. Admitted action, utterance and design bids go to the gate with this tick's token.
 5. The admitted items, with the slot, become the shared state broadcast next tick.
@@ -31,7 +31,7 @@ from agent.body import Body
 from agent.bookmark import PRIVATE_TYPES, Bookmark, component_view, search_memory
 from agent.integrity import Integrity, audit_utterance, check_and_log_report
 from agent.llm import LLM, Usage, describe_models
-from agent.metrics import exactness
+from agent.metrics import exactness, learn_weights
 from agent.monitor import write_report
 from agent.regulator import admit, rank, score_twice
 from agent.schemas import SpecialistOut
@@ -302,16 +302,20 @@ class Loop:
         self.state = SharedState(items=items, slot=slot, event_id=ev["id"])
 
     def _credit(self, t: int, E: float) -> None:
-        """dE = E_t - E_{t-1}, credited equally (dE/n) to the items admitted at t-1."""
+        """dE = E_t - E_{t-1}, credited equally (dE/n) to the items admitted at t-1.
+        Then learning (stage 6): each credited item moves its source's weight by
+        WEIGHT_LEARNING_RATE * (realized - predicted), within the bounds. The new
+        weights are logged and used for ranking from the next tick."""
         if self._prev_E is None:
             return
         dE = E - self._prev_E
         n = len(self._prev_admitted)
-        self.log.append("credit", "machinery", {
-            "for_tick": t - 1,
-            "dE": dE,
-            "items": [{**r.__dict__, "realized_dE": dE / n} for r in self._prev_admitted],
-        }, t)
+        items = [{**r.__dict__, "realized_dE": dE / n} for r in self._prev_admitted]
+        self.log.append("credit", "machinery", {"for_tick": t - 1, "dE": dE, "items": items}, t)
+        weights = self.bookmark.weights
+        learned = learn_weights(weights, items)
+        if learned != weights:
+            self.bookmark.record_weights(learned, t)
 
     def _usage(self, role: str, usage: Usage, t: int | None) -> None:
         self.log.append("usage", "machinery", {

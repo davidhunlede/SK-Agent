@@ -174,6 +174,8 @@ class Commands:
                  "last 10: " + " ".join(f"t{t}:{v:+.2f}" for t, v in E[-10:]),
                  "realized dE by source (sum, count):"]
         lines += [f"  {s:10} {sum(v):+.3f} ({len(v)})" for s, v in sorted(by_source.items())]
+        weights = self.runner.bookmark.weights if self.runner.bookmark else {}
+        lines += ["learned weights:"] + [f"  {s:10} {w:.3f}" for s, w in sorted(weights.items())]
         return Reply("\n".join(lines))
 
     async def cmd_log(self, rest: str) -> Reply:

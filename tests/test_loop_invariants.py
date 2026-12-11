@@ -185,8 +185,9 @@ def test_no_self_description_is_stored_outside_the_log(run):
 # 7. Priority means one thing -------------------------------------------------
 
 def test_admission_is_the_top_k_by_weighted_with_report_priority(run):
-    weights = run.bm.weights
     for t in TICK_RANGE:
+        # The weights in force when the tick began (stage 6 learns them as it goes).
+        weights = run.bm._replay(run.bm.log.index_of(run.one(t, "tick_begin")["id"]))[0]
         scores = {e["payload"]["condition"]: e["payload"]["scores"] for e in run.of(t, "regulator_scores")}
         assert set(scores) == {"with_report", "blank"}
         for s in scores["with_report"] + scores["blank"]:

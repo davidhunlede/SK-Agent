@@ -32,7 +32,9 @@ REPORT_TYPES = frozenset({"report"})
 # Exactness metrics and audit verdicts are kept here too: the agent pursues its
 # need through the regulator, it is not shown the measure or graded by audits.
 # Which models a run used ("models") is recorded for the designer, not the agent.
-PRIVATE_TYPES = frozenset({"usage", "budget", "inspection", "metrics", "credit", "audit", "models"})
+# The learned weights ("weights") are machinery's too: they act through ranking,
+# and the agent is not shown what it has learned about its specialists.
+PRIVATE_TYPES = frozenset({"usage", "budget", "inspection", "metrics", "credit", "audit", "models", "weights"})
 # Outbox contents: skipped by memory.
 OUTBOX_TYPES = frozenset({"outbox_write"})
 OUTBOX_VERBS = frozenset({"write_outbox"})
