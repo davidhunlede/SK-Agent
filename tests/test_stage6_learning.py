@@ -127,8 +127,10 @@ def test_the_monitor_never_receives_a_weights_event(tmp_path: Path) -> None:
 
 def test_the_world_proportion_rises_with_a_met_need_within_bounds() -> None:
     from agent.metrics import learn_world_proportion
-    assert learn_world_proportion(1.0, 0.4) == pytest.approx(1.02)
-    assert learn_world_proportion(1.0, -0.4) == pytest.approx(0.98)
+    assert config.WORLD_PROPORTION_LEARNING_RATE == 1.0
+    assert learn_world_proportion(1.0, 0.4) == pytest.approx(1.4)
+    assert learn_world_proportion(1.0, -0.4) == pytest.approx(0.6)
+    assert learn_world_proportion(1.0, 0.4, rate=0.05) == pytest.approx(1.02)
     assert learn_world_proportion(3.999, 1.0) == config.WORLD_PROPORTION_MAX
     assert learn_world_proportion(0.251, -1.0) == config.WORLD_PROPORTION_MIN
 
@@ -145,7 +147,7 @@ def test_the_loop_moves_it_by_each_ticks_dE_and_the_regulator_gets_the_new_value
         changes = 0
         for e in events:
             if e["type"] == "credit":
-                expected = min(4.0, max(0.25, p + 0.05 * e["payload"]["dE"]))
+                expected = min(4.0, max(0.25, p + config.WORLD_PROPORTION_LEARNING_RATE * e["payload"]["dE"]))
                 if expected != p:
                     nxt = next(x for x in events[events.index(e):] if x["type"] == "world_proportion")
                     assert nxt["tick"] == e["tick"] and nxt["payload"]["value"] == pytest.approx(expected)

@@ -39,8 +39,10 @@ USER_PRIORITY_FLOOR: float | None = 1.0
 # scoring and logged with the scores. This is its starting value: stage 6 learns
 # it by the rule the designer agreed, "rise with a met need": after each tick,
 # p = clip(p + WORLD_PROPORTION_LEARNING_RATE * dE, WORLD_PROPORTION_MIN, WORLD_PROPORTION_MAX).
+# The dE add up to the change in E, so p stays near 1 + (E now - E at the start):
+# at 0.05 that was within 0.9 to 1.1, so the designer raised the rate to 1.0.
 WORLD_PROPORTION: float = 1.0
-WORLD_PROPORTION_LEARNING_RATE = 0.05
+WORLD_PROPORTION_LEARNING_RATE = 1.0
 WORLD_PROPORTION_MIN = 0.25
 WORLD_PROPORTION_MAX = 4.0
 
