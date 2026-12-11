@@ -34,7 +34,8 @@ REPORT_TYPES = frozenset({"report"})
 # Which models a run used ("models") is recorded for the designer, not the agent.
 # The learned weights ("weights") are machinery's too: they act through ranking,
 # and the agent is not shown what it has learned about its specialists.
-PRIVATE_TYPES = frozenset({"usage", "budget", "inspection", "metrics", "credit", "audit", "models", "weights"})
+PRIVATE_TYPES = frozenset({"usage", "budget", "inspection", "metrics", "credit", "audit", "models", "weights",
+                           "world_proportion"})
 # Outbox contents: skipped by memory.
 OUTBOX_TYPES = frozenset({"outbox_write"})
 OUTBOX_VERBS = frozenset({"write_outbox"})
@@ -380,18 +381,23 @@ class Bookmark:
 
     # --- state, derived from the log ---
 
-    def _replay(self, upto: int | None = None) -> tuple[dict[str, float], dict[str, Any]]:
+    def _replay(self, upto: int | None = None) -> tuple[dict[str, float], dict[str, Any], float]:
+        """Weights, body plan and world proportion, as of an event index."""
         events = self.log._events if upto is None else self.log._events[: upto + 1]
         weights: dict[str, float] = {}
         plan: dict[str, Any] = {}
+        proportion = config.WORLD_PROPORTION  # bookmarks born before stage 6 start here
         for e in events:
             if e["type"] == "birth":
                 weights, plan = e["payload"]["weights"], e["payload"]["body_plan"]
+                proportion = e["payload"].get("world_proportion", proportion)
             elif e["type"] == "weights":
                 weights = e["payload"]["weights"]
             elif e["type"] == "body":
                 plan = e["payload"]["plan"]
-        return copy.deepcopy(weights), copy.deepcopy(plan)
+            elif e["type"] == "world_proportion":
+                proportion = e["payload"]["value"]
+        return copy.deepcopy(weights), copy.deepcopy(plan), proportion
 
     @property
     def weights(self) -> dict[str, float]:
@@ -401,10 +407,15 @@ class Bookmark:
     def body_plan(self) -> dict[str, Any]:
         return self._replay()[1]
 
+    @property
+    def world_proportion(self) -> float:
+        return self._replay()[2]
+
     def _birth(self) -> None:
         self.log.append("birth", "machinery", {
             "weights": {s: config.WEIGHT_INITIAL for s in config.SPECIALISTS},
             "body_plan": copy.deepcopy(config.BIRTH_BODY_PLAN),
+            "world_proportion": config.WORLD_PROPORTION,
         }, tick=None)
 
     # --- machinery-only changes (components never call these) ---
@@ -416,6 +427,11 @@ class Bookmark:
             if not (config.WEIGHT_MIN <= float(w) <= config.WEIGHT_MAX):
                 raise ValueError(f"weight for {name} out of bounds: {w}")
         self.log.append("weights", "machinery", {"weights": {k: float(v) for k, v in weights.items()}}, tick)
+
+    def record_world_proportion(self, value: float, dE: float, tick: int | None = None) -> None:
+        if not config.WORLD_PROPORTION_MIN <= value <= config.WORLD_PROPORTION_MAX:
+            raise ValueError(f"world proportion out of bounds: {value}")
+        self.log.append("world_proportion", "machinery", {"value": float(value), "dE": dE}, tick)
 
     def record_body_plan(self, plan: dict[str, Any], change: dict[str, Any], tick: int | None = None) -> None:
         self.log.append("body", "machinery", {"plan": plan, "change": change}, tick)
@@ -432,9 +448,9 @@ class Bookmark:
     def save(self) -> None:
         """Sync the log, then write the files stamped with the log head."""
         self.log.sync()
-        weights, plan = self._replay()
+        weights, plan, proportion = self._replay()
         as_of = {"id": self.log.head_id, "hash": self.log.head_hash}
-        self._write_json(self.WEIGHTS_FILE, {"as_of": as_of, "weights": weights})
+        self._write_json(self.WEIGHTS_FILE, {"as_of": as_of, "weights": weights, "world_proportion": proportion})
         self._write_json(self.BODY_FILE, {"as_of": as_of, "body_plan": plan})
 
     def _check_files(self, born_now: bool) -> None:
@@ -461,7 +477,9 @@ class Bookmark:
                     f"{name} was saved at this event, which the log no longer has as saved "
                     "(log cut back or rewritten, or the file's stamp edited)",
                 )
-            if value != self._replay(idx)[pick]:
+            replayed = self._replay(idx)
+            if value != replayed[pick] or (
+                    pick == 0 and data.get("world_proportion", replayed[2]) != replayed[2]):
                 self._note_restore(name, "disagreed with the log")
             # A file that matches the log at its stamp but is behind the head
             # (a crash between append and save) is simply caught up by save().
@@ -490,7 +508,7 @@ class Bookmark:
             if view["type"] == "shared_state":
                 view["payload"]["slot"] = None  # the report slot is blank on resume
             trace.append(view)
-        weights, plan = self._replay()
+        weights, plan, _ = self._replay()
         return ResumeState(
             last_tick=last,
             last_tick_complete=any(e["type"] == "tick_end" and e["tick"] == last for e in events),

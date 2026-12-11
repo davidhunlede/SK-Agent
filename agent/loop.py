@@ -31,7 +31,7 @@ from agent.body import Body
 from agent.bookmark import PRIVATE_TYPES, Bookmark, component_view, search_memory
 from agent.integrity import Integrity, audit_utterance, check_and_log_report
 from agent.llm import LLM, Usage, describe_models
-from agent.metrics import exactness, learn_weights
+from agent.metrics import exactness, learn_weights, learn_world_proportion
 from agent.monitor import write_report
 from agent.regulator import admit, rank, score_twice
 from agent.schemas import SpecialistOut
@@ -215,12 +215,13 @@ class Loop:
         records: list[AdmittedRecord] = []
         E = 0.0
         if bids:
-            with_report, blank = await score_twice(self.llm, bids, slot_view)
+            proportion = self.bookmark.world_proportion
+            with_report, blank = await score_twice(self.llm, bids, slot_view, proportion)
             for scoring in (with_report, blank):
                 self._usage("regulator", scoring.usage, t)
                 log.append("regulator_scores", "regulator", {
                     "condition": scoring.condition,
-                    "world_proportion": config.WORLD_PROPORTION,
+                    "world_proportion": proportion,
                     "scores": [s.model_dump() for s in scoring.scores],
                     "missing": list(scoring.missing),
                 }, t)
@@ -304,8 +305,9 @@ class Loop:
     def _credit(self, t: int, E: float) -> None:
         """dE = E_t - E_{t-1}, credited equally (dE/n) to the items admitted at t-1.
         Then learning (stage 6): each credited item moves its source's weight by
-        WEIGHT_LEARNING_RATE * (realized - predicted), within the bounds. The new
-        weights are logged and used for ranking from the next tick."""
+        WEIGHT_LEARNING_RATE * (realized - predicted), within the bounds, and the
+        world proportion moves by WORLD_PROPORTION_LEARNING_RATE * dE. Both are
+        logged and take effect from the next tick."""
         if self._prev_E is None:
             return
         dE = E - self._prev_E
@@ -316,6 +318,11 @@ class Loop:
         learned = learn_weights(weights, items)
         if learned != weights:
             self.bookmark.record_weights(learned, t)
+        # The world proportion, by the rule the designer agreed: rise with a met need.
+        p = self.bookmark.world_proportion
+        new_p = learn_world_proportion(p, dE)
+        if new_p != p:
+            self.bookmark.record_world_proportion(new_p, dE, t)
 
     def _usage(self, role: str, usage: Usage, t: int | None) -> None:
         self.log.append("usage", "machinery", {

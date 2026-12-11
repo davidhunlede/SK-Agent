@@ -30,6 +30,12 @@ def exactness(s_with: Sequence[float], s_without: Sequence[float], tau: float = 
     return (entropy_of_softmax(s_without, tau) - entropy_of_softmax(s_with, tau)) / math.log(n)
 
 
+def learn_world_proportion(p: float, dE: float, rate: float = config.WORLD_PROPORTION_LEARNING_RATE) -> float:
+    """Rise with a met need: the more exact the report becomes, the more the agent
+    wants to know the world; the less exact, the more it turns inward."""
+    return min(config.WORLD_PROPORTION_MAX, max(config.WORLD_PROPORTION_MIN, p + rate * dE))
+
+
 def learn_weights(weights: dict[str, float], items: Iterable[dict[str, Any]],
                   rate: float = config.WEIGHT_LEARNING_RATE) -> dict[str, float]:
     """One weight per specialist: w = clip(w + rate * (realized - predicted), WEIGHT_MIN, WEIGHT_MAX),

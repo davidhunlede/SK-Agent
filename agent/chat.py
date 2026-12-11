@@ -176,6 +176,8 @@ class Commands:
         lines += [f"  {s:10} {sum(v):+.3f} ({len(v)})" for s, v in sorted(by_source.items())]
         weights = self.runner.bookmark.weights if self.runner.bookmark else {}
         lines += ["learned weights:"] + [f"  {s:10} {w:.3f}" for s, w in sorted(weights.items())]
+        if self.runner.bookmark:
+            lines.append(f"world proportion: {self.runner.bookmark.world_proportion:.3f}")
         return Reply("\n".join(lines))
 
     async def cmd_log(self, rest: str) -> Reply:

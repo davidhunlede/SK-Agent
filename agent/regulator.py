@@ -37,10 +37,11 @@ def _align(out: RegulatorOut, bids: list[dict[str, Any]]) -> tuple[tuple[Score, 
     return tuple(aligned), tuple(missing)
 
 
-async def score_twice(llm: LLM, bids: list[dict[str, Any]], slot_view: dict[str, Any] | None) -> tuple[Scoring, Scoring]:
+async def score_twice(llm: LLM, bids: list[dict[str, Any]], slot_view: dict[str, Any] | None,
+                      world_proportion: float = config.WORLD_PROPORTION) -> tuple[Scoring, Scoring]:
     async def one(condition: str, report: dict[str, Any] | None) -> Scoring:
         res = await llm.call("regulator", PROMPT, {"bids": bids, "report": report,
-                                                   "world_proportion": config.WORLD_PROPORTION}, RegulatorOut)
+                                                   "world_proportion": world_proportion}, RegulatorOut)
         scores, missing = _align(res.output, bids)
         return Scoring(condition, scores, missing, res.usage)
 

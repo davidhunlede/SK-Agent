@@ -121,3 +121,74 @@ def test_the_monitor_never_receives_a_weights_event(tmp_path: Path) -> None:
                 assert all(e["type"] not in ("weights", "credit", "metrics") for e in call.payload["trace"])
     finally:
         bm.close()
+
+
+# --- the world proportion: "rise with a met need" -------------------------------------------
+
+def test_the_world_proportion_rises_with_a_met_need_within_bounds() -> None:
+    from agent.metrics import learn_world_proportion
+    assert learn_world_proportion(1.0, 0.4) == pytest.approx(1.02)
+    assert learn_world_proportion(1.0, -0.4) == pytest.approx(0.98)
+    assert learn_world_proportion(3.999, 1.0) == config.WORLD_PROPORTION_MAX
+    assert learn_world_proportion(0.251, -1.0) == config.WORLD_PROPORTION_MIN
+
+
+def test_the_loop_moves_it_by_each_ticks_dE_and_the_regulator_gets_the_new_value(tmp_path: Path) -> None:
+    bm = Bookmark(tmp_path / "data")
+    llm = MockLLM()
+    loop = Loop(bm, llm, world_dir=tmp_path / "world", watchdog_seconds=30)
+    asyncio.run(loop.run_ticks(25))
+    loop.close()
+    try:
+        events = list(bm.log)
+        p = config.WORLD_PROPORTION
+        changes = 0
+        for e in events:
+            if e["type"] == "credit":
+                expected = min(4.0, max(0.25, p + 0.05 * e["payload"]["dE"]))
+                if expected != p:
+                    nxt = next(x for x in events[events.index(e):] if x["type"] == "world_proportion")
+                    assert nxt["tick"] == e["tick"] and nxt["payload"]["value"] == pytest.approx(expected)
+                    p = nxt["payload"]["value"]
+                    changes += 1
+        assert changes > 10 and bm.world_proportion == pytest.approx(p) and p != 1.0
+        # Every scoring is given, and logged with, the value in force when its tick began.
+        regs = [c for c in llm.calls if c.role == "regulator"]
+        logged = [e for e in events if e["type"] == "regulator_scores"]
+        assert [c.payload["world_proportion"] for c in regs] == [e["payload"]["world_proportion"] for e in logged]
+        for e in logged:
+            assert e["payload"]["world_proportion"] == bm._replay(events.index(e))[2]
+        assert len({e["payload"]["world_proportion"] for e in logged}) > 5
+    finally:
+        bm.close()
+
+
+def test_the_world_proportion_persists_and_is_restored_from_the_log(tmp_path: Path) -> None:
+    bm = Bookmark(tmp_path / "data")
+    bm.record_world_proportion(1.7, 0.3, tick=1)
+    bm.save()
+    bm.close()
+    path = tmp_path / "data" / "weights.json"
+    assert json.loads(path.read_text())["world_proportion"] == 1.7
+    data = json.loads(path.read_text())
+    data["world_proportion"] = 4.0  # edited by hand
+    path.write_text(json.dumps(data))
+    again = Bookmark(tmp_path / "data")
+    try:
+        assert again.world_proportion == 1.7
+        assert json.loads(path.read_text())["world_proportion"] == 1.7
+        assert [e["payload"]["file"] for e in again.log if e["type"] == "integrity"] == ["weights.json"]
+    finally:
+        again.close()
+
+
+def test_out_of_bounds_proportions_are_refused_and_the_agent_never_sees_the_learning(tmp_path: Path) -> None:
+    bm = Bookmark(tmp_path / "data")
+    try:
+        with pytest.raises(ValueError):
+            bm.record_world_proportion(9.0, 1.0)
+        bm.record_world_proportion(1.1, 0.1, tick=1)
+        assert not [e for e in memory_scope(list(bm.log)) if e["type"] == "world_proportion"]
+        assert "world_proportion" not in {e["type"] for e in bm.resume_state().last_trace}
+    finally:
+        bm.close()

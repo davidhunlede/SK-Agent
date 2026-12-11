@@ -36,8 +36,13 @@ WEIGHT_MAX = 4.0
 USER_PRIORITY_FLOOR: float | None = 1.0
 # How much the agent wants to know the world, in proportion to its need to know
 # itself: 1.0 means equally. Given to the regulator in its input with every
-# scoring and logged with the scores. Stage 6 is to learn it (rule to be agreed).
+# scoring and logged with the scores. This is its starting value: stage 6 learns
+# it by the rule the designer agreed, "rise with a met need": after each tick,
+# p = clip(p + WORLD_PROPORTION_LEARNING_RATE * dE, WORLD_PROPORTION_MIN, WORLD_PROPORTION_MAX).
 WORLD_PROPORTION: float = 1.0
+WORLD_PROPORTION_LEARNING_RATE = 0.05
+WORLD_PROPORTION_MIN = 0.25
+WORLD_PROPORTION_MAX = 4.0
 
 # --- Integrity ---
 INTEGRITY_MODE: Literal["enforce", "audit"] = "enforce"
