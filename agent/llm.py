@@ -368,7 +368,7 @@ class GeminiLLM:
             client = genai.Client(
                 api_key=api_key if api_key is not None else load_api_key(name="GEMINI_API_KEY"),
                 http_options=types.HttpOptions(
-                    timeout=int(config.API_TIMEOUT_SECONDS * 1000),  # milliseconds
+                    timeout=int(config.GEMINI_TIMEOUT_SECONDS * 1000),  # milliseconds
                     # Retry an overloaded or failing server with backoff. Not 429: a
                     # usage limit pauses the agent rather than spend more requests.
                     retry_options=types.HttpRetryOptions(

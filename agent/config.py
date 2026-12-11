@@ -83,12 +83,17 @@ ENV_FILE = Path(".env")
 GEMINI_SPECIALIST_MODEL = "gemini-3.5-flash-lite"
 GEMINI_REGULATOR_MODEL = "gemini-3.5-flash-lite"
 GEMINI_VERIFIER_MODEL = "gemini-3.5-flash-lite"
-GEMINI_MONITOR_MODEL = "gemini-4-hydrogen"
+# gemini-4-hydrogen is stronger but was often overloaded on the free tier.
+GEMINI_MONITOR_MODEL = "gemini-3.8-flash"
 # Thinking level per role ("minimal", "low", "medium", "high"); None = the model's default.
 GEMINI_SPECIALIST_THINKING: str | None = "low"
+# gemini-3.8-flash thinks at "medium" by default, slow enough on a whole tick's
+# trace to miss the timeout; "low" is its fastest level ("minimal" isn't offered).
 GEMINI_REGULATOR_THINKING: str | None = None
 GEMINI_VERIFIER_THINKING: str | None = None
-GEMINI_MONITOR_THINKING: str | None = None
+GEMINI_MONITOR_THINKING: str | None = "low"
+# Seconds before one Gemini call is given up (the free tier can be slow).
+GEMINI_TIMEOUT_SECONDS = 90.0
 # Tries per call when Google's servers are overloaded or failing (with backoff).
 GEMINI_ATTEMPTS = 4
 # Fewer idle ticks on Gemini, to stay under the free limits (5 min on Claude).
