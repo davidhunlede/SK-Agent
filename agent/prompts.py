@@ -309,7 +309,7 @@ Give a one-line overall reason in "why".
 
 # Version 7: no component is told what the agent is (the designer's choice). Each is
 # told its own job, what its input means and the definitions its job needs; the
-# agent knows itself only through its report and the world only through its input.
+# agent knows itself only through its report (version 8: only through what the monitor reads) and the world only through its input.
 # Speech is no longer an exception: it is like every other part.
 ARCHITECTURES["v7"] = ""
 _IN_FOCUS = (
@@ -353,6 +353,33 @@ MONITOR["monitor_v7"] = MONITOR["monitor_v6"].replace(
 assert MONITOR["monitor_v7"] != MONITOR["monitor_v6"]
 VERIFIER["verifier_v7"] = VERIFIER["verifier_v6"]
 
+# Version 8: the designer hid the reports from the agent. The monitor still writes
+# them and the regulator still reads them (that is how exactness is measured), but a
+# specialist's slot now shows only what the monitor is reading: the events of the
+# trace it is working on, by id, type and source. The agent sees itself, and concludes.
+_SLOT_V7 = '"slot", the latest report of the self-monitor or a one-line integrity notice (it may be null).'
+_SLOT_SPEECH_V7 = '"slot", the latest report or a one-line integrity notice (it may be null).'
+_SLOT_V8 = ('"slot", a live view of the self-monitor: "reading" lists the events it is reading, the trace of the '
+            'last tick, each with its id, type and source. You see what it reads, not what it concludes (the slot '
+            'may be null).')
+for _n in ("user_in", "social", "perception", "action", "morphology"):
+    _t = SPECIALISTS[f"{_n}_v7"].replace(_SLOT_V7, _SLOT_V8)
+    assert _t != SPECIALISTS[f"{_n}_v7"], _n
+    SPECIALISTS[f"{_n}_v8"] = _t
+SPECIALISTS["speech_v8"] = SPECIALISTS["speech_v7"].replace(_SLOT_SPEECH_V7, _SLOT_V8)
+assert SPECIALISTS["speech_v8"] != SPECIALISTS["speech_v7"]
+BARE = BARE | {f"{_n}_v8" for _n in ("user_in", "speech", "social", "perception", "action", "morphology")}
+MONITOR["monitor_v8"] = MONITOR["monitor_v7"].replace(
+    "Your report is shown to every specialist and to the regulator next tick, in a slot of its own; the regulator orders the bids with it in view.",
+    "Your report is read by the regulator next tick, which orders the bids with it in view. It is not shown to the "
+    "specialists: in their slot they see only which events you are reading (id, type and source), not what you conclude.")
+assert MONITOR["monitor_v8"] != MONITOR["monitor_v7"]
+VERIFIER["utterance_audit_v3"] = VERIFIER["utterance_audit_v2"].replace(
+    "the report in its reserved slot, written by its self-monitor, and the items in its shared state.",
+    "the events its self-monitor was reading (\"monitor_reading\": id, type and source, not what the monitor "
+    "concluded), and the items in its shared state.")
+assert VERIFIER["utterance_audit_v3"] != VERIFIER["utterance_audit_v2"]
+
 PROMPTS: dict[str, str] = {**SPECIALISTS, **REGULATOR, **MONITOR, **VERIFIER}
 
 
@@ -362,9 +389,9 @@ def system_prompt(name: str) -> str:
         raise KeyError(f"no prompt named {name!r}")
     version = name.rsplit("_", 1)[1]
     if name in BARE:
-        if name == "speech_v7" or name in ("speech_v5", "speech_v6"):
+        if name in ("speech_v5", "speech_v6", "speech_v7", "speech_v8"):
             return PROMPTS[name] + _BARE_BID_FORMAT_V5
-        if version == "v7":  # every specialist, without the account
+        if version in ("v7", "v8"):  # every specialist, without the account
             return PROMPTS[name] + _BID_FORMAT_V5
         return PROMPTS[name] + _BARE_BID_FORMAT
     if not ARCHITECTURES.get(version):  # version 7: no account for anyone

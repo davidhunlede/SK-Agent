@@ -11,7 +11,7 @@ from typing import Any
 from agent.llm import LLM, LLMResult
 from agent.schemas import MonitorOut
 
-PROMPT = "monitor_v7"
+PROMPT = "monitor_v8"
 
 
 async def write_report(llm: LLM, trace: list[dict[str, Any]],

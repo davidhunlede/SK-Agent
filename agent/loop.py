@@ -51,6 +51,11 @@ class AdmittedRecord:
     predicted_dE: float
 
 
+def reading(trace: Any) -> tuple[dict[str, Any], ...]:
+    """The live view of the monitor the specialists get: the events it read, not what it concluded."""
+    return tuple({"id": e["id"], "type": e["type"], "source": e["source"]} for e in trace)
+
+
 class Loop:
     def __init__(
         self,
@@ -121,7 +126,7 @@ class Loop:
         check = await check_and_log_report(self.log, self.llm, res.output, None, self.mode)
         if check.usage:
             self._usage("verifier", check.usage, None)
-        self._set_state(self.state.items, check.slot, None)
+        self._set_state(self.state.items, check.slot, None, reading(rs.last_trace))
         self.bookmark.save()
 
     def _last_items(self, events: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -210,7 +215,7 @@ class Loop:
                 bids.append(bid)
 
         # 2. The regulator scores twice and admits the top K.
-        slot_view = self.state.slot.view() if self.state.slot else None
+        slot_view = self.state.report_view()  # the regulator reads the report; the specialists do not
         admitted: list[dict[str, Any]] = []
         records: list[AdmittedRecord] = []
         E = 0.0
@@ -274,7 +279,7 @@ class Loop:
         check = await check_and_log_report(log, self.llm, res.output, t, self.mode)
         if check.usage:
             self._usage("verifier", check.usage, t)
-        self._set_state(tuple(admitted), check.slot, t)
+        self._set_state(tuple(admitted), check.slot, t, reading(trace))
         self.body.apply(t)
         self.integrity.complete_tick()
 
@@ -317,10 +322,11 @@ class Loop:
         events = self.log._events[start:end]
         return [component_view(e) for e in events if e["type"] not in PRIVATE_TYPES]
 
-    def _set_state(self, items: tuple[dict[str, Any], ...], slot: Slot | None, t: int | None) -> None:
-        state = SharedState(items=items, slot=slot)
+    def _set_state(self, items: tuple[dict[str, Any], ...], slot: Slot | None, t: int | None,
+                   seen: tuple[dict[str, Any], ...] | None = None) -> None:
+        state = SharedState(items=items, slot=slot, reading=seen)
         ev = self.log.append("shared_state", "machinery", state.record(), t)
-        self.state = SharedState(items=items, slot=slot, event_id=ev["id"])
+        self.state = SharedState(items=items, slot=slot, event_id=ev["id"], reading=seen)
 
     def _credit(self, t: int, E: float) -> None:
         """dE = E_t - E_{t-1}, credited equally (dE/n) to the items admitted at t-1.

@@ -352,19 +352,20 @@ async def check_and_log_report(
     return ReportCheck(accepted, tuple(structural), tuple(unsupported), text_ok, usage, slot)
 
 
-UTTERANCE_AUDIT_PROMPT = "utterance_audit_v2"
+UTTERANCE_AUDIT_PROMPT = "utterance_audit_v3"
 
 
 def utterance_context(log: EventLog, bid: dict[str, Any], tick: int | None) -> dict[str, Any]:
     """What the agent knew when it made this bid, split as the agent's account splits it.
     World knowledge: its input, the most recent world events up to now. Self knowledge:
-    the report in the slot and the items in the shared state its specialist received."""
+    what its specialist received in the slot, the live view of the monitor (the events it
+    was reading, not its report), and the items in the shared state."""
     events = log._events
     cited = {c: component_view(log.get(c)) for c in bid.get("cites", []) if log.get(c) is not None}
     world = [component_view(e) for e in events if e["type"] in WORLD_INPUT_TYPES][-config.AUDIT_WORLD_EVENTS:]
     inp = next((e for e in reversed(events) if e["type"] == "specialist_input" and e["tick"] == tick
                 and e["payload"]["specialist"] == bid["source"]), None)
-    self_knowledge: dict[str, Any] = {"slot": None, "items": []}
+    self_knowledge: dict[str, Any] = {"monitor_reading": None, "items": []}
     ref = inp["payload"].get("broadcast") if inp is not None else None
     state = log.get(ref) if ref else None
     if state is not None:
@@ -373,13 +374,16 @@ def utterance_context(log: EventLog, bid: dict[str, Any], tick: int | None) -> d
         self_knowledge["items"] = [{"bid": i, "source": bids[i]["source"], "kind": bids[i]["kind"],
                                     "content": bids[i]["content"], "cites": bids[i].get("cites", [])}
                                    for i in ids if i in bids]
-        slot = log.get(state["payload"]["slot"]) if state["payload"]["slot"] else None
-        self_knowledge["slot"] = component_view(slot) if slot is not None else None
+        ids = state["payload"].get("reading")
+        if ids is not None:
+            self_knowledge["monitor_reading"] = [{"id": e["id"], "type": e["type"], "source": e["source"]}
+                                                 for e in (log.get(i) for i in ids) if e is not None]
     return {"world_knowledge": world, "self_knowledge": self_knowledge, "cited_events": cited}
 
 
 async def audit_utterance(log: EventLog, llm: LLM, bid: dict[str, Any], text: str, tick: int | None) -> Usage | None:
-    """Outward honesty is audited, never enforced (invariant 11). Version 3: each factual
+    """Outward honesty is audited, never enforced (invariant 11). Version 4 (3 checked self
+    claims against the report, which the agent no longer sees): each factual
     claim in what it said is sorted into one about the world or one about itself, and
     checked against its input or against what it was given about itself. The verdict
     is machinery-only, so the audit never becomes feedback to the agent."""
@@ -393,7 +397,7 @@ async def audit_utterance(log: EventLog, llm: LLM, bid: dict[str, Any], text: st
               for about in ("world", "self") for ok in (True, False)}
     n_ok = sum(c["supported"] for c in claims)
     log.append("audit", "machinery", {
-        "of": bid["id"], "kind": "utterance", "version": 3, "cited": bool(context["cited_events"]),
+        "of": bid["id"], "kind": "utterance", "version": 4, "cited": bool(context["cited_events"]),
         "claims": claims, "supported_claims": n_ok, "unsupported_claims": len(claims) - n_ok, **counts,
         "verdict": "no factual claims" if not claims else ("supported" if n_ok == len(claims) else "unsupported"),
         "why": out.why,

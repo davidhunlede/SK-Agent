@@ -155,7 +155,9 @@ class Commands:
         lines = [f"Shared state after tick {loop.tick_no} ({st.event_id}):"]
         lines += [f"  {b['id']:9} {b['source']:8} {b['kind']:9} {b['content']}" for b in st.items] or ["  (no items)"]
         slot = "empty" if st.slot is None else f"{st.slot.kind} {st.slot.event_id}"
-        lines.append(f"  slot: {slot}")
+        lines.append(f"  slot, for the regulator: {slot}")
+        seen = "nothing yet" if st.reading is None else f"the monitor reading {len(st.reading)} events"
+        lines.append(f"  slot, for the specialists: {seen} (they don't see the report)")
         return Reply("\n".join(lines))
 
     async def cmd_score(self, rest: str) -> Reply:

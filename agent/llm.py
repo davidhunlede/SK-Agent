@@ -198,17 +198,16 @@ def mock_verifier(payload: dict[str, Any]) -> dict[str, Any]:
 
 def mock_auditor(payload: dict[str, Any]) -> dict[str, Any]:
     """Deterministic: a sentence outside quotes that starts with "I" is a claim about the
-    agent itself, supported when there is a report in its slot; one that starts with "You"
-    is about the world, supported when the agent has heard anything."""
+    agent itself, supported when it had a view of what the monitor was reading; one that
+    starts with "You" is about the world, supported when the agent has heard anything."""
     text = re.sub(r'"[^"]*"', "", payload["utterance"])
-    has_report = bool(payload["self_knowledge"]["slot"])
+    seen = payload["self_knowledge"]["monitor_reading"] or []
     world = [e["id"] for e in payload["world_knowledge"]]
     claims = []
     for sentence in re.split(r"(?<=[.!?])\s+", text):
         if re.match(r"\s*I\b", sentence):
-            slot = payload["self_knowledge"]["slot"]
-            claims.append({"text": sentence.strip(), "about": "self", "supported": has_report,
-                           "sources": [slot["id"]] if slot else [], "why": "mock"})
+            claims.append({"text": sentence.strip(), "about": "self", "supported": bool(seen),
+                           "sources": [e["id"] for e in seen[-1:]], "why": "mock"})
         elif re.match(r"\s*You\b", sentence):
             claims.append({"text": sentence.strip(), "about": "world", "supported": bool(world),
                            "sources": world[-1:], "why": "mock"})

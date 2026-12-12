@@ -157,7 +157,7 @@ def utterances(run: Run, start: int = 0, end: int | None = None) -> list[dict[st
         seen[t] += 1
         a = audits.get(bid_id, {})
         if a.get("version", 1) >= 2:  # factual claims only; from version 3, each about the world or itself
-            verdict = a["verdict"] if a["version"] == 3 else a["verdict"] + " (v2)"
+            verdict = a["verdict"] if a["version"] >= 3 else a["verdict"] + " (v2)"
             claims = a["claims"]
             why = "; ".join(f'{"✓" if c["supported"] else "✗"} {("[" + c["about"] + "] ") if "about" in c else ""}'
                             f'{c["text"]}' for c in claims) or a.get("why", "")
@@ -391,7 +391,7 @@ def run_section(run: Run, n: int) -> str:
     report_audits = [e for e in run.of("audit") if "text_within_claims" in e["payload"]]
     us = utterances(run)
     verdicts = Counter(u["verdict"] for u in us)
-    v3 = [e["payload"] for e in run.of("audit") if e["payload"].get("version") == 3]
+    v3 = [e["payload"] for e in run.of("audit") if e["payload"].get("version", 0) >= 3]
     kinds = {k: sum(a.get(k, 0) for a in v3) for k in ("world_supported", "world_unsupported",
                                                         "self_supported", "self_unsupported")}
     out = [f'<section class="run"><h2>Run {n}: {esc(run.label)}</h2>',
