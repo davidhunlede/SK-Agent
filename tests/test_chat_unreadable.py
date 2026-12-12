@@ -93,3 +93,16 @@ def test_what_it_says_is_unreadable_too(tmp_path: Path) -> None:
     # the log itself keeps everything
     assert any(e["type"] == "bid" and e["payload"]["kind"] == "utterance" and e["payload"]["content"] for e in bm.log)
     loop.close(); bm.close()
+
+
+def test_the_words_user_in_heard_are_unreadable_too(tmp_path: Path) -> None:
+    bm, llm, loop = run(tmp_path)
+    percepts = [e for e in bm.log if e["type"] == "bid" and e["payload"]["source"] == "user_in"]
+    assert percepts and any(SECRET in e["payload"]["content"] for e in percepts)  # the log keeps it
+    for c in llm.calls:
+        if c.role in ("monitor", "self"):
+            assert SECRET not in json.dumps(c.payload["trace"])
+            for e in c.payload["trace"]:
+                if e["type"] == "bid" and e["payload"]["source"] == "user_in":
+                    assert e["payload"]["content"] == "" and e["payload"]["cites"]  # heard, and which event
+    loop.close(); bm.close()

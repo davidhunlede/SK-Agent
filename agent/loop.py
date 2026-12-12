@@ -60,10 +60,13 @@ CHAT_TYPES = MESSAGE_TYPES | {"utterance"}
 CHAT_INPUT_KEYS = {"user_in": ("messages",), "speech": ("heard",)}
 
 
-def _mute(bid: dict[str, Any]) -> None:
-    """An utterance bid as the agent's parts may read it: whom it was for and what it
-    cites, never what it says (its text, or the content that sums it up)."""
-    if bid.get("kind") == "utterance":
+def _mute(bid: dict[str, Any], source: str | None) -> None:
+    """A chat bid as the agent's parts may read it in the trace. An utterance: whom it was
+    for and what it cites, never what it says (its text, or the content that sums it up).
+    A percept of user_in's: that a message was heard and which event it cites, never its words."""
+    if source == "user_in" and bid.get("kind") == "percept":
+        bid["content"] = ""
+    elif bid.get("kind") == "utterance":
         bid["content"] = ""
         args = (bid.get("action") or {}).get("args")
         if isinstance(args, dict):
@@ -73,8 +76,9 @@ def _mute(bid: dict[str, Any]) -> None:
 def without_chat(trace: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The trace the monitor and the self module read: the chat is unreadable to the agent.
     The messages and the replies as sent are taken out, the chat text in the inputs of
-    the parts that hear it, and the text of every utterance bid (and the content that
-    sums it up). The other bids stay: they are the agent's own work."""
+    the parts that hear it, the text of every utterance bid (and the content that sums
+    it up) and the words of user_in's percepts. The other bids stay: they are the
+    agent's own work."""
     out = []
     for e in trace:
         if e["type"] in CHAT_TYPES:
@@ -85,13 +89,10 @@ def without_chat(trace: list[dict[str, Any]]) -> list[dict[str, Any]]:
             for k in CHAT_INPUT_KEYS.get(p.get("specialist"), ()):
                 (p.get("own") or {}).pop(k, None)
         elif e["type"] == "bid":
-            _mute(p)
+            _mute(p, p.get("source"))
         elif e["type"] == "specialist_output":
             for b in p.get("bids", []):
-                _mute(b)
-            for d in p.get("dropped", []):
-                if isinstance(d, dict):
-                    _mute(d.get("bid", d))
+                _mute(b, e["source"])
         out.append(e)
     return out
 
