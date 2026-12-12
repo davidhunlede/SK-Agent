@@ -198,10 +198,10 @@ def mock_verifier(payload: dict[str, Any]) -> dict[str, Any]:
 
 def mock_auditor(payload: dict[str, Any]) -> dict[str, Any]:
     """Deterministic: a sentence outside quotes that starts with "I" is a claim about the
-    agent itself, supported when it had a view of what the monitor was reading; one that
+    agent itself, supported when its self module passed it any thoughts; one that
     starts with "You" is about the world, supported when the agent has heard anything."""
     text = re.sub(r'"[^"]*"', "", payload["utterance"])
-    seen = payload["self_knowledge"]["monitor_reading"] or []
+    seen = [{"id": c} for t in payload["self_knowledge"]["self_thoughts"] for c in t["cites"]]
     world = [e["id"] for e in payload["world_knowledge"]]
     claims = []
     for sentence in re.split(r"(?<=[.!?])\s+", text):
@@ -212,6 +212,18 @@ def mock_auditor(payload: dict[str, Any]) -> dict[str, Any]:
             claims.append({"text": sentence.strip(), "about": "world", "supported": bool(world),
                            "sources": world[-1:], "why": "mock"})
     return {"claims": claims, "why": "mock"}
+
+
+def mock_self(payload: dict[str, Any]) -> dict[str, Any]:
+    """Deterministic: one thought on what the trace holds, citing its first and last events."""
+    trace = payload["trace"]
+    if not trace:
+        return {"thoughts": []}
+    sources = sorted({e["source"] for e in trace})
+    first, last = trace[0], trace[-1]
+    return {"thoughts": [{"text": f"The trace holds {len(trace)} events, from {', '.join(sources)}; "
+                                  f"it opens with a {first['type']} and ends with a {last['type']}.",
+                          "cites": [first["id"], last["id"]]}]}
 
 
 DEFAULT_BEHAVIOURS: dict[str, Behaviour] = {
@@ -225,6 +237,7 @@ DEFAULT_BEHAVIOURS: dict[str, Behaviour] = {
     "monitor": mock_monitor,
     "verifier": mock_verifier,
     "auditor": mock_auditor,
+    "self": mock_self,
 }
 
 
@@ -293,7 +306,7 @@ class RoleSettings:
     max_tokens: int
 
 
-ROLES = ("specialist:", "regulator", "monitor", "verifier", "auditor")  # "specialist:" stands for every specialist
+ROLES = ("specialist:", "regulator", "monitor", "self", "verifier", "auditor")  # "specialist:" stands for every specialist
 
 
 def role_settings(role: str) -> RoleSettings:
@@ -302,6 +315,7 @@ def role_settings(role: str) -> RoleSettings:
     table = {
         "regulator": RoleSettings(config.REGULATOR_MODEL, config.REGULATOR_EFFORT, config.REGULATOR_MAX_TOKENS),
         "monitor": RoleSettings(config.MONITOR_MODEL, config.MONITOR_EFFORT, config.MONITOR_MAX_TOKENS),
+        "self": RoleSettings(config.SELF_MODEL, config.SELF_EFFORT, config.SELF_MAX_TOKENS),
         "verifier": RoleSettings(config.VERIFIER_MODEL, config.VERIFIER_EFFORT, config.VERIFIER_MAX_TOKENS),
     }
     table["auditor"] = table["verifier"]  # the utterance audit runs on the verifier's model
@@ -394,6 +408,7 @@ def gemini_settings(role: str) -> GeminiRole:
     table = {
         "regulator": (config.GEMINI_REGULATOR_MODEL, config.GEMINI_REGULATOR_THINKING),
         "monitor": (config.GEMINI_MONITOR_MODEL, config.GEMINI_MONITOR_THINKING),
+        "self": (config.GEMINI_SELF_MODEL, config.GEMINI_SELF_THINKING),
         "verifier": (config.GEMINI_VERIFIER_MODEL, config.GEMINI_VERIFIER_THINKING),
     }
     table["auditor"] = table["verifier"]

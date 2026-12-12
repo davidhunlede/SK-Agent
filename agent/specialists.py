@@ -44,6 +44,7 @@ class GatherContext:
     readings: tuple[dict[str, Any], ...] = ()  # sense events for perception
     effectors: dict[str, Any] | None = None  # for action: what the body can do besides speak
     morphology: dict[str, Any] | None = None  # for morphology: palette, plan, history
+    self_thoughts: tuple[dict[str, Any], ...] = ()  # for speech only: the self module's slot
 
 
 @dataclass(frozen=True)
@@ -70,7 +71,8 @@ def gather_user_in(ctx: GatherContext) -> dict[str, Any]:
 
 def gather_speech(ctx: GatherContext) -> dict[str, Any]:
     may_address = ["user"] + (["guest"] if len(ctx.present) > 1 else [])
-    return {"may_address": may_address, "present": list(ctx.present), "recent": list(ctx.recent)}
+    return {"may_address": may_address, "present": list(ctx.present), "recent": list(ctx.recent),
+            "self": list(ctx.self_thoughts)}
 
 
 def gather_perception(ctx: GatherContext) -> dict[str, Any]:
@@ -86,14 +88,14 @@ def gather_morphology(ctx: GatherContext) -> dict[str, Any]:
     return dict(ctx.morphology or {})
 
 
-USER_IN = Specialist("user_in", "user_in_v8", gather_user_in)
-SPEECH = Specialist("speech", "speech_v8", gather_speech)
-SOCIAL = Specialist("social", "social_v8", gather_social)
-PERCEPTION = Specialist("perception", "perception_v8", gather_perception,
+USER_IN = Specialist("user_in", "user_in_v9", gather_user_in)
+SPEECH = Specialist("speech", "speech_v9", gather_speech)
+SOCIAL = Specialist("social", "social_v9", gather_social)
+PERCEPTION = Specialist("perception", "perception_v9", gather_perception,
                         wants=lambda ctx: bool(ctx.readings))
-ACTION = Specialist("action", "action_v8", gather_action,
+ACTION = Specialist("action", "action_v9", gather_action,
                     wants=lambda ctx: bool((ctx.effectors or {}).get("effectors")))
-MORPHOLOGY = Specialist("morphology", "morphology_v8", gather_morphology, every=config.MORPHOLOGY_EVERY)
+MORPHOLOGY = Specialist("morphology", "morphology_v9", gather_morphology, every=config.MORPHOLOGY_EVERY)
 STAGE_2: tuple[Specialist, ...] = (SOCIAL,)
 STAGE_3: tuple[Specialist, ...] = (USER_IN, SPEECH, SOCIAL)
 STAGE_5: tuple[Specialist, ...] = (USER_IN, SPEECH, SOCIAL, PERCEPTION, ACTION, MORPHOLOGY)

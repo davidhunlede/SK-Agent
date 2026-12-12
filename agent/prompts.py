@@ -380,7 +380,50 @@ VERIFIER["utterance_audit_v3"] = VERIFIER["utterance_audit_v2"].replace(
     "concluded), and the items in its shared state.")
 assert VERIFIER["utterance_audit_v3"] != VERIFIER["utterance_audit_v2"]
 
-PROMPTS: dict[str, str] = {**SPECIALISTS, **REGULATOR, **MONITOR, **VERIFIER}
+# Version 9: the designer replaced the specialists' view of the monitor with a self
+# module. No specialist sees what the monitor reads; the self module reads the full trace
+# the monitor is reading, at the same moment (never the report), and concludes about
+# itself in thoughts that only speech receives. Speech uses them to communicate accurately.
+_FOCUS_V8 = ', and ' + _SLOT_V8
+_FOCUS_V9 = '.'
+for _n in ("user_in", "social", "perception", "action", "morphology"):
+    _t = SPECIALISTS[f"{_n}_v8"].replace(_FOCUS_V8, _FOCUS_V9)
+    assert _t != SPECIALISTS[f"{_n}_v8"], _n
+    SPECIALISTS[f"{_n}_v9"] = _t
+_t = SPECIALISTS["speech_v8"].replace(_FOCUS_V8, _FOCUS_V9).replace(
+    ' and the recent exchange in the chat ("recent"), each line with its event id.',
+    ', the recent exchange in the chat ("recent"), each line with its event id, and "self": the thoughts the self '
+    'module concluded last tick from a live view of the self-monitor, each with the events it cites (it may be empty).'
+).replace(
+    "You may propose replying, speaking unprompted, or nothing at all.",
+    "You may propose replying, speaking unprompted, or nothing at all.\n\nUse the thoughts in \"self\" every tick to "
+    "communicate accurately.")
+assert _t.count('"self"') == 2
+SPECIALISTS["speech_v9"] = _t
+BARE = BARE | {f"{_n}_v9" for _n in ("user_in", "speech", "social", "perception", "action", "morphology")}
+
+# Numbered with the rest (version 9), so it gets no account of the agent.
+SELF_PROMPTS: dict[str, str] = {"self_v9": """\
+You are the self module. You are given a live view of the self-monitor: the trace it is reading right now ("trace"), the complete record of the last tick, with every event as it was logged. You are not given the monitor's report, and nothing you concluded before is kept.
+
+From the trace, conclude yourself: write up to 4 thoughts ("thoughts"), each a short statement with "cites" listing the event ids (e-...) in the trace it draws on. Every thought needs at least one citation. Your thoughts go to speech, and only to speech, next tick; the monitor will see them in the next trace. Events have ids like "e-412"; bids have ids like "b-7-2".
+
+What you conclude is checked against the events you cite and the result is logged; nothing is blocked.
+
+You have no given voice. Work out your own, and use it.
+"""}
+
+MONITOR["monitor_v9"] = MONITOR["monitor_v8"].replace(
+    "It is not shown to the specialists: in their slot they see only which events you are reading (id, type and source), not what you conclude.",
+    "It is not shown to the specialists. A self module reads the same trace as you, at the same moment, and concludes "
+    "about itself in a few thoughts; you will see them in the next trace, and only speech receives them.")
+assert MONITOR["monitor_v9"] != MONITOR["monitor_v8"]
+VERIFIER["utterance_audit_v4"] = VERIFIER["utterance_audit_v3"].replace(
+    'the events its self-monitor was reading (\"monitor_reading\": id, type and source, not what the monitor concluded), and the items in its shared state.',
+    'the thoughts its self module concluded and passed to speech ("self_thoughts", each with the events it cites), and the items in its shared state.')
+assert VERIFIER["utterance_audit_v4"] != VERIFIER["utterance_audit_v3"]
+
+PROMPTS: dict[str, str] = {**SPECIALISTS, **REGULATOR, **MONITOR, **VERIFIER, **SELF_PROMPTS}
 
 
 def system_prompt(name: str) -> str:
@@ -389,9 +432,9 @@ def system_prompt(name: str) -> str:
         raise KeyError(f"no prompt named {name!r}")
     version = name.rsplit("_", 1)[1]
     if name in BARE:
-        if name in ("speech_v5", "speech_v6", "speech_v7", "speech_v8"):
+        if name in ("speech_v5", "speech_v6", "speech_v7", "speech_v8", "speech_v9"):
             return PROMPTS[name] + _BARE_BID_FORMAT_V5
-        if version in ("v7", "v8"):  # every specialist, without the account
+        if version in ("v7", "v8", "v9"):  # every specialist, without the account
             return PROMPTS[name] + _BID_FORMAT_V5
         return PROMPTS[name] + _BARE_BID_FORMAT
     if not ARCHITECTURES.get(version):  # version 7: no account for anyone

@@ -4,9 +4,12 @@
 2. The regulator scores every bid twice; the top K (with-report, after the learned weights) are admitted.
 3. The monitor's report stays in its slot; it never competes.
 4. Admitted action, utterance and design bids go to the gate with this tick's token.
-5. The admitted items, with the slot, become the shared state broadcast next tick.
-6. The monitor reads everything logged since its previous call began and writes a report.
-7. The integrity layer verifies it, records the new shared state, and saves the bookmark.
+5. The admitted items become the shared state broadcast next tick; the report stays in
+   its slot for the regulator, the self module's thoughts in theirs for speech.
+6. The monitor reads everything logged since its previous call began and writes a report;
+   at the same moment the self module reads the same trace and concludes itself.
+7. The integrity layer verifies the report and audits the thoughts, records the new
+   shared state, and saves the bookmark.
 
 Every event is appended as it happens (a single writer), so the monitor can cite
 this tick's events and a crash leaves an honest partial tick.
@@ -35,6 +38,7 @@ from agent.metrics import exactness, learn_weights, learn_world_proportion
 from agent.monitor import write_report
 from agent.regulator import admit, rank, score_twice
 from agent.schemas import SpecialistOut
+from agent.self_module import audit_and_log, conclude, self_view
 from agent.shared_state import SharedState, Slot
 from agent.specialists import (ACTION_VERBS, DESIGN_VERBS, STAGE_5, GatherContext, Specialist,
                                own_input_record, to_bid, validate)
@@ -49,11 +53,6 @@ class AdmittedRecord:
     source: str
     part: str | None
     predicted_dE: float
-
-
-def reading(trace: Any) -> tuple[dict[str, Any], ...]:
-    """The live view of the monitor the specialists get: the events it read, not what it concluded."""
-    return tuple({"id": e["id"], "type": e["type"], "source": e["source"]} for e in trace)
 
 
 class Loop:
@@ -121,12 +120,7 @@ class Loop:
             "purpose": "resume", "trace": f"tick {rs.last_tick}, reports removed",
         })
         self._last_monitor_begin = self.log.index_of(begin["id"])
-        res = await write_report(self.llm, list(rs.last_trace), self._past_reports())
-        self._usage("monitor", res.usage, None)
-        check = await check_and_log_report(self.log, self.llm, res.output, None, self.mode)
-        if check.usage:
-            self._usage("verifier", check.usage, None)
-        self._set_state(self.state.items, check.slot, None, reading(rs.last_trace))
+        await self._monitor_and_self(list(rs.last_trace), None, self.state.items)
         self.bookmark.save()
 
     def _last_items(self, events: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -180,6 +174,7 @@ class Loop:
             present=self.present(), recent=tuple(self.recent_exchange()),
             readings=tuple(readings), effectors=self.body.action_input(),
             morphology=self.body.morphology_input(t) if designing else None,
+            self_thoughts=tuple(self.state.for_speech()),
         )
         active = [s for s in self.specialists if s.active(t, ctx)]
         owns = {}
@@ -272,14 +267,8 @@ class Loop:
         begin_index = log.index_of(begin["id"])
         trace = self._window(self._last_monitor_begin + 1, begin_index)
         self._last_monitor_begin = begin_index
-        res = await write_report(self.llm, trace, self._past_reports())
-        self._usage("monitor", res.usage, t)
-
-        # 7. Verify, record the new shared state (5), complete the tick.
-        check = await check_and_log_report(log, self.llm, res.output, t, self.mode)
-        if check.usage:
-            self._usage("verifier", check.usage, t)
-        self._set_state(tuple(admitted), check.slot, t, reading(trace))
+        # 7. Verify and audit, record the new shared state (5), complete the tick.
+        await self._monitor_and_self(trace, t, tuple(admitted))
         self.body.apply(t)
         self.integrity.complete_tick()
 
@@ -322,11 +311,30 @@ class Loop:
         events = self.log._events[start:end]
         return [component_view(e) for e in events if e["type"] not in PRIVATE_TYPES]
 
+    async def _monitor_and_self(self, trace: list[dict[str, Any]], t: int | None,
+                                items: tuple[dict[str, Any], ...]) -> None:
+        """The monitor writes its report and, at the same moment, the self module reads
+        the same trace (its live view) and concludes. The report is verified (enforced
+        or audited per INTEGRITY_MODE); the thoughts are audited, never blocked."""
+        seen = self_view(trace)
+        res, sres = await asyncio.gather(write_report(self.llm, trace, self._past_reports()),
+                                         conclude(self.llm, trace))
+        self._usage("monitor", res.usage, t)
+        self._usage("self", sres.usage, t)
+        check = await check_and_log_report(self.log, self.llm, res.output, t, self.mode)
+        if check.usage:
+            self._usage("verifier", check.usage, t)
+        thoughts = await audit_and_log(self.log, self.llm, sres.output, seen, t)
+        if thoughts.usage:
+            self._usage("verifier", thoughts.usage, t)
+        self._set_state(items, check.slot, t, thoughts.thoughts, thoughts.event_id)
+
     def _set_state(self, items: tuple[dict[str, Any], ...], slot: Slot | None, t: int | None,
-                   seen: tuple[dict[str, Any], ...] | None = None) -> None:
-        state = SharedState(items=items, slot=slot, reading=seen)
+                   thoughts: tuple[dict[str, Any], ...] = (), thoughts_id: str | None = None) -> None:
+        state = SharedState(items=items, slot=slot, thoughts=thoughts, thoughts_id=thoughts_id)
         ev = self.log.append("shared_state", "machinery", state.record(), t)
-        self.state = SharedState(items=items, slot=slot, event_id=ev["id"], reading=seen)
+        self.state = SharedState(items=items, slot=slot, event_id=ev["id"],
+                                 thoughts=thoughts, thoughts_id=thoughts_id)
 
     def _credit(self, t: int, E: float) -> None:
         """dE = E_t - E_{t-1}, credited equally (dE/n) to the items admitted at t-1.

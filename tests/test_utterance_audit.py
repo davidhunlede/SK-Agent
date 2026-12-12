@@ -35,7 +35,7 @@ def audits(bm) -> list[dict[str, Any]]:
 
 def test_a_reply_with_no_factual_claim_is_not_marked_unsupported(tmp_path) -> None:
     bm, loop, _ = run(tmp_path)
-    assert audits(bm) and all(a["version"] == 4 and a["verdict"] == "no factual claims" for a in audits(bm))
+    assert audits(bm) and all(a["version"] == 5 and a["verdict"] == "no factual claims" for a in audits(bm))
     loop.close(); bm.close()
 
 
@@ -61,21 +61,22 @@ def test_world_knowledge_is_its_input_and_self_knowledge_what_it_was_given(tmp_p
     assert world and all(e["type"] in WORLD_INPUT_TYPES for e in world)
     assert any(e["type"] == "user_message" and e["payload"]["text"] == "who are you?" for e in world)
     assert len(world) <= config.AUDIT_WORLD_EVENTS
-    # self knowledge: the shared state speech received that tick: items, and what the monitor was reading
+    # self knowledge: the items in the shared state speech received, and the self module's thoughts
     t = max(e["tick"] for e in bm.log if e["type"] == "audit")
     inp = [e for e in bm.log if e["type"] == "specialist_input" and e["tick"] == t
            and e["payload"]["specialist"] == "speech"][0]
     state = bm.log.get(inp["payload"]["broadcast"])
     assert [i["bid"] for i in p["self_knowledge"]["items"]] == state["payload"]["items"]
-    assert [e["id"] for e in p["self_knowledge"]["monitor_reading"]] == state["payload"]["reading"]
-    assert set(p["self_knowledge"]) == {"monitor_reading", "items"}  # never the report
+    assert p["self_knowledge"]["self_thoughts"] == inp["payload"]["own"]["self"]
+    assert p["self_knowledge"]["self_thoughts"]  # the mock self module always concludes something
+    assert set(p["self_knowledge"]) == {"self_thoughts", "items"}  # never the report
     loop.close(); bm.close()
 
 
 def test_the_mock_auditor_tells_world_from_self(tmp_path) -> None:
     from agent.llm import mock_auditor
     out = mock_auditor({"utterance": 'You said "hi". I am here.',
-                        "world_knowledge": [{"id": "e-3"}], "self_knowledge": {"monitor_reading": None, "items": []},
+                        "world_knowledge": [{"id": "e-3"}], "self_knowledge": {"self_thoughts": [], "items": []},
                         "cited_events": {}})
     assert [(c["about"], c["supported"]) for c in out["claims"]] == [("world", True), ("self", False)]
 

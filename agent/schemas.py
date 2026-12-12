@@ -116,6 +116,11 @@ class MonitorOut(BaseModel):
     open_questions: list[str] = Field(default_factory=list)
 
 
+class SelfOut(BaseModel):
+    """The self module's conclusions: a few thoughts, each citing the events it draws on."""
+    thoughts: list[Claim]
+
+
 class ClaimVerdict(BaseModel):
     index: int
     supported: bool

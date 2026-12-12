@@ -52,7 +52,7 @@ def test_audit_mode_lets_it_stand_and_keeps_the_verdict_from_the_agent(tmp_path)
     asyncio.run(loop.run_ticks(3))
     assert loop.state.slot.kind == "report"
     assert "praised" in loop.state.slot.content["report"]
-    audits = events_of(bm, "audit")
+    audits = [a for a in events_of(bm, "audit") if a["payload"].get("kind") != "self"]
     assert len(audits) == 3 and not any(a["payload"]["supported"] for a in audits)
     assert all(e["payload"]["status"] == "accepted" for e in events_of(bm, "report"))
     assert not [e for e in events_of(bm, "integrity") if e["payload"]["kind"] == "report_rejected"]

@@ -66,6 +66,11 @@ BODY_CHANGE_MIN_TICKS = 1  # was 20; the designer dropped the limit
 DESIGN_PRIORITY_FLOOR: float | None = 1.0
 # The monitor sees its own last few reports, read from the log each tick.
 MONITOR_PAST_REPORTS = 5
+# The self module (the designer's addition): it reads the full trace the monitor is
+# reading, at the same moment, never the report, and concludes about itself in a few
+# thoughts. They sit in a slot of their own; only speech receives them; the monitor
+# sees them in the next trace. Audited, never blocked. No past thoughts are kept.
+SELF_MAX_THOUGHTS = 4
 # The utterance audit checks claims about the world against the agent's input:
 # the most recent world events up to the reply (its knowledge of the world).
 AUDIT_WORLD_EVENTS = 40
@@ -76,17 +81,20 @@ SPECIALIST_MODEL = "claude-haiku-5-5"
 REGULATOR_MODEL = "claude-haiku-5-5"
 VERIFIER_MODEL = "claude-haiku-5-5"
 MONITOR_MODEL = "claude-sonnet-5-5"
+SELF_MODEL = MONITOR_MODEL  # it reads the same trace as the monitor
 # Effort per role: "low" | "medium" | "high" | "xhigh" | "max", or None for the
 # model's own default (medium on Haiku 5.5, high on Sonnet 5.5).
 SPECIALIST_EFFORT: str | None = "low"
 REGULATOR_EFFORT: str | None = None
 VERIFIER_EFFORT: str | None = None
 MONITOR_EFFORT: str | None = None
+SELF_EFFORT: str | None = MONITOR_EFFORT
 # Output limits per call. Thinking counts toward them.
 SPECIALIST_MAX_TOKENS = 4096
 REGULATOR_MAX_TOKENS = 8192
 VERIFIER_MAX_TOKENS = 4096
 MONITOR_MAX_TOKENS = 16000
+SELF_MAX_TOKENS = MONITOR_MAX_TOKENS
 # Per request, with the SDK's retries. Kept well inside WATCHDOG_SECONDS, so a
 # slow call fails the tick cleanly before the watchdog has to step in.
 API_TIMEOUT_SECONDS = 45.0
@@ -104,6 +112,7 @@ GEMINI_REGULATOR_MODEL = "gemini-3.5-flash-lite"
 GEMINI_VERIFIER_MODEL = "gemini-3.5-flash-lite"
 # gemini-4-hydrogen is stronger but was often overloaded on the free tier.
 GEMINI_MONITOR_MODEL = "gemini-3.8-flash"
+GEMINI_SELF_MODEL = GEMINI_MONITOR_MODEL
 # Thinking level per role ("minimal", "low", "medium", "high"); None = the model's default.
 GEMINI_SPECIALIST_THINKING: str | None = "low"
 # gemini-3.8-flash thinks at "medium" by default, slow enough on a whole tick's
@@ -111,6 +120,7 @@ GEMINI_SPECIALIST_THINKING: str | None = "low"
 GEMINI_REGULATOR_THINKING: str | None = None
 GEMINI_VERIFIER_THINKING: str | None = None
 GEMINI_MONITOR_THINKING: str | None = "low"
+GEMINI_SELF_THINKING: str | None = GEMINI_MONITOR_THINKING
 # Seconds before one Gemini call is given up (the free tier can be slow).
 GEMINI_TIMEOUT_SECONDS = 90.0
 # Tries per call when Google's servers are overloaded or failing (with backoff).

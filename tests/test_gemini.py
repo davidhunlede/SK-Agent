@@ -32,7 +32,7 @@ def role_of(body: dict[str, Any]) -> str:
             if name.startswith("utterance_audit"):
                 return "auditor"
             role = name.rsplit("_", 1)[0]
-            return role if role in ("regulator", "monitor", "verifier") else "specialist:" + role
+            return role if role in ("regulator", "monitor", "verifier", "self") else "specialist:" + role
     raise AssertionError("unknown system prompt")
 
 

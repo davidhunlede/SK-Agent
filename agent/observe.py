@@ -443,6 +443,7 @@ def run_section(run: Run, n: int) -> str:
         out.append(scenario_section(run, w))
 
     out.append(said_section(run))
+    out.append(self_section(run))
 
     out.append('<h3>What to watch for</h3><dl class="watch">')
     for what, shows, evidence in watch_list(run, rows):
@@ -486,6 +487,35 @@ def said_section(run: Run) -> str:
         out.append(f'<details><summary>{len(old)} earlier utterances, audited by the first version '
                    '(whole replies against their citations; it marked almost everything unsupported)</summary>'
                    + said_table(old) + '</details>')
+    return "\n".join(out)
+
+
+def self_section(run: Run) -> str:
+    """What the self module concluded each tick, with its audit (never blocked) and
+    whether speech said anything that tick."""
+    audits = {e["payload"]["of"]: e["payload"] for e in run.of("audit") if e["payload"].get("kind") == "self"}
+    said = Counter(e["tick"] for e in run.of("utterance"))
+    rows = run.of("self_thoughts")
+    out = ['<h3>What the self module concluded</h3>']
+    if not rows:
+        return out[0] + '<p class="empty">No self module in this run yet.</p>'
+    ok = sum(1 for e in rows if audits.get(e["id"], {}).get("supported"))
+    out.append(f'<p class="meta">{len(rows)} conclusions, {ok} with every thought supported by its cited events. '
+               'Only speech receives them, the tick after.</p>')
+    out.append('<details><summary>Table</summary><table><thead><tr><th>tick</th><th>thoughts</th><th>audit</th>'
+               '<th>speech spoke next tick</th></tr></thead><tbody>')
+    for e in rows:
+        a = audits.get(e["id"], {})
+        bad = set(a.get("unsupported_thoughts", []))
+        items = "".join(f'<li>{"✗" if i + 1 in bad else "✓"} {esc(t["text"])} '
+                        f'<span class="why">[{esc(", ".join(t["cites"]))}]</span></li>'
+                        for i, t in enumerate(e["payload"]["thoughts"]))
+        verdict = "supported" if a.get("supported") else "unsupported"
+        problems = "; ".join(a.get("problems", []))
+        out.append(f'<tr><td>{e["tick"]}</td><td><ul>{items}</ul></td>'
+                   f'<td class="v-{verdict}">{verdict}<div class="why">{esc(problems)}</div></td>'
+                   f'<td>{"yes" if e["tick"] is not None and said.get(e["tick"] + 1) else "no"}</td></tr>')
+    out.append('</tbody></table></details>')
     return "\n".join(out)
 
 

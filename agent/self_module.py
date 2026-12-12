@@ -1,0 +1,86 @@
+"""The self module (the designer's addition).
+
+It is given a live view of the monitor: the full trace the monitor is reading, at the
+same moment the monitor reads it. It never sees the monitor's report, an integrity
+notice that replaced one, or anything it concluded before (each tick fresh: invariant 6).
+From that view it concludes itself in a few thoughts, each citing events.
+
+Its thoughts sit in a slot of their own in the shared state, beside the monitor's, and
+never compete. Only `speech` receives them; the monitor sees them in the next trace. They
+are audited against their cited events and the verdict logged, never blocked.
+"""
+from __future__ import annotations
+
+import copy
+from dataclasses import dataclass
+from typing import Any
+
+from agent import config
+from agent.bookmark import REPORT_TYPES, EventLog, component_view
+from agent.integrity import VERIFIER_PROMPT
+from agent.llm import LLM, LLMResult, Usage
+from agent.schemas import SelfOut, VerifierOut
+
+PROMPT = "self_v9"
+THOUGHTS_TYPE = "self_thoughts"
+
+
+def self_view(trace: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The trace as the self module sees it: everything the monitor reads, except the
+    report, a notice that replaced one, and its own earlier thoughts (also where speech
+    received them)."""
+    out = []
+    for e in trace:
+        if e["type"] in REPORT_TYPES or e["type"] == THOUGHTS_TYPE:
+            continue
+        if e["type"] == "integrity" and e["payload"].get("kind") == "report_rejected":
+            continue
+        if e["type"] == "specialist_input" and "self" in (e["payload"].get("own") or {}):
+            e = copy.deepcopy(e)
+            del e["payload"]["own"]["self"]
+        out.append(e)
+    return out
+
+
+async def conclude(llm: LLM, trace: list[dict[str, Any]]) -> LLMResult:
+    return await llm.call("self", PROMPT, {"trace": self_view(trace)}, SelfOut)
+
+
+@dataclass(frozen=True)
+class Thoughts:
+    event_id: str
+    thoughts: tuple[dict[str, Any], ...]  # {"text", "cites"}
+    usage: Usage | None
+
+
+async def audit_and_log(log: EventLog, llm: LLM, out: SelfOut, seen: list[dict[str, Any]],
+                        tick: int | None) -> Thoughts:
+    """Log the thoughts, then audit them: audited, never blocked."""
+    thoughts = [t.model_dump() for t in out.thoughts[: config.SELF_MAX_THOUGHTS]]
+    problems = []
+    if len(out.thoughts) > config.SELF_MAX_THOUGHTS:
+        problems.append(f"{len(out.thoughts)} thoughts, over the limit of {config.SELF_MAX_THOUGHTS}; the rest were dropped")
+    seen_ids = {e["id"] for e in seen}
+    for i, t in enumerate(thoughts):
+        if not t["cites"]:
+            problems.append(f"thought {i + 1} cites no event")
+        elif any(c not in seen_ids for c in t["cites"]):
+            problems.append(f"thought {i + 1} cites an event outside what it was given")
+    ev = log.append(THOUGHTS_TYPE, "self", {"thoughts": thoughts, "read": [e["id"] for e in seen]}, tick)
+    usage = None
+    unsupported: list[int] = []
+    if thoughts:
+        cited = {c: component_view(log.get(c)) for t in thoughts for c in t["cites"] if log.get(c) is not None}
+        res = await llm.call("verifier", VERIFIER_PROMPT, {
+            "report": " ".join(t["text"] for t in thoughts), "claims": thoughts, "cited_events": cited,
+        }, VerifierOut)
+        usage = res.usage
+        verdict: VerifierOut = res.output
+        judged = {v.index for v in verdict.claims}
+        unsupported = sorted({v.index for v in verdict.claims if not v.supported}
+                             | {i for i in range(len(thoughts)) if i not in judged})
+    log.append("audit", "machinery", {
+        "of": ev["id"], "kind": "self", "supported": not problems and not unsupported,
+        "unsupported_thoughts": [i + 1 for i in unsupported], "problems": problems,
+    }, tick)
+    return Thoughts(ev["id"], tuple(thoughts), usage)
