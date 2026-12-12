@@ -117,8 +117,8 @@ def test_every_prompt_the_components_name_exists() -> None:
     names = {s.prompt for s in STAGE_5} | {REGULATOR_PROMPT, MONITOR_PROMPT, VERIFIER_PROMPT}
     for name in names:
         assert name in PROMPTS
-        if name not in ("speech_v3", "speech_v5", "speech_v6"):
-            assert system_prompt(name).startswith(ARCHITECTURE)
+        # Since version 7 no component is told what the agent is.
+        assert "You are one component of a running agent" not in system_prompt(name)
 
 
 def test_speech_is_not_told_what_the_agent_is_and_has_no_given_voice() -> None:

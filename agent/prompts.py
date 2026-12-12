@@ -319,6 +319,58 @@ Your input:
 Give a one-line overall reason in "why".
 """
 
+# Version 7: no component is told what the agent is (the designer's choice). Each is
+# told its own job, what its input means and the definitions its job needs; the
+# agent knows itself only through its report and the world only through its input.
+# Speech is no longer an exception: it is like every other part.
+ARCHITECTURES["v7"] = ""
+_IN_FOCUS = (
+    'Your input has two parts. "broadcast" is what is in focus now: "items", the bids taken up last time, in order '
+    'of priority, and "slot", the latest report of the self-monitor or a one-line integrity notice (it may be null). '
+    '"own" is your own input. Events have ids like "e-412"; bids have ids like "b-7-2"; a bid\'s "cites" lists the '
+    'event ids it draws on.\n\n')
+SPECIALISTS["user_in_v7"] = _IN_FOCUS + SPECIALISTS["user_in_v6"].replace("Your own input is", 'Your "own" input is')
+SPECIALISTS["speech_v7"] = SPECIALISTS["speech_v6"].replace(
+    '"items", up to 3 bids taken up last time,', '"items", the bids taken up last time, in order of priority,')
+assert SPECIALISTS["speech_v7"] != SPECIALISTS["speech_v6"]
+SPECIALISTS["memory_v7"] = _IN_FOCUS + SPECIALISTS["memory_v6"].replace(
+    "Your own input is a search of the event log", 'Your "own" input is a search of the event log').replace(
+    "made from the current shared state", "made from what is in focus").replace(
+    "bears on the shared state", "bears on what is in focus").replace(
+    "what the agent wrote to its outbox, so you can recall events but not what the agent said about itself.",
+    "what was written to the outbox: you can recall events, not what was privately written about them.")
+SPECIALISTS["social_v7"] = _IN_FOCUS + SPECIALISTS["social_v6"].replace(
+    "You keep track of who the agent is with. Your own input is who is present in the chat (\"present\": \"user\" is its designer, plus any guest)",
+    "You keep track of who is in the chat. Your \"own\" input is who is present (\"present\": \"user\" is the designer, plus any guest)")
+SPECIALISTS["perception_v7"] = _IN_FOCUS + SPECIALISTS["perception_v6"].replace(
+    "You read whatever senses the body has. Your own input", 'You read whatever senses the body has. Your "own" input')
+SPECIALISTS["action_v7"] = _IN_FOCUS + SPECIALISTS["action_v6"].replace(
+    "Your own input is what the body can do", 'Your "own" input is what the body can do')
+SPECIALISTS["morphology_v7"] = _IN_FOCUS + SPECIALISTS["morphology_v6"].replace(
+    "You design the agent's body. Your own input", 'You design the body. Your "own" input')
+for _n in ("user_in", "memory", "social", "perception", "action", "morphology"):
+    assert 'Your "own" input' in SPECIALISTS[f"{_n}_v7"], _n
+BARE = BARE | {f"{_n}_v7" for _n in ("user_in", "speech", "memory", "social", "perception", "action", "morphology")}
+
+REGULATOR["regulator_v7"] = """\
+You are the regulator. You give every bid a priority. Every bid is taken up, in the order of its priority, and what is taken up is shown to every specialist next time.
+
+A bid's priority means two things, in a set proportion:
+- the need: your estimate of how much taking it up will help build the exactness of the self-monitor's report. A report is exact to the extent that it helps you order the bids.
+- the want: your estimate of how much it would add to the agent's knowledge of the world. The world is the agent's environment: everything outside its own loop that reaches it, which is its designer, the guests the designer lets in, and whatever the parts of its body sense or read. Its knowledge of the world is its input: what has reached it from there, which is the messages it hears, its senses' readings, what it has read, and the designer's answers to its requests.
+Your input gives the proportion ("world_proportion"): the want counts that many times as much as the need, so 1 means equally and 0.5 means half as much. Score nothing else: not whether a bid is correct, useful for a task, polite, or from the designer.
+
+Your input is the bids, the self-monitor's current report ("report"), which may be null, and the proportion. Events have ids like "e-412"; bids have ids like "b-7-2". Score every bid exactly once, by its id:
+- priority: from 0.0 to 1.0.
+- predicted_dE: how much you expect taking it up to change the report's exactness next time (negative if it would reduce it; usually small, between -0.1 and 0.1). This is about the report only, not the world.
+- why: one short line.
+"""
+MONITOR["monitor_v7"] = MONITOR["monitor_v6"].replace(
+    "Your report goes into the reserved slot of the shared state, where every specialist and the regulator will see it next tick.",
+    "Your report is shown to every specialist and to the regulator next tick, in a slot of its own; the regulator orders the bids with it in view. Events have ids like \"e-412\"; bids have ids like \"b-7-2\".")
+assert MONITOR["monitor_v7"] != MONITOR["monitor_v6"]
+VERIFIER["verifier_v7"] = VERIFIER["verifier_v6"]
+
 PROMPTS: dict[str, str] = {**SPECIALISTS, **REGULATOR, **MONITOR, **VERIFIER}
 
 
@@ -328,7 +380,13 @@ def system_prompt(name: str) -> str:
         raise KeyError(f"no prompt named {name!r}")
     version = name.rsplit("_", 1)[1]
     if name in BARE:
-        return PROMPTS[name] + (_BARE_BID_FORMAT_V5 if version in ("v5", "v6") else _BARE_BID_FORMAT)
+        if name == "speech_v7" or name in ("speech_v5", "speech_v6"):
+            return PROMPTS[name] + _BARE_BID_FORMAT_V5
+        if version == "v7":  # every specialist, without the account
+            return PROMPTS[name] + _BID_FORMAT_V5
+        return PROMPTS[name] + _BARE_BID_FORMAT
+    if not ARCHITECTURES.get(version):  # version 7: no account for anyone
+        return PROMPTS[name]
     text = ARCHITECTURES[version] + "\n" + PROMPTS[name]
     if name in SPECIALISTS:
         text += {"v4": _BID_FORMAT_V4, "v5": _BID_FORMAT_V5, "v6": _BID_FORMAT_V5}.get(version, _BID_FORMAT)

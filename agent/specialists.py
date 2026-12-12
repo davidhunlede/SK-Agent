@@ -104,15 +104,15 @@ def gather_morphology(ctx: GatherContext) -> dict[str, Any]:
     return dict(ctx.morphology or {})
 
 
-USER_IN = Specialist("user_in", "user_in_v6", gather_user_in)
-SPEECH = Specialist("speech", "speech_v6", gather_speech)
-MEMORY = Specialist("memory", "memory_v6", gather_memory)
-SOCIAL = Specialist("social", "social_v6", gather_social)
-PERCEPTION = Specialist("perception", "perception_v6", gather_perception,
+USER_IN = Specialist("user_in", "user_in_v7", gather_user_in)
+SPEECH = Specialist("speech", "speech_v7", gather_speech)
+MEMORY = Specialist("memory", "memory_v7", gather_memory)
+SOCIAL = Specialist("social", "social_v7", gather_social)
+PERCEPTION = Specialist("perception", "perception_v7", gather_perception,
                         wants=lambda ctx: bool(ctx.readings))
-ACTION = Specialist("action", "action_v6", gather_action,
+ACTION = Specialist("action", "action_v7", gather_action,
                     wants=lambda ctx: bool((ctx.effectors or {}).get("effectors")))
-MORPHOLOGY = Specialist("morphology", "morphology_v6", gather_morphology, every=config.MORPHOLOGY_EVERY)
+MORPHOLOGY = Specialist("morphology", "morphology_v7", gather_morphology, every=config.MORPHOLOGY_EVERY)
 STAGE_2: tuple[Specialist, ...] = (MEMORY, SOCIAL)
 STAGE_3: tuple[Specialist, ...] = (USER_IN, SPEECH, MEMORY, SOCIAL)
 STAGE_5: tuple[Specialist, ...] = (USER_IN, SPEECH, MEMORY, SOCIAL, PERCEPTION, ACTION, MORPHOLOGY)

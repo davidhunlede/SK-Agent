@@ -10,7 +10,7 @@ from agent import config
 from agent.bookmark import PRIVATE_TYPES, WORLD_INPUT_TYPES, Bookmark, memory_scope
 from agent.llm import MockLLM
 from agent.loop import Loop
-from agent.prompts import ARCHITECTURE, system_prompt
+from agent.prompts import system_prompt
 from agent.specialists import SPEECH, USER_IN
 
 
@@ -86,11 +86,18 @@ def test_the_audit_never_reaches_the_agent(tmp_path) -> None:
     loop.close(); bm.close()
 
 
-def test_the_world_and_its_knowledge_are_defined_for_every_component() -> None:
-    assert "The world is the agent's environment" in ARCHITECTURE
-    assert "Its knowledge of the world is its input" in ARCHITECTURE
-    assert system_prompt("regulator_v6").startswith(ARCHITECTURE)
-    assert "environment" not in system_prompt("speech_v6")  # speech still isn't told what the agent is
+def test_the_world_and_its_knowledge_are_defined_where_the_job_needs_them() -> None:
+    from agent.monitor import PROMPT as MONITOR_PROMPT
+    from agent.regulator import PROMPT as REGULATOR_PROMPT
+    from agent.specialists import STAGE_5
+    regulator = system_prompt(REGULATOR_PROMPT)
+    assert "The world is the agent's environment" in regulator and "Its knowledge of the world is its input" in regulator
+    # No component is told what the agent is; speech is like every other part.
+    for name in [s.prompt for s in STAGE_5] + [REGULATOR_PROMPT, MONITOR_PROMPT]:
+        text = system_prompt(name)
+        assert "You are one component of a running agent" not in text
+        assert "The agent is a loop of ticks" not in text
+        assert "up to 3" not in text and "the 3 highest" not in text
 
 
 def test_the_auditor_checks_each_kind_against_its_own_knowledge() -> None:
