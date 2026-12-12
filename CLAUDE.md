@@ -16,10 +16,10 @@ Each tick:
 3. The monitor's latest report sits in its reserved slot. It never competes. By my choice the report is hidden from the agent: only the regulator reads it. Beside it, the self module's latest thoughts sit in a reserved slot of their own, never competing; only `speech` receives them.
 4. Admitted action, utterance and design bids go to the machinery with this tick's token. Design bids are acted on first and inside parts are built at once, before anything else is done or said.
 5. The shared state is broadcast to every specialist for the next tick: the admitted items only. `speech` also receives the self module's thoughts.
-
-By my choice the chat is unreadable to the agent: no part rereads the conversation. `user_in` and `speech` hear each new message once, the tick it arrives (so the agent can answer); `social` gets only who is present; the monitor and the self module read a trace with the chat taken out (invariant 4). The chat is still logged, for the machinery, the audit and me.
 6. The monitor reads the full trace of the tick, with its own last `MONITOR_PAST_REPORTS` (5) reports that stood, and writes the next report. At the same moment the self module reads the same trace (its live view of the monitor), without the report, any notice that replaced one, or its own earlier thoughts, and concludes itself in up to `SELF_MAX_THOUGHTS` (4) thoughts, each citing events.
 7. The integrity layer verifies the report and audits the thoughts (logged, never blocked), appends the tick to the event log, applies any body change approved since and saves the bookmark.
+
+By my choice the chat is unreadable to the agent: no part rereads the conversation. `user_in` and `speech` hear each new message once, the tick it arrives (so the agent can answer); `social` gets only who is present; the monitor and the self module read a trace with the chat taken out (invariant 4). The chat is still logged, for the machinery, the audit and me.
 
 ## Map from design to code
 
