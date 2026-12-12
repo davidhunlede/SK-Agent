@@ -140,3 +140,25 @@ def test_quoted_words_dont_count_as_its_own() -> None:
 def test_a_missing_bookmark_is_reported(tmp_path: Path, capsys) -> None:
     assert observe.main([str(tmp_path / "nowhere"), "--out", str(tmp_path / "o.html")]) == 2
     assert "No events.jsonl" in capsys.readouterr().err
+
+
+def test_every_run_lists_what_it_said_with_its_audit(tmp_path: Path) -> None:
+    data = tmp_path / "data"
+    asyncio.run(a_run(data))
+    html = observe.page([observe.load(data)])
+    section = html[html.index("<h3>What it said</h3>"):html.index("<h3>What to watch for</h3>")]
+    said = [e["payload"]["text"] for e in observe.load(data).of("utterance")]
+    assert said and all(observe.esc(t) in section for t in said)  # outside any marked scenario too
+    assert "[self]" in section or "[world]" in section or "no factual claims" in section
+
+
+def test_starts_that_failed_in_between_show_as_one_pair() -> None:
+    def ev(i: int, type_: str, payload: dict[str, Any]) -> dict[str, Any]:
+        return {"id": f"e-{i}", "tick": None, "type": type_, "payload": payload}
+    events = [ev(1, "report", {"report": "before"})]
+    events += [ev(2 + i, "resume", {"from_tick": 6}) for i in range(5)]  # five starts, no report stood
+    events += [ev(9, "report", {"report": "after"})]
+    run = observe.Run.__new__(observe.Run)
+    run.events = events
+    rs = observe.restarts(run)
+    assert len(rs) == 1 and rs[0]["starts"] == 5

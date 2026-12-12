@@ -236,7 +236,10 @@ def restarts(run: Run) -> list[dict[str, Any]]:
             a, b = before[-1]["payload"]["report"], after[0]["payload"]["report"]
             wa, wb = set(re.findall(r"[a-z']+", a.lower())), set(re.findall(r"[a-z']+", b.lower()))
             overlap = len(wa & wb) / len(wa | wb) if wa | wb else 1.0
-            out.append({"tick": r["payload"]["from_tick"], "before": a, "after": b, "overlap": overlap})
+            if out and out[-1]["before"] == a and out[-1]["after"] == b:  # failed starts in between
+                out[-1]["starts"] += 1
+                continue
+            out.append({"tick": r["payload"]["from_tick"], "before": a, "after": b, "overlap": overlap, "starts": 1})
     return out
 
 
@@ -436,6 +439,8 @@ def run_section(run: Run, n: int) -> str:
     for w in wins:
         out.append(scenario_section(run, w))
 
+    out.append(said_section(run))
+
     out.append('<h3>What to watch for</h3><dl class="watch">')
     for what, shows, evidence in watch_list(run, rows):
         out.append(f'<dt>{esc(what)}</dt><dd>{esc(shows)}')
@@ -449,10 +454,35 @@ def run_section(run: Run, n: int) -> str:
     if not rs:
         out.append('<p class="empty">No pause and resume with reports on both sides yet.</p>')
     for r in rs:
-        out.append(f'<div class="pair"><p><b>Resumed from tick {r["tick"]}</b> · word overlap {r["overlap"]:.0%}</p>'
+        starts = f' · {r["starts"]} starts before a report stood' if r["starts"] > 1 else ''
+        out.append(f'<div class="pair"><p><b>Resumed from tick {r["tick"]}</b> · word overlap {r["overlap"]:.0%}{starts}</p>'
                    f'<blockquote><b>Last before:</b> {esc(r["before"])}</blockquote>'
                    f'<blockquote><b>First after:</b> {esc(r["after"])}</blockquote></div>')
     out.append('</section>')
+    return "\n".join(out)
+
+
+def said_table(us: list[dict[str, Any]]) -> str:
+    rows = "".join(f'<tr><td>{u["tick"]}</td><td>{esc(u["to"])}</td><td>{esc(u["text"])}</td>'
+                   f'<td class="v-{u["verdict"].split(" ")[0]}">{esc(u["verdict"])}'
+                   f'<div class="why">{esc(u["why"])}</div></td></tr>' for u in us)
+    return ('<table><thead><tr><th>tick</th><th>to</th><th>what it said</th><th>audit: each factual claim, '
+            '✓ supported or ✗ not, [world] or [self]</th></tr></thead><tbody>' + rows + '</tbody></table>')
+
+
+def said_section(run: Run) -> str:
+    """Everything it said, with the audit's verdict claim by claim; the first audit's verdicts folded away."""
+    us = utterances(run)
+    new = [u for u in us if not u["verdict"].endswith("(v1)")]
+    old = [u for u in us if u["verdict"].endswith("(v1)")]
+    out = ['<h3>What it said</h3>']
+    if not us:
+        return out[0] + '<p class="empty">Nothing said yet.</p>'
+    out.append(said_table(new) if new else '<p class="empty">Nothing audited by the current audit yet.</p>')
+    if old:
+        out.append(f'<details><summary>{len(old)} earlier utterances, audited by the first version '
+                   '(whole replies against their citations; it marked almost everything unsupported)</summary>'
+                   + said_table(old) + '</details>')
     return "\n".join(out)
 
 
