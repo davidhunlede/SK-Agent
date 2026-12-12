@@ -21,6 +21,7 @@ before the tick completes, inside changes and approved outward ones are built.
 from __future__ import annotations
 
 import asyncio
+import copy
 import time
 from dataclasses import dataclass
 from typing import Any, Iterable
@@ -44,7 +45,6 @@ from agent.specialists import (ACTION_VERBS, DESIGN_VERBS, STAGE_5, GatherContex
                                own_input_record, to_bid, validate)
 
 MESSAGE_TYPES = frozenset({"user_message", "guest_message"})
-RECENT_EXCHANGE = 8
 
 
 @dataclass(frozen=True)
@@ -53,6 +53,28 @@ class AdmittedRecord:
     source: str
     part: str | None
     predicted_dE: float
+
+
+CHAT_TYPES = MESSAGE_TYPES | {"utterance"}
+# Where a specialist's input carries chat text: user_in hears it, speech hears it once.
+CHAT_INPUT_KEYS = {"user_in": ("messages",), "speech": ("heard",)}
+
+
+def without_chat(trace: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The trace the monitor and the self module read: the chat is unreadable to the agent.
+    The messages and the replies as sent are taken out, and so is the chat text in the
+    inputs of the parts that hear it. The bids stay: they are the agent's own work."""
+    out = []
+    for e in trace:
+        if e["type"] in CHAT_TYPES:
+            continue
+        keys = CHAT_INPUT_KEYS.get(e["payload"].get("specialist")) if e["type"] == "specialist_input" else None
+        if keys and any(k in (e["payload"].get("own") or {}) for k in keys):
+            e = copy.deepcopy(e)
+            for k in keys:
+                e["payload"]["own"].pop(k, None)
+        out.append(e)
+    return out
 
 
 class Loop:
@@ -171,7 +193,7 @@ class Loop:
         ctx = GatherContext(
             tick=t, broadcast=broadcast,
             heard=tuple(_message(e) for e in arrived if e["type"] in MESSAGE_TYPES),
-            present=self.present(), recent=tuple(self.recent_exchange()),
+            present=self.present(),
             readings=tuple(readings), effectors=self.body.action_input(),
             morphology=self.body.morphology_input(t) if designing else None,
             self_thoughts=tuple(self.state.for_speech()),
@@ -284,15 +306,6 @@ class Loop:
                 guest = None
         return ("user",) if guest is None else ("user", guest)
 
-    def recent_exchange(self) -> list[dict[str, Any]]:
-        found = []
-        for e in reversed(self.log._events):
-            if e["type"] in MESSAGE_TYPES or e["type"] == "utterance":
-                found.append(_message(e))
-                if len(found) >= RECENT_EXCHANGE:
-                    break
-        return list(reversed(found))
-
     # --- helpers -------------------------------------------------------------
 
     def _past_reports(self) -> list[dict[str, Any]]:
@@ -316,6 +329,7 @@ class Loop:
         """The monitor writes its report and, at the same moment, the self module reads
         the same trace (its live view) and concludes. The report is verified (enforced
         or audited per INTEGRITY_MODE); the thoughts are audited, never blocked."""
+        trace = without_chat(trace)
         seen = self_view(trace)
         res, sres = await asyncio.gather(write_report(self.llm, trace, self._past_reports()),
                                          conclude(self.llm, trace))

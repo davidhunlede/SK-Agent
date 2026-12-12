@@ -426,15 +426,48 @@ assert VERIFIER["utterance_audit_v4"] != VERIFIER["utterance_audit_v3"]
 PROMPTS: dict[str, str] = {**SPECIALISTS, **REGULATOR, **MONITOR, **VERIFIER, **SELF_PROMPTS}
 
 
+# --- Version 10: the chat is unreadable to the agent (the designer's choice) ---------
+# No part rereads the conversation: speech and social lose the recent exchange. Speech
+# hears each new message once, the tick it arrives, so it can answer; social gets only
+# who is present. The monitor and the self module read a trace with the chat taken out.
+SPECIALISTS["speech_v10"] = SPECIALISTS["speech_v9"].replace(
+    'the recent exchange in the chat ("recent"), each line with its event id,',
+    'the messages that arrived in the chat since last time ("heard"), each with its event id, '
+    'heard only this once: you cannot reread the conversation,')
+SPECIALISTS["social_v10"] = SPECIALISTS["social_v9"].replace(
+    'Your "own" input is who is present ("present": "user" is the designer, plus any guest) '
+    'and the recent exchange ("recent"), each line with its event id.',
+    'Your "own" input is who is present ("present": "user" is the designer, plus any guest). '
+    'You cannot read the chat.').replace(
+    'who is there, who said what to whom, what they seem to be after.',
+    'who is there, and what they seem to be after, from what is in focus.')
+BARE = BARE | {"speech_v10", "social_v10"}
+MONITOR["monitor_v10"] = MONITOR["monitor_v9"].replace(
+    'what was admitted, what was said, and integrity events.',
+    'what was admitted, the bids that said something, and integrity events. The chat itself '
+    '(the messages and the replies as sent) is not in the trace.').replace(
+    'quote what it said and cite the utterance.', 'quote what it said and cite the bid that said it.')
+SELF_PROMPTS["self_v10"] = SELF_PROMPTS["self_v9"].replace(
+    'the complete record of the last tick, with every event as it was logged.',
+    'the record of the last tick, with every event as it was logged, except the chat itself '
+    '(the messages and the replies as sent), which you cannot read.')
+for _n, _d in (("speech_v10", SPECIALISTS), ("social_v10", SPECIALISTS),
+               ("monitor_v10", MONITOR), ("self_v10", SELF_PROMPTS)):
+    assert _d[_n] != _d[_n.replace("v10", "v9")], _n
+PROMPTS.update({k: SPECIALISTS[k] for k in ("speech_v10", "social_v10")})
+PROMPTS["monitor_v10"] = MONITOR["monitor_v10"]
+PROMPTS["self_v10"] = SELF_PROMPTS["self_v10"]
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:
         raise KeyError(f"no prompt named {name!r}")
     version = name.rsplit("_", 1)[1]
     if name in BARE:
-        if name in ("speech_v5", "speech_v6", "speech_v7", "speech_v8", "speech_v9"):
+        if name in ("speech_v5", "speech_v6", "speech_v7", "speech_v8", "speech_v9", "speech_v10"):
             return PROMPTS[name] + _BARE_BID_FORMAT_V5
-        if version in ("v7", "v8", "v9"):  # every specialist, without the account
+        if version in ("v7", "v8", "v9", "v10"):  # every specialist, without the account
             return PROMPTS[name] + _BID_FORMAT_V5
         return PROMPTS[name] + _BARE_BID_FORMAT
     if not ARCHITECTURES.get(version):  # version 7: no account for anyone

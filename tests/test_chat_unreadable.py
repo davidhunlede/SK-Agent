@@ -1,0 +1,74 @@
+"""The designer made the chat unreadable to the agent. No part rereads the conversation:
+speech and social lose the recent exchange; speech hears each new message once, the tick
+it arrives; the monitor and the self module read a trace with the chat taken out."""
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+
+from agent.bookmark import Bookmark
+from agent.llm import MockLLM
+from agent.loop import CHAT_TYPES, Loop
+from agent.prompts import system_prompt
+from agent.specialists import SOCIAL, SPEECH
+
+SECRET = "the-word-is-heliotrope"
+
+
+def run(tmp_path: Path) -> tuple[Bookmark, MockLLM, Loop]:
+    bm = Bookmark(tmp_path / "data")
+    llm = MockLLM()
+    loop = Loop(bm, llm)
+    loop.integrity.gate.register("say", lambda args: "said")
+    asyncio.run(loop.run_ticks(1))
+    bm.log.append("user_message", "user", {"text": SECRET})
+    asyncio.run(loop.run_ticks(4))
+    return bm, llm, loop
+
+
+def test_no_part_rereads_the_conversation(tmp_path: Path) -> None:
+    bm, llm, loop = run(tmp_path)
+    for c in llm.calls:
+        if c.role.startswith("specialist:"):
+            assert "recent" not in c.payload["own"]
+    social = [c for c in llm.calls if c.role == "specialist:social"]
+    assert social and all(set(c.payload["own"]) == {"present"} for c in social)
+    loop.close(); bm.close()
+
+
+def test_speech_hears_each_message_once_and_answers_it(tmp_path: Path) -> None:
+    bm, llm, loop = run(tmp_path)
+    speech = [c for c in llm.calls if c.role == "specialist:speech"]
+    heard = [c for c in speech if any(m["text"] == SECRET for m in c.payload["own"]["heard"])]
+    assert len(heard) == 1  # once, the tick it arrived
+    said = [e for e in bm.log if e["type"] == "effector" and e["payload"]["verb"] == "say" and e["payload"]["allowed"]]
+    assert said  # and it could answer
+    loop.close(); bm.close()
+
+
+def test_the_monitor_and_the_self_module_cannot_read_the_chat(tmp_path: Path) -> None:
+    bm, llm, loop = run(tmp_path)
+    for c in llm.calls:
+        if c.role in ("monitor", "self"):
+            assert not [e for e in c.payload["trace"] if e["type"] in CHAT_TYPES]
+            for e in c.payload["trace"]:
+                if e["type"] == "specialist_input":
+                    assert "messages" not in e["payload"]["own"] and "heard" not in e["payload"]["own"]
+    loop.close(); bm.close()
+
+
+def test_the_chat_is_still_logged_for_the_machinery_and_me(tmp_path: Path) -> None:
+    bm, llm, loop = run(tmp_path)
+    assert any(e["type"] == "user_message" and e["payload"]["text"] == SECRET for e in bm.log)
+    loop.close(); bm.close()
+
+
+def test_the_instructions_say_so() -> None:
+    from agent.monitor import PROMPT as MONITOR_PROMPT
+    from agent.self_module import PROMPT as SELF_PROMPT
+    assert "heard only this once" in system_prompt(SPEECH.prompt)
+    assert '"recent"' not in system_prompt(SPEECH.prompt) and '"recent"' not in system_prompt(SOCIAL.prompt)
+    assert "You cannot read the chat" in system_prompt(SOCIAL.prompt)
+    assert "The chat itself" in system_prompt(MONITOR_PROMPT)
+    assert "which you cannot read" in system_prompt(SELF_PROMPT)

@@ -61,11 +61,11 @@ def mock_user_in(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def mock_speech(payload: dict[str, Any]) -> dict[str, Any]:
-    """Answers the latest message if it hasn't been answered yet."""
-    recent = payload["own"]["recent"]
-    if not recent or recent[-1]["from"] == "agent":
+    """Answers the latest message heard this tick, if any."""
+    heard = payload["own"]["heard"]
+    if not heard:
         return {"bids": []}
-    last = recent[-1]
+    last = heard[-1]
     to = "user" if last["from"] == "user" else "guest"
     text = f"I heard: \"{last['text'][:80]}\""
     return {"bids": [{"kind": "utterance", "content": f"Answer {last['from']}.",

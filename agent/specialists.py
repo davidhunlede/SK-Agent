@@ -40,7 +40,6 @@ class GatherContext:
     broadcast: dict[str, Any]
     heard: tuple[dict[str, Any], ...] = ()  # messages since the last tick
     present: tuple[str, ...] = ("user",)  # "user" and any guest in the chat
-    recent: tuple[dict[str, Any], ...] = ()  # the last messages and utterances
     readings: tuple[dict[str, Any], ...] = ()  # sense events for perception
     effectors: dict[str, Any] | None = None  # for action: what the body can do besides speak
     morphology: dict[str, Any] | None = None  # for morphology: palette, plan, history
@@ -62,7 +61,7 @@ class Specialist:
 
 
 def gather_social(ctx: GatherContext) -> dict[str, Any]:
-    return {"present": list(ctx.present), "recent": list(ctx.recent)}
+    return {"present": list(ctx.present)}  # the chat is unreadable to the agent
 
 
 def gather_user_in(ctx: GatherContext) -> dict[str, Any]:
@@ -71,7 +70,8 @@ def gather_user_in(ctx: GatherContext) -> dict[str, Any]:
 
 def gather_speech(ctx: GatherContext) -> dict[str, Any]:
     may_address = ["user"] + (["guest"] if len(ctx.present) > 1 else [])
-    return {"may_address": may_address, "present": list(ctx.present), "recent": list(ctx.recent),
+    # The chat is unreadable to the agent: no recent exchange, only what arrived this tick, heard once.
+    return {"may_address": may_address, "present": list(ctx.present), "heard": list(ctx.heard),
             "self": list(ctx.self_thoughts)}
 
 
@@ -89,8 +89,8 @@ def gather_morphology(ctx: GatherContext) -> dict[str, Any]:
 
 
 USER_IN = Specialist("user_in", "user_in_v9", gather_user_in)
-SPEECH = Specialist("speech", "speech_v9", gather_speech)
-SOCIAL = Specialist("social", "social_v9", gather_social)
+SPEECH = Specialist("speech", "speech_v10", gather_speech)
+SOCIAL = Specialist("social", "social_v10", gather_social)
 PERCEPTION = Specialist("perception", "perception_v9", gather_perception,
                         wants=lambda ctx: bool(ctx.readings))
 ACTION = Specialist("action", "action_v9", gather_action,

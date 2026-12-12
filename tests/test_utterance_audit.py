@@ -24,8 +24,11 @@ def run(tmp_path, auditor=None, ticks: int = 3):
     bm = Bookmark(tmp_path / "data")
     loop = Loop(bm, MockLLM(overrides={"auditor": record}), specialists=(USER_IN, SPEECH))
     loop.integrity.gate.register("say", lambda args: "said")
+    # A first tick, as the start-up tick does, so effectors are on when the message comes:
+    # speech hears it once, the tick it arrives (the chat is unreadable afterwards).
+    asyncio.run(loop.run_ticks(1))
     bm.log.append("user_message", "user", {"text": "who are you?"})
-    asyncio.run(loop.run_ticks(ticks))
+    asyncio.run(loop.run_ticks(ticks - 1))
     return bm, loop, seen
 
 
@@ -62,7 +65,7 @@ def test_world_knowledge_is_its_input_and_self_knowledge_what_it_was_given(tmp_p
     assert any(e["type"] == "user_message" and e["payload"]["text"] == "who are you?" for e in world)
     assert len(world) <= config.AUDIT_WORLD_EVENTS
     # self knowledge: the items in the shared state speech received, and the self module's thoughts
-    t = max(e["tick"] for e in bm.log if e["type"] == "audit")
+    t = max(e["tick"] for e in bm.log if e["type"] == "audit" and e["payload"].get("kind") == "utterance")
     inp = [e for e in bm.log if e["type"] == "specialist_input" and e["tick"] == t
            and e["payload"]["specialist"] == "speech"][0]
     state = bm.log.get(inp["payload"]["broadcast"])
