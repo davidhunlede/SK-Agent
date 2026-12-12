@@ -21,7 +21,7 @@ from agent.integrity import VERIFIER_PROMPT
 from agent.llm import LLM, LLMResult, Usage
 from agent.schemas import SelfOut, VerifierOut
 
-PROMPT = "self_v10"
+PROMPT = "self_v11"
 THOUGHTS_TYPE = "self_thoughts"
 
 

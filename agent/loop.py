@@ -60,19 +60,38 @@ CHAT_TYPES = MESSAGE_TYPES | {"utterance"}
 CHAT_INPUT_KEYS = {"user_in": ("messages",), "speech": ("heard",)}
 
 
+def _mute(bid: dict[str, Any]) -> None:
+    """An utterance bid as the agent's parts may read it: whom it was for and what it
+    cites, never what it says (its text, or the content that sums it up)."""
+    if bid.get("kind") == "utterance":
+        bid["content"] = ""
+        args = (bid.get("action") or {}).get("args")
+        if isinstance(args, dict):
+            args.pop("text", None)
+
+
 def without_chat(trace: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The trace the monitor and the self module read: the chat is unreadable to the agent.
-    The messages and the replies as sent are taken out, and so is the chat text in the
-    inputs of the parts that hear it. The bids stay: they are the agent's own work."""
+    The messages and the replies as sent are taken out, the chat text in the inputs of
+    the parts that hear it, and the text of every utterance bid (and the content that
+    sums it up). The other bids stay: they are the agent's own work."""
     out = []
     for e in trace:
         if e["type"] in CHAT_TYPES:
             continue
-        keys = CHAT_INPUT_KEYS.get(e["payload"].get("specialist")) if e["type"] == "specialist_input" else None
-        if keys and any(k in (e["payload"].get("own") or {}) for k in keys):
-            e = copy.deepcopy(e)
-            for k in keys:
-                e["payload"]["own"].pop(k, None)
+        e = copy.deepcopy(e)
+        p = e["payload"]
+        if e["type"] == "specialist_input":
+            for k in CHAT_INPUT_KEYS.get(p.get("specialist"), ()):
+                (p.get("own") or {}).pop(k, None)
+        elif e["type"] == "bid":
+            _mute(p)
+        elif e["type"] == "specialist_output":
+            for b in p.get("bids", []):
+                _mute(b)
+            for d in p.get("dropped", []):
+                if isinstance(d, dict):
+                    _mute(d.get("bid", d))
         out.append(e)
     return out
 

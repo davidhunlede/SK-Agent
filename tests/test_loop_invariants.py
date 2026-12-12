@@ -13,7 +13,7 @@ from agent import config
 from agent.bookmark import PRIVATE_TYPES, REPORT_TYPES, Bookmark, component_view
 from agent.integrity import word_count
 from agent.llm import MockLLM
-from agent.loop import Loop
+from agent.loop import without_chat, Loop
 from agent.specialists import STAGE_2, Specialist
 
 from .conftest import Recorder
@@ -135,8 +135,9 @@ def test_monitor_sees_everything_since_its_last_call_except_itself(run):
     begins = [i for i, e in enumerate(run.events) if e["type"] == "monitor_begin"]
     previous = -1
     for t, (call, begin) in enumerate(zip(monitor_calls, begins), start=1):
-        expected = [component_view(e) for e in run.events[previous + 1:begin]
-                    if e["type"] not in PRIVATE_TYPES]
+        # everything since its last call, with the chat unreadable (the designer's choice)
+        expected = without_chat([component_view(e) for e in run.events[previous + 1:begin]
+                                 if e["type"] not in PRIVATE_TYPES])
         trace = call.payload["trace"]
         assert trace == expected
         types = [e["type"] for e in trace]

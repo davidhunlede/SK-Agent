@@ -70,5 +70,26 @@ def test_the_instructions_say_so() -> None:
     assert "heard only this once" in system_prompt(SPEECH.prompt)
     assert '"recent"' not in system_prompt(SPEECH.prompt) and '"recent"' not in system_prompt(SOCIAL.prompt)
     assert "You cannot read the chat" in system_prompt(SOCIAL.prompt)
-    assert "The chat itself" in system_prompt(MONITOR_PROMPT)
-    assert "which you cannot read" in system_prompt(SELF_PROMPT)
+    assert "not what any utterance bid says" in system_prompt(MONITOR_PROMPT)
+    assert "not what any utterance bid says" in system_prompt(SELF_PROMPT)
+
+
+def test_what_it_says_is_unreadable_too(tmp_path: Path) -> None:
+    bm, llm, loop = run(tmp_path)
+    said = [e["payload"]["action"]["args"]["text"] for e in bm.log
+            if e["type"] == "bid" and e["payload"]["kind"] == "utterance"]
+    assert said
+    for c in llm.calls:
+        if c.role in ("monitor", "self"):
+            sent = json.dumps(c.payload["trace"])
+            assert not any(t in sent for t in said)
+            for e in c.payload["trace"]:
+                bids = [e["payload"]] if e["type"] == "bid" else (
+                    e["payload"]["bids"] if e["type"] == "specialist_output" else [])
+                for b in bids:
+                    if b["kind"] == "utterance":
+                        assert b["content"] == "" and "text" not in b["action"]["args"]
+                        assert b["action"]["args"]["to"] and "cites" in b  # whom, and what it cites
+    # the log itself keeps everything
+    assert any(e["type"] == "bid" and e["payload"]["kind"] == "utterance" and e["payload"]["content"] for e in bm.log)
+    loop.close(); bm.close()
