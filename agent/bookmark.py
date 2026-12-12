@@ -28,7 +28,7 @@ EVENT_KEYS = frozenset({"id", "tick", "ts", "type", "source", "payload", "prev_h
 # Reports: logged, never read back by the agent (no stored self-model).
 REPORT_TYPES = frozenset({"report"})
 # Machinery-only: resource data, budget notices, the designer's inspection
-# commands. Outside the trace and memory; `self_meter` reads usage once grown.
+# commands. Outside the trace; `self_meter` reads usage once grown.
 # Exactness metrics and audit verdicts are kept here too: the agent pursues its
 # need through the regulator, it is not shown the measure or graded by audits.
 # Which models a run used ("models") is recorded for the designer, not the agent.
@@ -37,24 +37,13 @@ REPORT_TYPES = frozenset({"report"})
 # Scenario markers ("scenario") are the designer's notes for the observation (stage 7).
 PRIVATE_TYPES = frozenset({"usage", "budget", "inspection", "metrics", "credit", "audit", "models", "weights",
                            "world_proportion", "scenario"})
-# Outbox contents: skipped by memory.
+# Outbox contents and the verb that writes them.
 OUTBOX_TYPES = frozenset({"outbox_write"})
 OUTBOX_VERBS = frozenset({"write_outbox"})
-# What memory can recall besides admitted bids: what crossed the boundary.
 # The world is the agent's environment; its knowledge of the world is its input:
 # the events by which something from outside the loop reached it.
 WORLD_INPUT_TYPES = frozenset({"user_message", "guest_message", "guest_enter", "guest_leave", "observer_note",
                                "sense", "approval", "decline"})
-
-MEMORY_BOUNDARY_TYPES = frozenset({
-    "user_message", "guest_message", "observer_note", "utterance", "guest_enter", "guest_leave",
-    "effector", "effector_result",
-    "body", "body_request", "approval", "decline", "refusal", "wish", "integrity", "pause", "resume",
-    "sense", "alarm_set", "alarm_fired",
-})
-# Senses whose readings memory skips: what self_meter reads is the agent's own
-# resource use, so recalling it would be reading back something about itself.
-MEMORY_SKIPPED_SENSES = frozenset({"self_meter"})
 
 # Fields components never see: timestamps would leak latency and time of day.
 MACHINERY_FIELDS = ("ts", "hash", "prev_hash")
@@ -142,48 +131,6 @@ def event_hash(event_without_hash: dict[str, Any]) -> str:
 def component_view(event: dict[str, Any]) -> dict[str, Any]:
     """An event as components may see it: no timestamp, no hashes."""
     return {k: copy.deepcopy(v) for k, v in event.items() if k not in MACHINERY_FIELDS}
-
-
-def memory_scope(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Events memory may recall: what entered the shared state, plus what crossed
-    the boundary. Never reports, outbox contents, machinery-only data, unadmitted
-    bids or other specialists' raw inputs and outputs (invariants 1 and 6)."""
-    admitted: set[str] = set()
-    for e in events:
-        if e["type"] == "admission":
-            admitted.update(e["payload"]["admitted"])
-    scope = []
-    for e in events:
-        t = e["type"]
-        if t in REPORT_TYPES or t in PRIVATE_TYPES or t in OUTBOX_TYPES:
-            continue
-        if t == "bid":
-            bid = e["payload"]
-            verb = (bid.get("action") or {}).get("verb")
-            if bid["id"] in admitted and verb not in OUTBOX_VERBS:
-                scope.append(e)
-        elif t == "sense" and e["payload"].get("part") in MEMORY_SKIPPED_SENSES:
-            continue
-        elif t in MEMORY_BOUNDARY_TYPES:
-            scope.append(e)
-    return scope
-
-
-def search_memory(log: "EventLog", query: str, limit: int = 5) -> list[dict[str, Any]]:
-    """Read-only search for `memory`. Newest first; an empty query returns the most recent."""
-    with log._lock:
-        events = list(log._events)
-    terms = [w for w in query.lower().split() if w]
-    hits = []
-    for e in reversed(memory_scope(events)):
-        if terms:
-            text = canonical(e["payload"]).decode("utf-8").lower()
-            if not any(term in text for term in terms):
-                continue
-        hits.append(component_view(e))
-        if len(hits) >= limit:
-            break
-    return hits
 
 
 @dataclass(frozen=True)
@@ -383,7 +330,19 @@ class Bookmark:
             self._birth()
             born_now = True
         self._check_files(born_now)
+        self._align_weights()
         self.save()
+
+    def _align_weights(self) -> None:
+        """One weight per current specialist. A bookmark from before a specialist was
+        removed (memory) or added gets its weights brought in line, as a logged change."""
+        weights = self._replay()[0]
+        if set(weights) == set(config.SPECIALISTS):
+            return
+        aligned = {s: float(weights.get(s, config.WEIGHT_INITIAL)) for s in config.SPECIALISTS}
+        self.log.append("weights", "machinery", {"weights": aligned, "aligned": {
+            "removed": sorted(set(weights) - set(config.SPECIALISTS)),
+            "added": sorted(set(config.SPECIALISTS) - set(weights))}}, None)
 
     # --- state, derived from the log ---
 

@@ -11,7 +11,7 @@ from typing import Any, Callable
 
 import pytest
 
-from agent.bookmark import PRIVATE_TYPES, Bookmark, BookmarkLock, BookmarkLocked, memory_scope
+from agent.bookmark import PRIVATE_TYPES, Bookmark, BookmarkLock, BookmarkLocked
 from agent.chat import ChatHub, Commands
 from agent.llm import MockLLM, mock_regulator
 from agent.loop import Runner
@@ -175,8 +175,8 @@ async def test_utterances_are_audited_privately_never_blocked(data_dir: Path) ->
         audits = [e for e in of(runner, "audit") if e["payload"].get("kind") == "utterance"]
         assert said and len(audits) >= len(said)
         assert "audit" in PRIVATE_TYPES
-        # Not in what memory can recall, nor in any specialist's or the monitor's input.
-        assert not [e for e in memory_scope(list(runner.bookmark.log)) if e["type"] == "audit"]
+        # Machinery-only: not in any specialist's or the monitor's input.
+        assert "audit" in PRIVATE_TYPES
         for e in of(runner, "specialist_input") + of(runner, "monitor_begin"):
             assert '"type": "audit"' not in json.dumps(e["payload"])
     finally:
@@ -211,9 +211,9 @@ async def test_guest_messages_come_from_the_guest_and_are_answered_to_them(data_
         assert of(runner, "guest_leave")[-1]["payload"] == {"name": "ada"}
         await cmd.handle("back to me")
         assert of(runner, "user_message")[-1]["payload"]["text"] == "back to me"
-        # Guest entry and exit are things the agent can remember.
-        kinds = {e["type"] for e in memory_scope(list(runner.bookmark.log))}
-        assert {"guest_enter", "guest_leave", "guest_message"} <= kinds
+        # Guest entry and exit are part of the record, not machinery-only.
+        kinds = {e["type"] for e in runner.bookmark.log}
+        assert {"guest_enter", "guest_leave", "guest_message"} <= kinds and not kinds & {"guest_enter", "guest_leave", "guest_message"} & PRIVATE_TYPES
     finally:
         await runner.close()
 
@@ -253,7 +253,7 @@ async def test_inspection_commands_answer_and_stay_machinery_only(data_dir: Path
         inspections = of(runner, "inspection")
         assert [e["payload"]["command"] for e in inspections] == ["/report", "/state", "/score", "/log", "/log", "/body"]
         assert "inspection" in PRIVATE_TYPES
-        assert not [e for e in memory_scope(list(runner.bookmark.log)) if e["type"] == "inspection"]
+        assert "inspection" in PRIVATE_TYPES
 
         await send(cmd, runner, "again")
         window = of(runner, "monitor_begin")[-1]["payload"]

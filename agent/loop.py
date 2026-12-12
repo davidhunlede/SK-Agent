@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Protocol
 
 from agent.body import Body
-from agent.bookmark import PRIVATE_TYPES, Bookmark, component_view, search_memory
+from agent.bookmark import PRIVATE_TYPES, Bookmark, component_view
 from agent.integrity import Integrity, audit_utterance, check_and_log_report
 from agent.llm import LLM, Usage, describe_models
 from agent.metrics import exactness, learn_weights, learn_world_proportion
@@ -170,7 +170,7 @@ class Loop:
         broadcast = self.state.broadcast()
         designing = any(s.name == "morphology" and s.active(t) for s in self.specialists)
         ctx = GatherContext(
-            tick=t, broadcast=broadcast, search=lambda q: search_memory(log, q),
+            tick=t, broadcast=broadcast,
             heard=tuple(_message(e) for e in arrived if e["type"] in MESSAGE_TYPES),
             present=self.present(), recent=tuple(self.recent_exchange()),
             readings=tuple(readings), effectors=self.body.action_input(),

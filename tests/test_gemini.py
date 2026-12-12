@@ -79,7 +79,7 @@ def test_the_gemini_key_comes_from_the_env_file_not_the_shell(tmp_path: Path, mo
 async def test_each_role_gets_its_model_schema_prompt_and_no_stored_copy() -> None:
     api = FakeGemini()
     llm = GeminiLLM(client=client_for(api, key="g-secret"))
-    await llm.call("specialist:memory", "memory_v2", {"own": {"query": "", "results": []}}, SpecialistOut)
+    await llm.call("specialist:social", "social_v2", {"broadcast": {"items": [], "slot": None}, "own": {"present": ["user"], "recent": []}}, SpecialistOut)
     await llm.call("regulator", "regulator_v2", {"bids": [], "report": None}, RegulatorOut)
     spec, reg = (r["body"] for r in api.requests)
     assert api.requests[0]["headers"]["x-goog-api-key"] == "g-secret"
@@ -88,7 +88,7 @@ async def test_each_role_gets_its_model_schema_prompt_and_no_stored_copy() -> No
     assert spec["generation_config"].get("thinking_level") == config.GEMINI_SPECIALIST_THINKING
     assert "thinking_level" not in reg["generation_config"]
     assert spec["store"] is False and reg["store"] is False
-    assert PROMPTS["memory_v2"] in spec["system_instruction"]
+    assert PROMPTS["social_v2"] in spec["system_instruction"]
     assert spec["response_format"]["mime_type"] == "application/json"
     assert spec["response_format"]["schema"] == SpecialistOut.model_json_schema()
 

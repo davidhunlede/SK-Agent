@@ -7,7 +7,7 @@ import asyncio
 from typing import Any
 
 from agent import config
-from agent.bookmark import PRIVATE_TYPES, WORLD_INPUT_TYPES, Bookmark, memory_scope
+from agent.bookmark import PRIVATE_TYPES, WORLD_INPUT_TYPES, Bookmark
 from agent.llm import MockLLM
 from agent.loop import Loop
 from agent.prompts import system_prompt
@@ -82,7 +82,6 @@ def test_the_mock_auditor_tells_world_from_self(tmp_path) -> None:
 def test_the_audit_never_reaches_the_agent(tmp_path) -> None:
     bm, loop, _ = run(tmp_path)
     assert "audit" in PRIVATE_TYPES
-    assert not [e for e in memory_scope(list(bm.log)) if e["type"] == "audit"]
     loop.close(); bm.close()
 
 

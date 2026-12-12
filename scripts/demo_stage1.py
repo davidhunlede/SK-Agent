@@ -75,7 +75,7 @@ def main() -> None:
     print("6. Tampering with one line of the log")
     path = data / "events.jsonl"
     lines = path.read_text().splitlines()
-    edited = lines[0].replace('"memory":1.0', '"memory":4.0')  # quietly raise a weight at birth
+    edited = lines[0].replace('"social":1.0', '"social":4.0')  # quietly raise a weight at birth
     assert edited != lines[0]
     lines[0] = edited
     path.write_text("\n".join(lines) + "\n")

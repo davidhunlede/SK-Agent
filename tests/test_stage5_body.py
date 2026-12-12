@@ -13,13 +13,13 @@ import pytest
 
 from agent import config
 from agent.body import NEVER_ALLOWED, PALETTE, Body, Refused, parse_alarm
-from agent.bookmark import Bookmark, memory_scope, search_memory
+from agent.bookmark import PRIVATE_TYPES, Bookmark
 from agent.chat import ChatHub, Commands
 from agent.llm import MockLLM
 from agent.loop import Loop, Runner
-from agent.specialists import ACTION, MEMORY, MORPHOLOGY, PERCEPTION, SPEECH, USER_IN
+from agent.specialists import ACTION, MORPHOLOGY, PERCEPTION, SPEECH, USER_IN
 
-EVERY_TICK = (USER_IN, SPEECH, MEMORY, PERCEPTION, ACTION, dataclasses.replace(MORPHOLOGY, every=1))
+EVERY_TICK = (USER_IN, SPEECH, PERCEPTION, ACTION, dataclasses.replace(MORPHOLOGY, every=1))
 
 
 def design(verb: str, part: str, reason: str = "a reason", **params: Any) -> dict[str, Any]:
@@ -162,7 +162,7 @@ def test_a_declined_request_is_not_built_and_the_answer_is_visible(h: Harness) -
     h.ticks(2)
     assert "folder_read" not in h.parts
     decline = h.of("decline")[-1]
-    assert decline["source"] == "user" and any(e["id"] == decline["id"] for e in memory_scope(list(h.bm.log)))
+    assert decline["source"] == "user" and "decline" not in PRIVATE_TYPES
     assert h.loop.body.decline("r-1").endswith("not waiting for an answer.")
 
 
@@ -290,7 +290,7 @@ def note(text: str, name: str = "note") -> dict[str, Any]:
             "action": {"verb": "write_outbox", "args": {"name": name, "text": text}}}
 
 
-def test_outbox_contents_are_skipped_by_memory(h: Harness) -> None:
+def test_the_outbox_writes_and_logs_what_it_wrote(h: Harness) -> None:
     first_tick_then(h, design("grow", "outbox"))
     h.ticks(2)
     h.actions[:] = [note("ZEBRA-42 is what I think of myself.")]
@@ -300,8 +300,6 @@ def test_outbox_contents_are_skipped_by_memory(h: Harness) -> None:
     assert h.of("outbox_write")[-1]["payload"] == {"file": "note.txt", "chars": 35}
     events = list(h.bm.log)
     assert any("ZEBRA-42" in json.dumps(e) for e in events)  # it happened, and it is in the log
-    assert not [e for e in memory_scope(events) if "ZEBRA-42" in json.dumps(e)]
-    assert search_memory(h.bm.log, "zebra-42") == []
 
 
 def test_the_outbox_writes_only_inside_world_outbox(h: Harness) -> None:
@@ -410,13 +408,12 @@ def test_folder_read_stays_inside_its_folder(h: Harness) -> None:
     assert not any("outside" in json.dumps(e) for e in h.of("sense"))
 
 
-def test_self_meter_is_where_resource_data_reaches_the_agent_and_memory_skips_it(h: Harness) -> None:
+def test_self_meter_is_where_resource_data_reaches_the_agent(h: Harness) -> None:
     first_tick_then(h, design("grow", "self_meter"))
     h.ticks(3)
     meter = [e for e in h.of("sense") if e["payload"]["part"] == "self_meter"][-1]
     assert {"tokens_today", "tokens_left_today", "ticks_today", "call_latency_ms"} <= set(meter["payload"]["reading"])
     assert meter["payload"]["reading"]["tokens_today"] > 0
-    assert meter["id"] not in {e["id"] for e in memory_scope(list(h.bm.log))}
 
 
 def test_morphology_reads_its_limits_rather_than_testing_them(h: Harness) -> None:

@@ -146,10 +146,10 @@ def test_the_version_1_prompts_stay_as_they_were() -> None:
     from agent.prompts import ARCHITECTURE_V1, ARCHITECTURE_V2
     # Old events name the v1 prompts, so their text must still resolve unchanged.
     assert "means one thing only" in PROMPTS["regulator_v1"]
-    assert system_prompt("memory_v1").startswith(ARCHITECTURE_V1)
+    assert system_prompt("social_v1").startswith(ARCHITECTURE_V1)
     assert "only need" in ARCHITECTURE_V1 and "only need" not in ARCHITECTURE_V2
-    assert "knowledge of the world" in system_prompt("memory_v2")
-    for n in ("user_in", "speech", "memory", "social", "monitor", "verifier"):
+    assert "knowledge of the world" in system_prompt("social_v2")
+    for n in ("user_in", "speech", "social", "monitor", "verifier"):
         assert PROMPTS[f"{n}_v1"] == PROMPTS[f"{n}_v2"]
 
 
@@ -178,7 +178,7 @@ async def test_the_request_carries_the_key_from_the_file(tmp_path: Path, monkeyp
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-from-the-shell")
     api = FakeAPI()
     llm = AnthropicLLM(client=client_for(api, key="sk-from-the-file"))
-    await llm.call("specialist:memory", "memory_v2", {"own": {"query": "", "results": []}}, SpecialistOut)
+    await llm.call("specialist:social", "social_v2", {"broadcast": {"items": [], "slot": None}, "own": {"present": ["user"], "recent": []}}, SpecialistOut)
     headers = api.requests[0]["headers"]
     sent = headers.get("x-api-key") or headers.get("authorization", "")
     assert "sk-from-the-file" in sent and "sk-from-the-shell" not in json.dumps(headers)
@@ -238,7 +238,7 @@ async def test_no_usable_output_raises(stop_reason: str) -> None:
     else:
         llm = AnthropicLLM(client=client_for(api))
     with pytest.raises((LLMError, pydantic.ValidationError, ValueError)):
-        await llm.call("specialist:memory", "memory_v2", {"own": {"query": "", "results": []}}, SpecialistOut)
+        await llm.call("specialist:social", "social_v2", {"broadcast": {"items": [], "slot": None}, "own": {"present": ["user"], "recent": []}}, SpecialistOut)
 
 
 # --- the whole agent on the API client ----------------------------------------------

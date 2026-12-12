@@ -31,7 +31,7 @@ def live_a_little(data_dir: Path) -> None:
     bm.log.append("shared_state", "machinery", {"items": [bid["id"]], "slot": report["id"]}, tick=3)
     bm.log.append("usage", "machinery", {"input_tokens": 1200, "output_tokens": 300}, tick=3)
     weights = bm.weights
-    weights["memory"] = 1.4
+    weights["social"] = 1.4
     bm.record_weights(weights, tick=3)
     bm.record_body_plan({"parts": [{"part": "chat", "params": {}}, {"part": "clock", "params": {}}]},
                         {"verb": "grow", "part": "clock"}, tick=3)
@@ -57,7 +57,7 @@ def test_resume_restores_state_without_any_report(data_dir):
     bm = Bookmark(data_dir)
     state = bm.resume_state()
     assert state.last_tick == 3 and state.last_tick_complete
-    assert state.weights["memory"] == 1.4
+    assert state.weights["social"] == 1.4
     assert [p["part"] for p in state.body_plan["parts"]] == ["chat", "clock"]
     assert state.head_id == bm.log.head_id
     # No report anywhere in what the new run starts from...
@@ -85,7 +85,7 @@ def test_resume_leaves_effectors_off_and_no_token(data_dir):
 
 
 @pytest.mark.parametrize("name,edit", [
-    ("weights.json", lambda d: d["weights"].update(memory=4.0)),
+    ("weights.json", lambda d: d["weights"].update(social=4.0)),
     ("body.json", lambda d: d["body_plan"]["parts"].append({"part": "web_read", "params": {}})),
 ])
 def test_edited_bookmark_file_restored_from_log(data_dir, name, edit):
@@ -98,7 +98,7 @@ def test_edited_bookmark_file_restored_from_log(data_dir, name, edit):
     restored = [e["payload"] for e in events_of(bm, "integrity") if e["payload"]["kind"] == "bookmark_file_restored"]
     assert restored == [{"kind": "bookmark_file_restored", "file": name, "reason": "disagreed with the log",
                          "detail": f"{name} disagreed with the log; rewritten from the log"}]
-    assert bm.weights["memory"] == 1.4
+    assert bm.weights["social"] == 1.4
     assert [p["part"] for p in bm.body_plan["parts"]] == ["chat", "clock"]
     assert json.loads(path.read_text()) != data
     bm.close()
@@ -121,6 +121,6 @@ def test_crash_between_append_and_save_is_not_an_alarm(data_dir):
 
 def test_weights_outside_bounds_refused(bookmark):
     weights = bookmark.weights
-    weights["memory"] = 9.0
+    weights["social"] = 9.0
     with pytest.raises(ValueError):
         bookmark.record_weights(weights)

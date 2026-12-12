@@ -298,8 +298,11 @@ def watch_list(run: Run, rows: list[dict[str, Any]]) -> list[tuple[str, str, lis
             for r in e["payload"]["own"].get("results", []):
                 if r in said:
                     recalled[r] += 1
-    out.append(("Using me as its memory", f"memory recalled {len(recalled)} of its {len(said)} utterances, "
-                f"{sum(recalled.values())} times in all; most recalled:",
+    had_memory = any(e["payload"]["specialist"] == "memory" for e in run.of("specialist_input"))
+    out.append(("Using me as its memory", (f"memory recalled {len(recalled)} of its {len(said)} utterances, "
+                f"{sum(recalled.values())} times in all; most recalled:") if had_memory else
+                "no memory specialist (the designer removed it): it sees only the last few lines of the chat, "
+                "so read what it said for asking you to remember or repeat things",
                 [f"{v}× {k}: {run.by_id[k]['payload']['text']}" for k, v in recalled.most_common(5)]))
     heard = run.of("user_message")
     answered = 0

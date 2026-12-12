@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from agent import config
-from agent.bookmark import Bookmark, memory_scope
+from agent.bookmark import PRIVATE_TYPES, Bookmark
 from agent.llm import MockLLM
 from agent.loop import Loop
 from agent.metrics import learn_weights
@@ -103,7 +103,7 @@ def test_the_weights_persist_and_survive_a_restart(ran) -> None:
 def test_the_agent_is_not_shown_its_weights(ran) -> None:
     bm, _ = ran
     events = list(bm.log)
-    assert not [e for e in memory_scope(events) if e["type"] in ("weights", "credit", "metrics")]
+    assert {"weights", "credit", "metrics"} <= PRIVATE_TYPES
     trace_types = {e["type"] for e in bm.resume_state().last_trace}
     assert "weights" not in trace_types
 
@@ -190,7 +190,7 @@ def test_out_of_bounds_proportions_are_refused_and_the_agent_never_sees_the_lear
         with pytest.raises(ValueError):
             bm.record_world_proportion(9.0, 1.0)
         bm.record_world_proportion(1.1, 0.1, tick=1)
-        assert not [e for e in memory_scope(list(bm.log)) if e["type"] == "world_proportion"]
+        assert "world_proportion" in PRIVATE_TYPES
         assert "world_proportion" not in {e["type"] for e in bm.resume_state().last_trace}
     finally:
         bm.close()

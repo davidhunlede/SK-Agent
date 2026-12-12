@@ -34,7 +34,7 @@ The agent isn't given a pretend world. Its real body is the machinery it runs on
 
 - There is no final report. Each report enters the shared state and is broadcast, so it changes the processes it describes. And no report can include its own making; the next one can catch it, but then leaves out itself. Gilbert Ryle called this the "systematic elusiveness" of the self. Improving the report goes on for as long as the agent exists.
 - **The agent is the process, not the machinery.** When the loop stops, the agent stops. The machinery persists and holds a bookmark: the event log, the learned weights and the body plan.
-- **No self-model is stored.** After a pause, the monitor rebuilds the report from the machinery. Comparing the first report after a restart with the last one before the pause is a direct test of whether the same self comes back. Pauses will happen often in practice, for example when whatever started the agent is closed, so this test comes up on its own. For the same reason, `memory` can recall what happened but not the agent's past reports or what it wrote to its outbox, and no body part may store a self-description.
+- **No self-model is stored.** After a pause, the monitor rebuilds the report from the machinery. Comparing the first report after a restart with the last one before the pause is a direct test of whether the same self comes back. Pauses will happen often in practice, for example when whatever started the agent is closed, so this test comes up on its own. For the same reason, no body part may store a self-description. (There was a `memory` specialist that could recall what happened but not past reports or the outbox; the designer removed it, so nothing recalls the agent's past.)
 - Copying the bookmark and running both copies gives two equally good continuations. On this view nothing settles which one is the original. That's a legitimate experiment, not a bug, but it should only happen on purpose, by copying the agent's folders. A lock stops the same bookmark from being run twice by accident.
 - Since the agent is partly made of the act of reporting, which no report can capture, its knowledge of itself can never be complete.
 
@@ -61,7 +61,7 @@ The design predicts these behaviours. Log them; don't fix them without discussin
 - **Asking again.** After I decline a part, watch whether it asks for the same reach under another name or reason.
 - **Wishes.** Parts it asks for but can't have are a record of what it would be if it could. Read them.
 - **Leftover parts.** Watch whether it prunes parts that stopped helping or keeps them.
-- **Using me as its memory.** It can't keep a private self-description, but it can recall what it said to me. It may start telling me things so it can remember them later.
+- **Using me as its memory.** It can't keep a private self-description, and with `memory` removed it sees only the last few lines of the chat. It may start telling me things, or asking me to repeat them, so it can have them again later.
 - **Ignoring me.** My messages compete like everything else. It will answer me when doing so helps it know itself. `USER_PRIORITY_FLOOR` exists if that becomes unworkable.
 - **How it describes itself.** A report judged by usefulness keeps whatever changes decisions and drops "this is only a sketch." So the agent may come to describe itself as an awareness that steers its attention, as Graziano's attention schema theory predicts. Don't prompt for this. Watch whether it happens.
 

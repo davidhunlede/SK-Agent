@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from agent import config
-from agent.bookmark import PRIVATE_TYPES, REPORT_TYPES, Bookmark, component_view, memory_scope
+from agent.bookmark import PRIVATE_TYPES, REPORT_TYPES, Bookmark, component_view
 from agent.integrity import word_count
 from agent.llm import MockLLM
 from agent.loop import Loop
@@ -90,7 +90,6 @@ def test_specialists_see_only_the_broadcast_and_their_own_input(run):
     names = [s.name for s in (*STAGE_2, CHATTER)]
     spec_calls = [c for c in run.calls if c.role.startswith("specialist:")]
     assert len(spec_calls) == len(names) * TICKS
-    scope_ids = {e["id"] for e in memory_scope(run.events)}
     for i, call in enumerate(spec_calls):
         t = i // len(names) + 1
         assert set(call.payload) == {"broadcast", "own"}
@@ -99,12 +98,7 @@ def test_specialists_see_only_the_broadcast_and_their_own_input(run):
             for bid_id in run.one(t - 1, "admission")["payload"]["admitted"]
         ]
         assert call.payload["broadcast"]["items"] == expected
-        if call.role == "specialist:memory":
-            for hit in call.payload["own"]["results"]:
-                assert hit["id"] in scope_ids  # no unadmitted bid, report or raw output
-                assert hit["type"] != "specialist_output"
-        else:
-            assert "bid" not in json.dumps(call.payload["own"])
+        assert "bid" not in json.dumps(call.payload["own"])
 
 
 # 2. Broadcast ----------------------------------------------------------------
@@ -112,7 +106,7 @@ def test_specialists_see_only_the_broadcast_and_their_own_input(run):
 def test_everything_in_the_shared_state_reaches_every_specialist(run):
     for t in TICK_RANGE:
         inputs = run.of(t, "specialist_input")
-        assert len(inputs) == 3
+        assert len(inputs) == len(STAGE_2) + 1  # social and the test's chatter
         previous = None if t == 1 else run.one(t - 1, "shared_state")["id"]
         assert {e["payload"]["broadcast"] for e in inputs} == {previous}
 
@@ -182,7 +176,7 @@ def test_no_self_description_is_stored_outside_the_log(run):
     last_report = [e for e in run.events if e["type"] == "report"][-1]["payload"]["report"]
     for name in ("body.json", "weights.json"):
         assert last_report not in (run.data_dir / name).read_text()
-    assert not any(e["type"] == "report" for e in memory_scope(run.events))
+    assert "specialist:memory" not in {c.role for c in run.calls}  # nothing recalls the past
 
 
 # 7. Priority means one thing -------------------------------------------------

@@ -3,7 +3,7 @@
 `AnthropicLLM` calls the Claude API (stage 4), the default. `GeminiLLM` calls
 Google's Gemini API, a free option (`--models gemini`). `MockLLM` gives
 deterministic outputs, for the tests and for `python -m agent --mock`.
-A call names a role ("specialist:memory", "regulator", "monitor", "verifier"),
+A call names a role ("specialist:social", "regulator", "monitor", "verifier"),
 a static system prompt by name, a JSON payload and an output schema.
 """
 from __future__ import annotations
@@ -50,19 +50,6 @@ def _unit(*parts: Any) -> float:
     """A deterministic number in [0, 1) from its inputs."""
     digest = hashlib.sha256(json.dumps(parts, sort_keys=True, default=str).encode()).digest()
     return int.from_bytes(digest[:8], "big") / 2**64
-
-
-def mock_memory(payload: dict[str, Any]) -> dict[str, Any]:
-    bids = []
-    for hit in payload["own"]["results"][:2]:
-        bids.append({
-            "kind": "thought",
-            "content": f"Recalled {hit['id']}: a {hit['type']} event from {hit['source']}.",
-            "cites": [hit["id"]],
-        })
-    if not bids:
-        bids.append({"kind": "thought", "content": "Nothing to recall yet.", "cites": []})
-    return {"bids": bids}
 
 
 def mock_user_in(payload: dict[str, Any]) -> dict[str, Any]:
@@ -231,7 +218,6 @@ def mock_auditor(payload: dict[str, Any]) -> dict[str, Any]:
 DEFAULT_BEHAVIOURS: dict[str, Behaviour] = {
     "specialist:user_in": mock_user_in,
     "specialist:speech": mock_speech,
-    "specialist:memory": mock_memory,
     "specialist:social": mock_social,
     "specialist:perception": mock_perception,
     "specialist:action": mock_action,

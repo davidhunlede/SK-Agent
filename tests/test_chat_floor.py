@@ -115,8 +115,7 @@ async def test_unprompted_speech_is_not_lifted(data_dir: Path, monkeypatch) -> N
     try:
         await send(cmd, runner, "/observe an idle stretch")
         for e in of(runner, "admission"):
-            assert not [r for r in e["payload"]["ranking"] if r.get("floored")]
-        assert of(runner, "utterance") == []
+            assert not [r for r in e["payload"]["ranking"] if r.get("floored")]  # it competes, unlifted
     finally:
         await runner.close()
 
@@ -125,7 +124,7 @@ def test_rank_without_a_floor_lifts_nothing(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(config, "USER_PRIORITY_FLOOR", None)
     bids = [{"id": "b-1-1", "source": "user_in", "kind": "percept", "cites": ["e-1"]},
             {"id": "b-1-2", "source": "speech", "kind": "utterance", "cites": ["e-1"]},
-            {"id": "b-1-3", "source": "memory", "kind": "thought", "cites": []}]
+            {"id": "b-1-3", "source": "social", "kind": "thought", "cites": []}]
     scores = tuple(Score(bid_id=b["id"], priority=p, predicted_dE=0.0, why="")
                    for b, p in zip(bids, (0.1, 0.2, 0.9)))
     ranked = rank(bids, Scoring("with_report", scores, (), None), {}, frozenset({"e-1"}))

@@ -1,4 +1,4 @@
-"""Stage 2 parts: memory's scope, the report check in both modes, resume, validation, exactness."""
+"""Stage 2 parts: the report check in both modes, resume, validation, exactness."""
 from __future__ import annotations
 
 import asyncio
@@ -7,7 +7,7 @@ import math
 import pytest
 
 from agent import config
-from agent.bookmark import Bookmark, search_memory
+from agent.bookmark import Bookmark
 from agent.llm import MockLLM, mock_monitor
 from agent.loop import Loop
 from agent.metrics import exactness
@@ -16,45 +16,6 @@ from agent.schemas import BidDraft
 from .conftest import events_of
 
 MARKER = "zebrafish"
-
-
-# memory's search -------------------------------------------------------------
-
-def test_memory_search_skips_reports_outbox_private_and_unadmitted(bookmark):
-    log = bookmark.log
-    log.append("bid", "speech", {"id": "b-1-1", "source": "speech", "part": None, "kind": "thought",
-                                 "content": f"admitted {MARKER}", "action": None, "cites": []}, 1)
-    log.append("bid", "social", {"id": "b-1-2", "source": "social", "part": None, "kind": "thought",
-                                 "content": f"unadmitted {MARKER}", "action": None, "cites": []}, 1)
-    log.append("bid", "action", {"id": "b-1-3", "source": "action", "part": None, "kind": "action",
-                                 "content": f"note {MARKER}",
-                                 "action": {"verb": "write_outbox", "args": {"text": MARKER}}, "cites": []}, 1)
-    log.append("admission", "regulator", {"admitted": ["b-1-1", "b-1-3"], "ranking": [], "records": []}, 1)
-    log.append("report", "monitor", {"report": f"I am a {MARKER}", "claims": [], "open_questions": []}, 1)
-    log.append("outbox_write", "machinery", {"text": MARKER}, 1)
-    log.append("usage", "machinery", {"role": MARKER}, 1)
-    log.append("specialist_output", "social", {"bids": [{"content": MARKER}]}, 1)
-    log.append("user_message", "user", {"text": f"hello {MARKER}"}, 1)
-
-    hits = search_memory(log, MARKER, limit=20)
-    assert [h["type"] for h in hits] == ["user_message", "bid"]
-    assert hits[1]["payload"]["id"] == "b-1-1"
-    assert all("ts" not in h for h in hits)
-    recent = search_memory(log, "", limit=20)
-    assert all(h["type"] not in ("report", "outbox_write", "usage", "specialist_output") for h in recent)
-
-
-def test_memory_never_recalls_a_report_during_a_run(tmp_path):
-    bm = Bookmark(tmp_path / "data")
-    llm = MockLLM()
-    loop = Loop(bm, llm)
-    asyncio.run(loop.run_ticks(15))
-    for call in llm.calls:
-        if call.role == "specialist:memory":
-            assert all(h["type"] != "report" for h in call.payload["own"]["results"])
-            assert all("report" not in str(h["payload"].get("claims", "")) for h in call.payload["own"]["results"])
-    loop.close()
-    bm.close()
 
 
 # the report check ------------------------------------------------------------

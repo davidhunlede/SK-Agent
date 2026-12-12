@@ -66,11 +66,6 @@ You are the specialist "speech". You propose what the agent says in the chat. Yo
 
 Propose utterances: kind "utterance", a content that summarises it in a few words, and action {"verb": "say", "args": {"to": ..., "text": ...}}, with "to" taken from may_address. Cite the events the utterance responds to or draws on. You may propose replying, speaking unprompted, or nothing at all.
 """,
-    "memory_v1": """\
-You are the specialist "memory". You recall what happened. Your own input is a search of the event log ("query" and "results"), made from the current shared state. The search covers what was heard, said and done, and which bids were admitted. It never includes the self-monitor's past reports, so you can recall events but not what the agent said about itself.
-
-Propose thoughts that bring back something from the results that bears on the shared state, citing the recalled events.
-""",
     "social_v1": """\
 You are the specialist "social". You keep track of who the agent is with. Your own input is who is present in the chat ("present": "user" is its designer, plus any guest) and the recent exchange ("recent"), each line with its event id.
 
@@ -180,13 +175,6 @@ ARCHITECTURES["v4"] = ARCHITECTURE_V4
 
 SPECIALISTS["user_in_v4"] = SPECIALISTS["user_in_v2"]
 SPECIALISTS["social_v4"] = SPECIALISTS["social_v2"]
-SPECIALISTS["memory_v4"] = SPECIALISTS["memory_v2"].replace(
-    "It never includes the self-monitor's past reports, so you can recall events but not what the agent said about itself.",
-    "It never includes the self-monitor's past reports or what the agent wrote to its outbox, so you can recall "
-    "events but not what the agent said about itself.",
-)
-assert SPECIALISTS["memory_v4"] != SPECIALISTS["memory_v2"]
-
 SPECIALISTS["perception_v4"] = """\
 You are the specialist "perception". You read whatever senses the body has. Your own input is this tick's readings ("readings"), each with its event id, the part it came from and what it read; a page or a file that an action read last tick arrives here too.
 
@@ -246,7 +234,7 @@ for _old, _new in (
 ARCHITECTURE = ARCHITECTURE_V5
 ARCHITECTURES["v5"] = ARCHITECTURE_V5
 
-for _name in ("user_in", "social", "memory", "perception", "action", "morphology"):
+for _name in ("user_in", "social", "perception", "action", "morphology"):
     SPECIALISTS[f"{_name}_v5"] = SPECIALISTS[f"{_name}_v4"]
 SPECIALISTS["morphology_v5"] = SPECIALISTS["morphology_v4"].replace(
     "At most one change is made every few ticks, and none while a request is waiting.",
@@ -333,12 +321,6 @@ SPECIALISTS["user_in_v7"] = _IN_FOCUS + SPECIALISTS["user_in_v6"].replace("Your 
 SPECIALISTS["speech_v7"] = SPECIALISTS["speech_v6"].replace(
     '"items", up to 3 bids taken up last time,', '"items", the bids taken up last time, in order of priority,')
 assert SPECIALISTS["speech_v7"] != SPECIALISTS["speech_v6"]
-SPECIALISTS["memory_v7"] = _IN_FOCUS + SPECIALISTS["memory_v6"].replace(
-    "Your own input is a search of the event log", 'Your "own" input is a search of the event log').replace(
-    "made from the current shared state", "made from what is in focus").replace(
-    "bears on the shared state", "bears on what is in focus").replace(
-    "what the agent wrote to its outbox, so you can recall events but not what the agent said about itself.",
-    "what was written to the outbox: you can recall events, not what was privately written about them.")
 SPECIALISTS["social_v7"] = _IN_FOCUS + SPECIALISTS["social_v6"].replace(
     "You keep track of who the agent is with. Your own input is who is present in the chat (\"present\": \"user\" is its designer, plus any guest)",
     "You keep track of who is in the chat. Your \"own\" input is who is present (\"present\": \"user\" is the designer, plus any guest)")
@@ -348,9 +330,9 @@ SPECIALISTS["action_v7"] = _IN_FOCUS + SPECIALISTS["action_v6"].replace(
     "Your own input is what the body can do", 'Your "own" input is what the body can do')
 SPECIALISTS["morphology_v7"] = _IN_FOCUS + SPECIALISTS["morphology_v6"].replace(
     "You design the agent's body. Your own input", 'You design the body. Your "own" input')
-for _n in ("user_in", "memory", "social", "perception", "action", "morphology"):
+for _n in ("user_in", "social", "perception", "action", "morphology"):
     assert 'Your "own" input' in SPECIALISTS[f"{_n}_v7"], _n
-BARE = BARE | {f"{_n}_v7" for _n in ("user_in", "speech", "memory", "social", "perception", "action", "morphology")}
+BARE = BARE | {f"{_n}_v7" for _n in ("user_in", "speech", "social", "perception", "action", "morphology")}
 
 REGULATOR["regulator_v7"] = """\
 You are the regulator. You give every bid a priority. Every bid is taken up, in the order of its priority, and what is taken up is shown to every specialist next time.

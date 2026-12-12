@@ -17,8 +17,9 @@ WORLD_DIR = Path("world")
 # the order of the regulator's priorities. A number here brings a bottleneck back.
 K: int | None = None  # admitted items per tick, plus the reserved monitor slot
 MAX_BIDS_PER_SPECIALIST = 4
+# `memory` was removed by the designer: no specialist recalls the agent's past.
 SPECIALISTS: tuple[str, ...] = (
-    "user_in", "speech", "memory", "social", "perception", "action", "morphology",
+    "user_in", "speech", "social", "perception", "action", "morphology",
 )
 MORPHOLOGY_EVERY = 5  # ticks
 REPORT_MAX_WORDS = 250

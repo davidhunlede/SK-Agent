@@ -15,10 +15,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from agent import config  # noqa: E402
-from agent.bookmark import Bookmark, search_memory  # noqa: E402
+from agent.bookmark import Bookmark  # noqa: E402
 from agent.llm import MockLLM  # noqa: E402
 from agent.loop import Loop  # noqa: E402
-from agent.specialists import ACTION, MEMORY, MORPHOLOGY, PERCEPTION, SPEECH, USER_IN  # noqa: E402
+from agent.specialists import ACTION, MORPHOLOGY, PERCEPTION, SPEECH, USER_IN  # noqa: E402
 
 
 def design(verb, part, reason, **params):
@@ -50,7 +50,7 @@ def main() -> None:
     })
     bm = Bookmark(root / "data")
     posts: list[str] = []
-    loop = Loop(bm, llm, specialists=(USER_IN, SPEECH, MEMORY, PERCEPTION, ACTION, dataclasses.replace(MORPHOLOGY, every=1)),
+    loop = Loop(bm, llm, specialists=(USER_IN, SPEECH, PERCEPTION, ACTION, dataclasses.replace(MORPHOLOGY, every=1)),
                 world_dir=root / "world", notify=posts.append, watchdog_seconds=30)
 
     def show(since: int) -> int:
@@ -81,8 +81,8 @@ def main() -> None:
     print("   " + loop.body.approve(rid, str(bm.dir)))
     asyncio.run(loop.run_ticks(1))
     seen = show(seen)
-    print("4. What the outbox holds, and what memory finds of it:")
-    print(f"   {[p.name for p in (root / 'world' / 'outbox').iterdir()]}; search 'zebra-42' -> {search_memory(bm.log, 'zebra-42')}")
+    print("4. What the outbox holds:")
+    print(f"   {[p.name for p in (root / 'world' / 'outbox').iterdir()]}")
     print(f"5. Body plan: {[p['part'] for p in bm.body_plan['parts']]}; log verifies: {bm.log.verify().ok}")
     loop.close()
     bm.close()

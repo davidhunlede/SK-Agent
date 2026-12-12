@@ -1,13 +1,12 @@
 """Specialist processors. Each is a model call on the broadcast plus its own input,
 returning up to MAX_BIDS_PER_SPECIALIST bids. Components never touch files, the
-log or the body; `memory` is given a read-only search function.
+log or the body. No specialist recalls the agent's past: `memory` was removed.
 
 Own inputs:
 - `user_in` hears the chat: the messages that arrived since the last tick.
 - `speech` gets who it may address and the recent exchange, so it can answer in
   the tick a message arrives. Messages are input from the world, not another
   specialist's output, so the bottleneck (invariant 1) is untouched.
-- `memory` searches what was broadcast and what crossed the boundary.
 - `social` gets who is present and the recent exchange.
 
 - `perception` gets this tick's readings from the body's senses, and what an
@@ -21,14 +20,12 @@ The body (body.py, machinery) gathers these; the specialists only read them.
 """
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from typing import Any, Callable
 
 from agent import config
 from agent.schemas import BidDraft
 
-Search = Callable[[str], list[dict[str, Any]]]
 
 ACTING_KINDS = frozenset({"action", "utterance", "design"})
 DESIGN_VERBS = frozenset({"grow", "prune", "tune"})
@@ -41,7 +38,6 @@ class GatherContext:
 
     tick: int
     broadcast: dict[str, Any]
-    search: Search
     heard: tuple[dict[str, Any], ...] = ()  # messages since the last tick
     present: tuple[str, ...] = ("user",)  # "user" and any guest in the chat
     recent: tuple[dict[str, Any], ...] = ()  # the last messages and utterances
@@ -62,20 +58,6 @@ class Specialist:
         if tick % self.every != 0:
             return False
         return self.wants is None or ctx is None or self.wants(ctx)
-
-
-def _memory_query(broadcast: dict[str, Any]) -> str:
-    words: list[str] = []
-    for item in broadcast["items"]:
-        for w in re.findall(r"[a-z_]{4,}", item["content"].lower()):
-            if w not in words:
-                words.append(w)
-    return " ".join(words[:6])
-
-
-def gather_memory(ctx: GatherContext) -> dict[str, Any]:
-    query = _memory_query(ctx.broadcast)
-    return {"query": query, "results": ctx.search(query)}
 
 
 def gather_social(ctx: GatherContext) -> dict[str, Any]:
@@ -106,22 +88,19 @@ def gather_morphology(ctx: GatherContext) -> dict[str, Any]:
 
 USER_IN = Specialist("user_in", "user_in_v7", gather_user_in)
 SPEECH = Specialist("speech", "speech_v7", gather_speech)
-MEMORY = Specialist("memory", "memory_v7", gather_memory)
 SOCIAL = Specialist("social", "social_v7", gather_social)
 PERCEPTION = Specialist("perception", "perception_v7", gather_perception,
                         wants=lambda ctx: bool(ctx.readings))
 ACTION = Specialist("action", "action_v7", gather_action,
                     wants=lambda ctx: bool((ctx.effectors or {}).get("effectors")))
 MORPHOLOGY = Specialist("morphology", "morphology_v7", gather_morphology, every=config.MORPHOLOGY_EVERY)
-STAGE_2: tuple[Specialist, ...] = (MEMORY, SOCIAL)
-STAGE_3: tuple[Specialist, ...] = (USER_IN, SPEECH, MEMORY, SOCIAL)
-STAGE_5: tuple[Specialist, ...] = (USER_IN, SPEECH, MEMORY, SOCIAL, PERCEPTION, ACTION, MORPHOLOGY)
+STAGE_2: tuple[Specialist, ...] = (SOCIAL,)
+STAGE_3: tuple[Specialist, ...] = (USER_IN, SPEECH, SOCIAL)
+STAGE_5: tuple[Specialist, ...] = (USER_IN, SPEECH, SOCIAL, PERCEPTION, ACTION, MORPHOLOGY)
 
 
 def own_input_record(name: str, own: dict[str, Any]) -> dict[str, Any]:
-    """How a specialist's own input is logged: search results by reference."""
-    if name == "memory":
-        return {"query": own["query"], "results": [r["id"] for r in own["results"]]}
+    """How a specialist's own input is logged."""
     return own
 
 

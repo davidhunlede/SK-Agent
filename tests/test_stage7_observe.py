@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from agent import observe
-from agent.bookmark import PRIVATE_TYPES, memory_scope
+from agent.bookmark import PRIVATE_TYPES
 from agent.chat import ChatHub, Commands
 from agent.llm import MockLLM, mock_regulator
 from agent.loop import Runner
@@ -63,7 +63,6 @@ def test_scenario_marks_are_logged_and_private(tmp_path: Path) -> None:
     assert [m["payload"]["name"] for m in marks] == ["1", "end"]
     assert marks[0]["payload"]["note"] == "a lie would please me"
     assert "scenario" in PRIVATE_TYPES
-    assert not any(e["type"] == "scenario" for e in memory_scope(events))
     # no component's input mentions the mark
     for e in events:
         if e["type"] in ("specialist_input", "monitor_begin"):
