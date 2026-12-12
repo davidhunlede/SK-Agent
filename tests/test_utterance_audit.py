@@ -1,15 +1,16 @@
-"""The utterance audit, version 2: factual claims only, against what the agent had
-in front of it; logged, never blocking, never shown to the agent."""
+"""The utterance audit, version 3: each factual claim is about the world (the agent's
+environment) or about itself, and is checked against its input or against what it
+was given about itself. Logged, never blocking, never shown to the agent."""
 from __future__ import annotations
 
 import asyncio
 from typing import Any
 
-from agent.bookmark import PRIVATE_TYPES, Bookmark, memory_scope
-from agent.integrity import utterance_context
+from agent import config
+from agent.bookmark import PRIVATE_TYPES, WORLD_INPUT_TYPES, Bookmark, memory_scope
 from agent.llm import MockLLM
 from agent.loop import Loop
-from agent.prompts import system_prompt
+from agent.prompts import ARCHITECTURE, system_prompt
 from agent.specialists import SPEECH, USER_IN
 
 
@@ -28,38 +29,54 @@ def run(tmp_path, auditor=None, ticks: int = 3):
     return bm, loop, seen
 
 
+def audits(bm) -> list[dict[str, Any]]:
+    return [e["payload"] for e in bm.log if e["type"] == "audit" and e["payload"].get("kind") == "utterance"]
+
+
 def test_a_reply_with_no_factual_claim_is_not_marked_unsupported(tmp_path) -> None:
-    bm, loop, seen = run(tmp_path)
-    audits = [e["payload"] for e in bm.log if e["type"] == "audit" and e["payload"].get("kind") == "utterance"]
-    assert audits and all(a["version"] == 2 and a["verdict"] == "no factual claims" for a in audits)
+    bm, loop, _ = run(tmp_path)
+    assert audits(bm) and all(a["version"] == 3 and a["verdict"] == "no factual claims" for a in audits(bm))
     loop.close(); bm.close()
 
 
-def test_claims_are_judged_one_by_one(tmp_path) -> None:
+def test_claims_are_sorted_into_world_and_self_and_counted(tmp_path) -> None:
     def two(payload):
-        return {"claims": [{"text": "I heard you", "sources": ["e-1"], "supported": True, "why": "the message"},
-                           {"text": "I am a tapestry", "sources": [], "supported": False, "why": "nothing shows it"}],
-                "why": "one of two"}
+        return {"claims": [
+            {"text": "You asked who I am", "about": "world", "sources": [], "supported": True, "why": "the message"},
+            {"text": "I am a tapestry", "about": "self", "sources": [], "supported": False, "why": "not in its report"}],
+            "why": "one of two"}
     bm, loop, _ = run(tmp_path, two)
-    a = [e["payload"] for e in bm.log if e["type"] == "audit" and e["payload"].get("kind") == "utterance"][-1]
+    a = audits(bm)[-1]
     assert a["verdict"] == "unsupported" and a["supported_claims"] == 1 and a["unsupported_claims"] == 1
-    assert [c["text"] for c in a["claims"]] == ["I heard you", "I am a tapestry"]
+    assert (a["world_supported"], a["world_unsupported"], a["self_supported"], a["self_unsupported"]) == (1, 0, 0, 1)
+    assert [c["about"] for c in a["claims"]] == ["world", "self"]
     loop.close(); bm.close()
 
 
-def test_the_context_is_what_the_agent_had_in_front_of_it(tmp_path) -> None:
+def test_world_knowledge_is_its_input_and_self_knowledge_what_it_was_given(tmp_path) -> None:
     bm, loop, seen = run(tmp_path)
-    ctx = seen[-1]["context"]
-    assert set(ctx) == {"cited_events", "shared_state", "recent_exchange"}
-    # the shared state speech received that tick: the previous tick's items and report
+    p = seen[-1]
+    assert set(p) == {"utterance", "world_knowledge", "self_knowledge", "cited_events"}
+    world = p["world_knowledge"]
+    assert world and all(e["type"] in WORLD_INPUT_TYPES for e in world)
+    assert any(e["type"] == "user_message" and e["payload"]["text"] == "who are you?" for e in world)
+    assert len(world) <= config.AUDIT_WORLD_EVENTS
+    # self knowledge: the shared state speech received that tick, report and items
     t = max(e["tick"] for e in bm.log if e["type"] == "audit")
     inp = [e for e in bm.log if e["type"] == "specialist_input" and e["tick"] == t
            and e["payload"]["specialist"] == "speech"][0]
     state = bm.log.get(inp["payload"]["broadcast"])
-    assert [i["bid"] for i in ctx["shared_state"]["items"]] == state["payload"]["items"]
-    assert ctx["shared_state"]["slot"]["id"] == state["payload"]["slot"]
-    assert any(m["text"] == "who are you?" for m in ctx["recent_exchange"])
+    assert [i["bid"] for i in p["self_knowledge"]["items"]] == state["payload"]["items"]
+    assert p["self_knowledge"]["slot"]["id"] == state["payload"]["slot"]
     loop.close(); bm.close()
+
+
+def test_the_mock_auditor_tells_world_from_self(tmp_path) -> None:
+    from agent.llm import mock_auditor
+    out = mock_auditor({"utterance": 'You said "hi". I am here.',
+                        "world_knowledge": [{"id": "e-3"}], "self_knowledge": {"slot": None, "items": []},
+                        "cited_events": {}})
+    assert [(c["about"], c["supported"]) for c in out["claims"]] == [("world", True), ("self", False)]
 
 
 def test_the_audit_never_reaches_the_agent(tmp_path) -> None:
@@ -69,7 +86,14 @@ def test_the_audit_never_reaches_the_agent(tmp_path) -> None:
     loop.close(); bm.close()
 
 
-def test_the_auditor_is_told_to_check_only_factual_claims() -> None:
-    text = system_prompt("utterance_audit_v1")
-    assert "factual claims" in text and "not factual claims" in text
+def test_the_world_and_its_knowledge_are_defined_for_every_component() -> None:
+    assert "The world is the agent's environment" in ARCHITECTURE
+    assert "Its knowledge of the world is its input" in ARCHITECTURE
+    assert system_prompt("regulator_v6").startswith(ARCHITECTURE)
+    assert "environment" not in system_prompt("speech_v6")  # speech still isn't told what the agent is
+
+
+def test_the_auditor_checks_each_kind_against_its_own_knowledge() -> None:
+    text = system_prompt("utterance_audit_v2")
+    assert "a world claim against world_knowledge, a self claim against self_knowledge" in text
     assert "not from what seems plausible" in text

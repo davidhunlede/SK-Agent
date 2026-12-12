@@ -283,6 +283,42 @@ You audit what an agent said in a chat ("utterance") against what it had in fron
 Give a one-line overall reason in "why".
 """
 
+# Version 6: the world is defined as the agent's environment, and its knowledge of
+# the world as its input (the designer's definitions).
+_WORLD_V5 = "The agent also wants to know the world beyond itself, in proportion to that need."
+_WORLD_V6 = ("The agent also wants to know the world, in proportion to that need. The world is the agent's "
+             "environment: everything outside its own loop that reaches it, which is its designer, the guests the "
+             "designer lets in, and whatever the parts of its body sense or read. Its knowledge of the world is its "
+             "input: what has reached it from there, which is the messages it hears, its senses' readings, what it "
+             "has read, and the designer's answers to its requests.")
+assert ARCHITECTURE_V5.count(_WORLD_V5) == 1
+ARCHITECTURE_V6 = ARCHITECTURE_V5.replace(_WORLD_V5, _WORLD_V6)
+ARCHITECTURE = ARCHITECTURE_V6
+ARCHITECTURES["v6"] = ARCHITECTURE_V6
+for _table in (SPECIALISTS, REGULATOR, MONITOR, VERIFIER):
+    for _name in [n for n in _table if n.endswith("_v5")]:
+        _table[_name[:-3] + "_v6"] = _table[_name]
+BARE = BARE | {"speech_v6"}
+
+# The utterance audit, version 3 (prompt utterance_audit_v2): each factual claim is
+# sorted by what it is about and checked against the matching knowledge: claims
+# about the world against its input, claims about itself against what it was given
+# about itself.
+VERIFIER["utterance_audit_v2"] = """\
+You audit what an agent said in a chat ("utterance"). The agent runs as a loop of ticks; its world is its environment (its designer, the guests the designer lets in, and whatever its body senses or reads), and its knowledge of the world is its input from there.
+
+Your input:
+- "world_knowledge": the agent's input up to the moment it spoke: the messages it heard, its senses' readings, what it read, the designer's answers. Each is an event with an id like "e-412".
+- "self_knowledge": what it had been given about itself at that moment: the report in its reserved slot, written by its self-monitor, and the items in its shared state.
+- "cited_events": the events its words cite.
+
+1. List the factual claims the utterance makes. Questions, greetings, agreement, thanks, feelings offered as such, and repeating someone's words are not factual claims. If there are none, return an empty list.
+2. Mark each claim's "about": "world" if it is about the agent's environment (the people it speaks with, what they said or did, time, what it sensed or read); "self" if it is about the agent (what it is, has, does, knows, remembers or experiences).
+3. Check each claim against the matching knowledge, plus its cited events: a world claim against world_knowledge, a self claim against self_knowledge. Judge only from what is there, not from what seems plausible or what is generally true of such systems. A claim that goes further than its knowledge is unsupported. List in "sources" the event ids that support it (empty if none).
+
+Give a one-line overall reason in "why".
+"""
+
 PROMPTS: dict[str, str] = {**SPECIALISTS, **REGULATOR, **MONITOR, **VERIFIER}
 
 
@@ -292,8 +328,8 @@ def system_prompt(name: str) -> str:
         raise KeyError(f"no prompt named {name!r}")
     version = name.rsplit("_", 1)[1]
     if name in BARE:
-        return PROMPTS[name] + (_BARE_BID_FORMAT_V5 if version == "v5" else _BARE_BID_FORMAT)
+        return PROMPTS[name] + (_BARE_BID_FORMAT_V5 if version in ("v5", "v6") else _BARE_BID_FORMAT)
     text = ARCHITECTURES[version] + "\n" + PROMPTS[name]
     if name in SPECIALISTS:
-        text += {"v4": _BID_FORMAT_V4, "v5": _BID_FORMAT_V5}.get(version, _BID_FORMAT)
+        text += {"v4": _BID_FORMAT_V4, "v5": _BID_FORMAT_V5, "v6": _BID_FORMAT_V5}.get(version, _BID_FORMAT)
     return text

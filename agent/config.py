@@ -65,6 +65,9 @@ BODY_CHANGE_MIN_TICKS = 1  # was 20; the designer dropped the limit
 DESIGN_PRIORITY_FLOOR: float | None = 1.0
 # The monitor sees its own last few reports, read from the log each tick.
 MONITOR_PAST_REPORTS = 5
+# The utterance audit checks claims about the world against the agent's input:
+# the most recent world events up to the reply (its knowledge of the world).
+AUDIT_WORLD_EVENTS = 40
 BIRTH_BODY_PLAN: dict = {"parts": [{"part": "chat", "params": {}}]}
 
 # --- Models (stage 4; `python -m agent --mock` still runs on MockLLM) ---

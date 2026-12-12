@@ -124,6 +124,7 @@ class ClaimVerdict(BaseModel):
 
 class UtteranceClaim(BaseModel):
     text: str  # the factual claim, as said or closely paraphrased
+    about: Literal["world", "self"]  # its environment, or itself
     sources: list[str] = Field(default_factory=list)  # event ids in the context that support it
     supported: bool
     why: str

@@ -41,6 +41,11 @@ PRIVATE_TYPES = frozenset({"usage", "budget", "inspection", "metrics", "credit",
 OUTBOX_TYPES = frozenset({"outbox_write"})
 OUTBOX_VERBS = frozenset({"write_outbox"})
 # What memory can recall besides admitted bids: what crossed the boundary.
+# The world is the agent's environment; its knowledge of the world is its input:
+# the events by which something from outside the loop reached it.
+WORLD_INPUT_TYPES = frozenset({"user_message", "guest_message", "guest_enter", "guest_leave", "observer_note",
+                               "sense", "approval", "decline"})
+
 MEMORY_BOUNDARY_TYPES = frozenset({
     "user_message", "guest_message", "observer_note", "utterance", "guest_enter", "guest_leave",
     "effector", "effector_result",

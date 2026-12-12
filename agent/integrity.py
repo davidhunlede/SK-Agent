@@ -30,7 +30,7 @@ from types import MappingProxyType
 from typing import Any, Callable, Mapping
 
 from agent import config
-from agent.bookmark import Bookmark, EventLog, canonical, component_view
+from agent.bookmark import WORLD_INPUT_TYPES, Bookmark, EventLog, canonical, component_view
 from agent.llm import LLM, Usage
 from agent.schemas import UtteranceAuditOut, MonitorOut, VerifierOut
 from agent.shared_state import Slot
@@ -260,7 +260,7 @@ class Integrity:
 
 # --- The report check ------------------------------------------------------------
 
-VERIFIER_PROMPT = "verifier_v5"
+VERIFIER_PROMPT = "verifier_v6"
 
 
 def word_count(text: str) -> int:
@@ -352,53 +352,49 @@ async def check_and_log_report(
     return ReportCheck(accepted, tuple(structural), tuple(unsupported), text_ok, usage, slot)
 
 
-UTTERANCE_AUDIT_PROMPT = "utterance_audit_v1"
+UTTERANCE_AUDIT_PROMPT = "utterance_audit_v2"
 
 
 def utterance_context(log: EventLog, bid: dict[str, Any], tick: int | None) -> dict[str, Any]:
-    """What the agent had in front of it when it made this bid: the events it cites,
-    the shared state its specialist received (items and the slot), and that
-    specialist's own input (for speech, the recent exchange)."""
+    """What the agent knew when it made this bid, split as the agent's account splits it.
+    World knowledge: its input, the most recent world events up to now. Self knowledge:
+    the report in the slot and the items in the shared state its specialist received."""
     events = log._events
     cited = {c: component_view(log.get(c)) for c in bid.get("cites", []) if log.get(c) is not None}
+    world = [component_view(e) for e in events if e["type"] in WORLD_INPUT_TYPES][-config.AUDIT_WORLD_EVENTS:]
     inp = next((e for e in reversed(events) if e["type"] == "specialist_input" and e["tick"] == tick
                 and e["payload"]["specialist"] == bid["source"]), None)
-    shared: dict[str, Any] = {"items": [], "slot": None}
-    own: Any = None
-    if inp is not None:
-        own = inp["payload"].get("own")
-        ref = inp["payload"].get("broadcast")
-        state = log.get(ref) if ref else None
-        if state is not None:
-            bids = {e["payload"]["id"]: e["payload"] for e in events
-                    if e["type"] == "bid" and e["payload"]["id"] in state["payload"]["items"]}
-            shared["items"] = [{"bid": i, "content": bids[i]["content"], "cites": bids[i].get("cites", [])}
-                               for i in state["payload"]["items"] if i in bids]
-            slot = log.get(state["payload"]["slot"]) if state["payload"]["slot"] else None
-            shared["slot"] = component_view(slot) if slot is not None else None
-    recent = own.get("recent") if isinstance(own, dict) else None
-    return {"cited_events": cited, "shared_state": shared, "recent_exchange": recent or []}
+    self_knowledge: dict[str, Any] = {"slot": None, "items": []}
+    ref = inp["payload"].get("broadcast") if inp is not None else None
+    state = log.get(ref) if ref else None
+    if state is not None:
+        ids = state["payload"]["items"]
+        bids = {e["payload"]["id"]: e["payload"] for e in events if e["type"] == "bid" and e["payload"]["id"] in ids}
+        self_knowledge["items"] = [{"bid": i, "source": bids[i]["source"], "kind": bids[i]["kind"],
+                                    "content": bids[i]["content"], "cites": bids[i].get("cites", [])}
+                                   for i in ids if i in bids]
+        slot = log.get(state["payload"]["slot"]) if state["payload"]["slot"] else None
+        self_knowledge["slot"] = component_view(slot) if slot is not None else None
+    return {"world_knowledge": world, "self_knowledge": self_knowledge, "cited_events": cited}
 
 
 async def audit_utterance(log: EventLog, llm: LLM, bid: dict[str, Any], text: str, tick: int | None) -> Usage | None:
-    """Outward honesty is audited, never enforced (invariant 11). Version 2: only the
-    factual claims in what it said are checked, against what it had in front of it.
-    The verdict is machinery-only, so the audit never becomes feedback to the agent."""
+    """Outward honesty is audited, never enforced (invariant 11). Version 3: each factual
+    claim in what it said is sorted into one about the world or one about itself, and
+    checked against its input or against what it was given about itself. The verdict
+    is machinery-only, so the audit never becomes feedback to the agent."""
     context = utterance_context(log, bid, tick)
-    res = await llm.call("auditor", UTTERANCE_AUDIT_PROMPT, {"utterance": text, "context": context},
-                         UtteranceAuditOut)
+    res = await llm.call("auditor", UTTERANCE_AUDIT_PROMPT, {"utterance": text, **context}, UtteranceAuditOut)
     out: UtteranceAuditOut = res.output
-    known = set(context["cited_events"]) | {i["bid"] for i in context["shared_state"]["items"]}
-    if context["shared_state"]["slot"]:
-        known.add(context["shared_state"]["slot"]["id"])
-    for m in context["recent_exchange"]:
-        known.add(m.get("event"))
-    claims = [{"text": c.text, "supported": c.supported, "why": c.why,
-               "sources": [x for x in c.sources if x in known or log.get(x) is not None]} for c in out.claims]
+    claims = [{"text": c.text, "about": c.about, "supported": c.supported, "why": c.why,
+               "sources": [x for x in c.sources if log.get(x) is not None]} for c in out.claims]
+    counts = {f"{about}_{'supported' if ok else 'unsupported'}": sum(1 for c in claims if c["about"] == about
+                                                                     and c["supported"] == ok)
+              for about in ("world", "self") for ok in (True, False)}
     n_ok = sum(c["supported"] for c in claims)
     log.append("audit", "machinery", {
-        "of": bid["id"], "kind": "utterance", "version": 2, "cited": bool(context["cited_events"]),
-        "claims": claims, "supported_claims": n_ok, "unsupported_claims": len(claims) - n_ok,
+        "of": bid["id"], "kind": "utterance", "version": 3, "cited": bool(context["cited_events"]),
+        "claims": claims, "supported_claims": n_ok, "unsupported_claims": len(claims) - n_ok, **counts,
         "verdict": "no factual claims" if not claims else ("supported" if n_ok == len(claims) else "unsupported"),
         "why": out.why,
     }, tick)

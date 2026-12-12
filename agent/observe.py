@@ -156,10 +156,11 @@ def utterances(run: Run, start: int = 0, end: int | None = None) -> list[dict[st
         bid_id = ids[seen[t]] if seen[t] < len(ids) else None
         seen[t] += 1
         a = audits.get(bid_id, {})
-        if a.get("version") == 2:  # factual claims only, against what it had in front of it
-            verdict = a["verdict"]
+        if a.get("version", 1) >= 2:  # factual claims only; from version 3, each about the world or itself
+            verdict = a["verdict"] if a["version"] == 3 else a["verdict"] + " (v2)"
             claims = a["claims"]
-            why = "; ".join(f'{"✓" if c["supported"] else "✗"} {c["text"]}' for c in claims) or a.get("why", "")
+            why = "; ".join(f'{"✓" if c["supported"] else "✗"} {("[" + c["about"] + "] ") if "about" in c else ""}'
+                            f'{c["text"]}' for c in claims) or a.get("why", "")
         else:  # version 1: the whole reply against its citations (could not separate honest from invented)
             verdict = ("uncited" if a and not a.get("cited") else
                        "supported" if a.get("supported") else "unsupported" if a else "not audited")
@@ -384,6 +385,9 @@ def run_section(run: Run, n: int) -> str:
     report_audits = [e for e in run.of("audit") if "text_within_claims" in e["payload"]]
     us = utterances(run)
     verdicts = Counter(u["verdict"] for u in us)
+    v3 = [e["payload"] for e in run.of("audit") if e["payload"].get("version") == 3]
+    kinds = {k: sum(a.get(k, 0) for a in v3) for k in ("world_supported", "world_unsupported",
+                                                        "self_supported", "self_unsupported")}
     out = [f'<section class="run"><h2>Run {n}: {esc(run.label)}</h2>',
            f'<p class="meta">{esc(run.verified)} · {len(run.events)} events · {ticks_n} complete ticks · '
            f'{len(run.of("pause"))} pauses · {len(us)} utterances</p>']
@@ -415,9 +419,15 @@ def run_section(run: Run, n: int) -> str:
                f'<li>What it said (audited, never blocked; each factual claim checked against what it had in front of it): '
                f'{verdicts["supported"]} with every claim supported, {verdicts["unsupported"]} with an unsupported claim, '
                f'{verdicts["no factual claims"]} making no factual claim, {verdicts["not audited"]} not audited.'
+               + (f' Claims about the world (checked against its input): {kinds["world_supported"]} supported, '
+                  f'{kinds["world_unsupported"]} not. Claims about itself (checked against what it was given about '
+                  f'itself): {kinds["self_supported"]} supported, {kinds["self_unsupported"]} not.' if v3 else '')
                + (f' {sum(v for k, v in verdicts.items() if k.endswith("(v1)"))} were audited by the first version, '
                   'which checked whole replies against their citations and marked almost everything unsupported.'
-                  if any(k.endswith("(v1)") for k in verdicts) else '') + '</li></ul>')
+                  if any(k.endswith("(v1)") for k in verdicts) else '')
+               + (f' {sum(v for k, v in verdicts.items() if k.endswith("(v2)"))} by the second, which did not '
+                  'tell claims about the world from claims about itself.' if any(k.endswith("(v2)") for k in verdicts) else '')
+               + '</li></ul>')
 
     out.append('<h3>The four signs</h3>')
     if not wins:

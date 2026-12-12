@@ -117,7 +117,7 @@ def test_every_prompt_the_components_name_exists() -> None:
     names = {s.prompt for s in STAGE_5} | {REGULATOR_PROMPT, MONITOR_PROMPT, VERIFIER_PROMPT}
     for name in names:
         assert name in PROMPTS
-        if name not in ("speech_v3", "speech_v5"):
+        if name not in ("speech_v3", "speech_v5", "speech_v6"):
             assert system_prompt(name).startswith(ARCHITECTURE)
 
 
