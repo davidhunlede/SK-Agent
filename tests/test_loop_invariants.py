@@ -83,7 +83,7 @@ def test_at_most_k_items_plus_the_slot(run):
         n_bids = len([e for e in run.events if e["type"] == "bid" and e["tick"] == t])
         assert len(adm["admitted"]) == (n_bids if config.K is None else min(config.K, n_bids))
         shared = run.one(t, "shared_state")["payload"]
-        assert shared["items"] == adm["admitted"] and set(shared) == {"items", "slot", "self"}
+        assert shared["items"] == adm["admitted"] and set(shared) == {"items", "slot", "self", "awareness"}
 
 
 def test_specialists_see_only_the_broadcast_and_their_own_input(run):

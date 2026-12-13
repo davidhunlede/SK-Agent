@@ -607,17 +607,49 @@ PROMPTS["morphology_v14"] = SPECIALISTS["morphology_v14"]
 PROMPTS.update(MODELER)
 
 
+# The awareness module (the designer's): a born part that sorts the body into born and grown
+# senses and effectors and plans, in steps, how to use them; only action receives the plan.
+AWARENESS = {"awareness_v1": (
+    "You are the awareness module. You coordinate the body's parts by their use, and plan, in steps, how to "
+    "use them; your plan informs the specialist action, and only action, next tick.\n\n"
+    'Your input ("own"): "body", the body\'s parts sorted into "born" (the parts it was born with) and "grown" '
+    "(the parts grown onto it since), each sorted into \"senses\" (parts that read the world or the body's own "
+    "process), \"effectors\" (parts that act, each with its verb) and, for born parts, \"architecture\" (the "
+    "parts that make up its processing); each with what it does and its parameters. \"readings\": what each "
+    "sense read this tick, with its event id. \"messages_arrived\": the event ids of messages heard in the chat "
+    "this tick, by the sense user_in; you are told only that one came, never its words. \"last_plan\": your plan "
+    "of last time (or null), and \"done_since\": what the effectors have done since it (each verb, whether the "
+    'machinery allowed it, and why not if refused). Events have ids like "e-412".\n\n'
+    'Write "steps": at most ' + str(6) + " steps, in the order they should happen, each naming one part of "
+    'the body ("part"), whether it is used as a "sense", an "effector" or as \"architecture\" ("use"), what '
+    'for ("what", one line), and the events it draws on ("cites", only from your input). A step may carry on, '
+    "change or drop a step of your last plan. Use only parts that are in the body, each as what it is; your plan "
+    "is checked against the body and the events you were given, and the result logged.")}
+PROMPTS.update(AWARENESS)
+
+SPECIALISTS["action_v15"] = SPECIALISTS["action_v13"].replace(
+    "Use the thoughts in \"self\" every tick to communicate accurately.",
+    "Use the thoughts in \"self\" every tick to communicate accurately.\n\n"
+    "\"plan\" in your input is the awareness module's plan of last tick (it may be empty): steps that coordinate "
+    "the body's parts, born and grown, senses and effectors, by their use, each with the part, its use, what for "
+    "and the events it cites. Let it inform what you propose; the effectors you can use are still only those "
+    "listed in \"effectors\".")
+assert SPECIALISTS["action_v15"] != SPECIALISTS["action_v13"]
+BARE = BARE | {"action_v15"}
+PROMPTS["action_v15"] = SPECIALISTS["action_v15"]
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:
         raise KeyError(f"no prompt named {name!r}")
     version = name.rsplit("_", 1)[1]
-    if name in MODELER:  # no account; its own job and the membrane
+    if name in MODELER or name in AWARENESS:  # no account; its own job
         return PROMPTS[name]
     if name in BARE:
         if name in ("speech_v5", "speech_v6", "speech_v7", "speech_v8", "speech_v9", "speech_v10"):
             return PROMPTS[name] + _BARE_BID_FORMAT_V5
-        if version in ("v13", "v14"):  # action_v14 too
+        if version in ("v13", "v14", "v15"):  # action_v14 and action_v15 too
             return PROMPTS[name] + _BID_FORMAT_V13
         if version in ("v7", "v8", "v9", "v10"):  # every specialist, without the account
             return PROMPTS[name] + _BID_FORMAT_V5

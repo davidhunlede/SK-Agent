@@ -34,6 +34,8 @@ from typing import Protocol
 
 from agent.body import AS_CONFIGURED, Body
 from agent.bookmark import PRIVATE_TYPES, Bookmark, component_view
+from agent.awareness import PROMPT as AWARENESS_PROMPT, ROLE as AWARENESS_ROLE, SOURCE as AWARENESS_PART
+from agent.awareness import awareness_input, plan as plan_body, record as record_plan
 from agent.modeler import PROMPT as MODELER_PROMPT, ROLE, SOURCE, decide, modeler_input, record
 from agent.integrity import Integrity, audit_utterance, check_and_log_report
 from agent.llm import LLM, Usage, describe_models
@@ -126,6 +128,7 @@ class Loop:
         self.mode = integrity_mode or config.INTEGRITY_MODE
         self.integrity = Integrity(bookmark, watchdog_seconds)
         self.state = SharedState()
+        self._plan: tuple[str | None, tuple[dict[str, Any], ...]] = (None, ())  # the awareness module's latest
         self.tick_no = 0
         self._last_monitor_begin = -1  # log index of the previous monitor call's start
         self._last_tick_begin = -1  # log index of the previous tick's start
@@ -228,6 +231,7 @@ class Loop:
             readings=tuple(readings), effectors=self.body.action_input(),
             morphology=self.body.morphology_input(t) if designing else None,
             self_thoughts=tuple(self.state.for_action()),
+            plan=tuple(self.state.plan_for_action()),
         )
         active = [s for s in self.specialists if s.active(t, ctx)]
         owns = {}
@@ -237,11 +241,28 @@ class Loop:
                 "specialist": s.name, "prompt": s.prompt,
                 "broadcast": self.state.event_id, "own": own_input_record(s.name, owns[s.name]),
             }, t)
-        results = await asyncio.gather(*(
-            self.llm.call(f"specialist:{s.name}", s.prompt,
-                          {"broadcast": self.state.broadcast(), "own": owns[s.name]}, SpecialistOut)
-            for s in active
-        ))
+        # The awareness module (the designer's) plans alongside them, from the body and its
+        # senses this tick; its plan goes to action next tick.
+        aware = None
+        if AWARENESS_PART in self.body.parts():
+            aware_payload = awareness_input(log, self.body.parts(), readings,
+                                            [e["id"] for e in arrived if e["type"] in MESSAGE_TYPES], t)
+            log.append("awareness_input", "machinery", {"prompt": AWARENESS_PROMPT, "own": aware_payload}, t)
+            aware = asyncio.ensure_future(plan_body(self.llm, aware_payload))
+        try:
+            results = await asyncio.gather(*(
+                self.llm.call(f"specialist:{s.name}", s.prompt,
+                              {"broadcast": self.state.broadcast(), "own": owns[s.name]}, SpecialistOut)
+                for s in active
+            ))
+        except BaseException:
+            if aware is not None:
+                aware.cancel()
+            raise
+        if aware is not None:
+            ares = await aware
+            self._usage(AWARENESS_ROLE, ares.usage, t)
+            self._plan = record_plan(log, ares.output, aware_payload, self.body.parts(), t)
         bids: list[dict[str, Any]] = []
         for s, res in zip(active, results):
             self._usage(f"specialist:{s.name}", res.usage, t)
@@ -423,10 +444,12 @@ class Loop:
 
     def _set_state(self, items: tuple[dict[str, Any], ...], slot: Slot | None, t: int | None,
                    thoughts: tuple[dict[str, Any], ...] = (), thoughts_id: str | None = None) -> None:
-        state = SharedState(items=items, slot=slot, thoughts=thoughts, thoughts_id=thoughts_id)
+        plan_id, plan = self._plan
+        state = SharedState(items=items, slot=slot, thoughts=thoughts, thoughts_id=thoughts_id,
+                            plan=plan, plan_id=plan_id)
         ev = self.log.append("shared_state", "machinery", state.record(), t)
         self.state = SharedState(items=items, slot=slot, event_id=ev["id"],
-                                 thoughts=thoughts, thoughts_id=thoughts_id)
+                                 thoughts=thoughts, thoughts_id=thoughts_id, plan=plan, plan_id=plan_id)
 
     def _credit(self, t: int, E: float) -> None:
         """dE = E_t - E_{t-1}, credited equally (dE/n) to the items admitted at t-1.

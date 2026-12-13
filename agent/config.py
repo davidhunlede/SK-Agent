@@ -81,8 +81,9 @@ AUDIT_WORLD_EVENTS = 40
 # its body: it is part of the world, which user_in and speech reach.
 BORN_PARTS: tuple[str, ...] = (
     "user_in", "speech", "processor", "social", "perception", "action", "morphology",
-    "regulator", "monitor", "self_module", "central_modeler",
+    "regulator", "monitor", "self_module", "central_modeler", "awareness_module",
 )
+AWARENESS_MAX_STEPS = 6  # the plan's steps; more are dropped and logged
 
 # The survival membrane (the designer's): a standing condition that surrounds the body.
 # It is not measured and stops nothing; it is said, in these words, to the parts that

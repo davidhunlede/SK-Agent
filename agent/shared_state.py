@@ -31,6 +31,8 @@ class SharedState:
     event_id: str | None = None  # the shared_state event that recorded it
     thoughts: tuple[dict[str, Any], ...] = ()  # the self module's slot: its latest thoughts
     thoughts_id: str | None = None  # the self_thoughts event they were logged as
+    plan: tuple[dict[str, Any], ...] = ()  # the awareness module's slot: its latest plan
+    plan_id: str | None = None  # the awareness event it was logged as
 
     def broadcast(self) -> dict[str, Any]:
         """What every specialist receives. Copies, so no component can alter it.
@@ -40,6 +42,10 @@ class SharedState:
     def for_action(self) -> list[dict[str, Any]]:
         """The self module's slot, which only action receives (it proposes what speech says)."""
         return copy.deepcopy(list(self.thoughts))
+
+    def plan_for_action(self) -> list[dict[str, Any]]:
+        """The awareness module's slot, which only action receives."""
+        return copy.deepcopy(list(self.plan))
 
     def report_view(self) -> dict[str, Any] | None:
         """What the regulator reads in the slot: the report, or the notice that replaced it."""
@@ -52,4 +58,5 @@ class SharedState:
             "items": [b["id"] for b in self.items],
             "slot": self.slot.event_id if self.slot else None,
             "self": self.thoughts_id,
+            "awareness": self.plan_id,
         }

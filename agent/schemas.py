@@ -131,6 +131,18 @@ class SelfOut(BaseModel):
     thoughts: list[Claim]
 
 
+class PlanStep(BaseModel):
+    part: str  # a part of the body
+    use: Literal["sense", "effector", "architecture"]
+    what: str  # what it is used for in this step
+    cites: list[str] = Field(default_factory=list)
+
+
+class AwarenessOut(BaseModel):
+    """The awareness module: a plan, in steps, coordinating the body's parts by their use."""
+    steps: list[PlanStep]
+
+
 class ModelerDecision(BaseModel):
     """At most one change a tick, to a palette part; "none" changes nothing."""
     verb: Literal["grow", "prune", "tune", "none"]

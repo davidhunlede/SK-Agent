@@ -68,7 +68,7 @@ def test_as_the_budget_runs_down_it_thinks_less_by_itself_through_the_gate(tmp_p
     monitor = [c for c in llm.calls if c.role == "monitor"]
     assert monitor[0].tuning is None and monitor[-1].tuning == {"level": "minimal", "max_tokens": 2000}
     # (no bid is made in this run, so the regulator isn't called; its scaling is tested below)
-    assert {c.role for c in llm.calls if c.tuning} == {"specialist:action", "monitor", "self", "verifier"}
+    assert {c.role for c in llm.calls if c.tuning} == {"specialist:action", "awareness", "monitor", "self", "verifier"}
     assert len(sets) == 1  # it acts only when the step changes
     loop.close()
     bm.close()
