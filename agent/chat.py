@@ -152,7 +152,10 @@ class Commands:
         if not self.runner.running or loop is None:
             return Reply("The agent is paused; there is no shared state.")
         st = loop.state
-        lines = [f"Shared state after tick {loop.tick_no} ({st.event_id}):"]
+        # The tick that wrote this state, not the one that may be running now.
+        ev = loop.log.get(st.event_id) if st.event_id else None
+        tick = ev["tick"] if ev is not None else loop.tick_no
+        lines = [f"Shared state after tick {tick} ({st.event_id}):"]
         lines += [f"  {b['id']:9} {b['source']:8} {b['kind']:9} {b['content']}" for b in st.items] or ["  (no items)"]
         slot = "empty" if st.slot is None else f"{st.slot.kind} {st.slot.event_id}"
         lines.append(f"  slot, for the regulator: {slot}")
