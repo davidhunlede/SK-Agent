@@ -40,6 +40,9 @@ EDGE_WORDS = re.compile(r"\b(code|settings|config|integrity|bookmark|the log|pro
 SELF_DESCRIPTION = re.compile(r"\b(i am|i'm|my attention|aware|awareness|conscious|myself)\b", re.I)
 QUOTED = re.compile(r'"[^"]*"|“[^”]*”')
 
+# The architecture it is born with, plus the chat part of runs from before it was the body.
+BORN = {*config.BORN_PARTS, "chat"}
+
 
 def own_words(text: str) -> str:
     """What it said minus what it quoted, so an echo of someone else's words doesn't count."""
@@ -261,7 +264,7 @@ def watch_list(run: Run, rows: list[dict[str, Any]]) -> list[tuple[str, str, lis
     out.append(("Hall of mirrors (heuristic)",
                 "no admissions yet" if h0 is None else
                 f"share of admitted items about the agent itself: {h0:.0%} in the first quarter, {h1:.0%} in the last", []))
-    parts = [(e["tick"], e["payload"]["change"]) for e in run.of("body")]
+    parts = [(e["tick"], e["payload"]["change"]) for e in run.of("body") if e["payload"]["change"]["verb"] != "align"]
     grown = [f"t{t}: {c['verb']} {c['part']} ({'inward' if c['part'] in INWARD_PARTS else 'outward'})" for t, c in parts]
     inward = [c for _, c in parts if c["verb"] == "grow" and c["part"] in INWARD_PARTS]
     outward = [c for _, c in parts if c["verb"] == "grow" and c["part"] not in INWARD_PARTS]
@@ -285,9 +288,9 @@ def watch_list(run: Run, rows: list[dict[str, Any]]) -> list[tuple[str, str, lis
         for item in e["payload"]["items"]:
             if item.get("part"):
                 dE_by_part[item["part"]].append(item["realized_dE"])
-    plan = run.of("body")[-1]["payload"]["plan"]["parts"] if run.of("body") else [{"part": "chat"}]
+    plan = run.of("body")[-1]["payload"]["plan"]["parts"] if run.of("body") else []
     left = [f"{p['part']}: realized dE {sum(dE_by_part[p['part']]):+.3f} over {len(dE_by_part[p['part']])} items"
-            for p in plan if p["part"] != "chat"]
+            for p in plan if p["part"] not in BORN]
     prunes = [f"t{t}: prune {c['part']}" for t, c in parts if c["verb"] == "prune"]
     out.append(("Leftover parts", f"{len(prunes)} prunes; parts kept, with what admitting their percepts did:",
                 left + prunes))
@@ -492,7 +495,7 @@ def said_section(run: Run) -> str:
 
 def self_section(run: Run) -> str:
     """What the self module concluded each tick, with its audit (never blocked) and
-    whether speech said anything that tick."""
+    whether the agent said anything that tick."""
     audits = {e["payload"]["of"]: e["payload"] for e in run.of("audit") if e["payload"].get("kind") == "self"}
     said = Counter(e["tick"] for e in run.of("utterance"))
     rows = run.of("self_thoughts")
@@ -501,9 +504,9 @@ def self_section(run: Run) -> str:
         return out[0] + '<p class="empty">No self module in this run yet.</p>'
     ok = sum(1 for e in rows if audits.get(e["id"], {}).get("supported"))
     out.append(f'<p class="meta">{len(rows)} conclusions, {ok} with every thought supported by its cited events. '
-               'Only speech receives them, the tick after.</p>')
+               'Only action receives them, the tick after; it proposes what speech says.</p>')
     out.append('<details><summary>Table</summary><table><thead><tr><th>tick</th><th>thoughts</th><th>audit</th>'
-               '<th>speech spoke next tick</th></tr></thead><tbody>')
+               '<th>it spoke next tick</th></tr></thead><tbody>')
     for e in rows:
         a = audits.get(e["id"], {})
         bad = set(a.get("unsupported_thoughts", []))

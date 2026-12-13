@@ -18,8 +18,10 @@ WORLD_DIR = Path("world")
 K: int | None = None  # admitted items per tick, plus the reserved monitor slot
 MAX_BIDS_PER_SPECIALIST = 4
 # `memory` was removed by the designer: no specialist recalls the agent's past.
+# `user_in` and `speech` are no longer specialists (the designer's choice): user_in is
+# the agent's born sense, read by perception; speech its born effector, used by action.
 SPECIALISTS: tuple[str, ...] = (
-    "user_in", "speech", "social", "perception", "action", "morphology",
+    "social", "perception", "action", "morphology",
 )
 MORPHOLOGY_EVERY = 1  # ticks; was 5, the designer made it every tick
 REPORT_MAX_WORDS = 250
@@ -74,7 +76,14 @@ SELF_THOUGHTS = 4  # exactly this many each tick (the designer's choice); fewer 
 # The utterance audit checks claims about the world against the agent's input:
 # the most recent world events up to the reply (its knowledge of the world).
 AUDIT_WORLD_EVENTS = 40
-BIRTH_BODY_PLAN: dict = {"parts": [{"part": "chat", "params": {}}]}
+# The agent's body is its architecture (the designer's choice): it is born with all of
+# it, its sense (user_in) and its effector (speech) included. The chat is not part of
+# its body: it is part of the world, which user_in and speech reach.
+BORN_PARTS: tuple[str, ...] = (
+    "user_in", "speech", "social", "perception", "action", "morphology",
+    "regulator", "monitor", "self_module",
+)
+BIRTH_BODY_PLAN: dict = {"parts": [{"part": p, "params": {}} for p in BORN_PARTS]}
 
 # --- Models (stage 4; `python -m agent --mock` still runs on MockLLM) ---
 SPECIALIST_MODEL = "claude-haiku-5-5"

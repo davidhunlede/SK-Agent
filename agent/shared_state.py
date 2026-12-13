@@ -4,7 +4,7 @@ The slot holds the report verified at the end of the previous tick, or the integ
 notice that replaced it. It never competes with bids. By the designer's choice the
 report is hidden from the agent: only the regulator reads it (that is how exactness is
 measured). Beside it, a slot of the self module's own holds the thoughts it concluded
-from a live view of the monitor; only speech receives them. The broadcast to every
+from a live view of the monitor; only action receives them. The broadcast to every
 specialist is the admitted items alone.
 """
 from __future__ import annotations
@@ -37,8 +37,8 @@ class SharedState:
         Neither the report nor the self module's thoughts."""
         return {"items": copy.deepcopy(list(self.items))}
 
-    def for_speech(self) -> list[dict[str, Any]]:
-        """The self module's slot, which only speech receives."""
+    def for_action(self) -> list[dict[str, Any]]:
+        """The self module's slot, which only action receives (it proposes what speech says)."""
         return copy.deepcopy(list(self.thoughts))
 
     def report_view(self) -> dict[str, Any] | None:

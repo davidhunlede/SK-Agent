@@ -331,6 +331,7 @@ class Bookmark:
             born_now = True
         self._check_files(born_now)
         self._align_weights()
+        self._align_body()
         self.save()
 
     def _align_weights(self) -> None:
@@ -343,6 +344,20 @@ class Bookmark:
         self.log.append("weights", "machinery", {"weights": aligned, "aligned": {
             "removed": sorted(set(weights) - set(config.SPECIALISTS)),
             "added": sorted(set(config.SPECIALISTS) - set(weights))}}, None)
+
+    def _align_body(self) -> None:
+        """The body is the architecture (the designer's choice). A bookmark born with
+        `chat` gets the architecture as its born parts in its place, keeping what it
+        grew, as a logged change."""
+        plan = self._replay()[1]
+        have = [p["part"] for p in plan.get("parts", [])]
+        if all(b in have for b in config.BORN_PARTS) and "chat" not in have:
+            return
+        grown = [p for p in plan.get("parts", []) if p["part"] not in config.BORN_PARTS and p["part"] != "chat"]
+        new = {"parts": copy.deepcopy(config.BIRTH_BODY_PLAN["parts"]) + grown}
+        self.log.append("body", "machinery", {"plan": new, "change": {
+            "verb": "align", "part": "architecture",
+            "reason": "the designer made the architecture the body; the chat is part of the world"}}, None)
 
     # --- state, derived from the log ---
 

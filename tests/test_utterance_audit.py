@@ -11,7 +11,7 @@ from agent.bookmark import PRIVATE_TYPES, WORLD_INPUT_TYPES, Bookmark
 from agent.llm import MockLLM
 from agent.loop import Loop
 from agent.prompts import system_prompt
-from agent.specialists import SPEECH, USER_IN
+from agent.specialists import ACTION, PERCEPTION
 
 
 def run(tmp_path, auditor=None, ticks: int = 3):
@@ -22,7 +22,7 @@ def run(tmp_path, auditor=None, ticks: int = 3):
         return auditor(payload) if auditor else {"claims": [], "why": "nothing factual"}
 
     bm = Bookmark(tmp_path / "data")
-    loop = Loop(bm, MockLLM(overrides={"auditor": record}), specialists=(USER_IN, SPEECH))
+    loop = Loop(bm, MockLLM(overrides={"auditor": record}), specialists=(PERCEPTION, ACTION))
     loop.integrity.gate.register("say", lambda args: "said")
     # A first tick, as the start-up tick does, so effectors are on when the message comes:
     # speech hears it once, the tick it arrives (the chat is unreadable afterwards).
@@ -38,7 +38,7 @@ def audits(bm) -> list[dict[str, Any]]:
 
 def test_a_reply_with_no_factual_claim_is_not_marked_unsupported(tmp_path) -> None:
     bm, loop, _ = run(tmp_path)
-    assert audits(bm) and all(a["version"] == 5 and a["verdict"] == "no factual claims" for a in audits(bm))
+    assert audits(bm) and all(a["version"] == 6 and a["verdict"] == "no factual claims" for a in audits(bm))
     loop.close(); bm.close()
 
 
@@ -64,10 +64,10 @@ def test_world_knowledge_is_its_input_and_self_knowledge_what_it_was_given(tmp_p
     assert world and all(e["type"] in WORLD_INPUT_TYPES for e in world)
     assert any(e["type"] == "user_message" and e["payload"]["text"] == "who are you?" for e in world)
     assert len(world) <= config.AUDIT_WORLD_EVENTS
-    # self knowledge: the items in the shared state speech received, and the self module's thoughts
+    # self knowledge: the items in the shared state action received, and the self module's thoughts
     t = max(e["tick"] for e in bm.log if e["type"] == "audit" and e["payload"].get("kind") == "utterance")
     inp = [e for e in bm.log if e["type"] == "specialist_input" and e["tick"] == t
-           and e["payload"]["specialist"] == "speech"][0]
+           and e["payload"]["specialist"] == "action"][0]
     state = bm.log.get(inp["payload"]["broadcast"])
     assert [i["bid"] for i in p["self_knowledge"]["items"]] == state["payload"]["items"]
     assert p["self_knowledge"]["self_thoughts"] == inp["payload"]["own"]["self"]

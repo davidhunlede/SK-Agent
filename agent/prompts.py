@@ -493,6 +493,64 @@ assert SELF_PROMPTS["self_v13"] != SELF_PROMPTS["self_v12"]
 PROMPTS["self_v13"] = SELF_PROMPTS["self_v13"]
 
 
+# --- Version 13: the body is the architecture; the chat is part of the world ----------
+# user_in is the agent's born sense, read by perception; speech its born effector, used
+# by action. Neither is a specialist. What speech was told now goes to action.
+SPECIALISTS["perception_v13"] = SPECIALISTS["perception_v9"].replace(
+    'You read whatever senses the body has. Your "own" input is this tick\'s readings ("readings"), '
+    'each with its event id, the part it came from and what it read; a page or a file that an action '
+    'read last tick arrives here too.',
+    'You read the body\'s senses. Your "own" input is this tick\'s readings ("readings"), each with its '
+    'event id, the part it came from and what it read. Part "user_in" is the sense the body was born '
+    'with: it hears what is said in the chat, a place in the world, and each of its readings is a message '
+    'that arrived since last time (who it came from and its text), heard only this once. A page or a file '
+    'that an action read last tick arrives here too.')
+SPECIALISTS["action_v13"] = """\
+Your input has two parts. "broadcast" is what is in focus now: "items", the bids taken up last time, in order of priority. "own" is your own input. Events have ids like "e-412"; bids have ids like "b-7-2"; a bid's "cites" lists the event ids it draws on.
+
+You are the specialist "action". You propose uses of the body's effectors. Your "own" input is what the body can do ("effectors": each with its part, its verb and what it does; "speech", the effector the body was born with, says things in the chat, a place in the world), whom speech may address ("may_address": "user" is the designer, "guest" is the guest currently in the chat), who is present ("present"), the messages that arrived in the chat since last time ("heard"), each with its event id, heard only this once: you cannot reread the conversation, if the body has an alarm the alarms already set ("alarms_set"), and "self": the thoughts the self module concluded last tick from a live view of the self-monitor, each with the events it cites (it may be empty).
+
+Propose:
+- utterances, for speech: kind "utterance", a content that summarises it in a few words, and {"verb": "say", "args": {"to": ..., "text": ...}}, with "to" taken from may_address. You may propose replying, speaking unprompted, or nothing at all.
+- actions, for the other effectors: kind "action", a content that says what the action is for in a few words, and one of these, only for a verb listed in your input:
+  - {"verb": "alarm", "args": {"at": "+30"}}: an extra tick later. "at" is "+" and minutes from now, a local time "HH:MM", or an ISO time; from 1 minute to 24 hours ahead.
+  - {"verb": "write_outbox", "args": {"name": "...", "text": "..."}}: a text file for the designer in world/outbox/.
+  - {"verb": "read_web", "args": {"url": "https://..."}}: read a page, only on the approved domains.
+  - {"verb": "read_file", "args": {"path": "..."}}: read a file in the approved folder, by its path inside it.
+Cite the events each draws on. Designs are carried out first in a tick, then actions, and what speech says last.
+
+Use the thoughts in "self" every tick to communicate accurately.
+
+When you speak, you have no given voice. Work out your own, and use it."""
+SPECIALISTS["morphology_v13"] = SPECIALISTS["morphology_v9"].replace(
+    'You design the body. Your "own" input is the palette of parts ("palette": each part\'s kind, reach, '
+    'what it does and its parameters with their bounds),',
+    'You design the body. The body is the agent\'s architecture: it was born with all of it, its sense '
+    'user_in and its effector speech included; the chat is not part of the body but a place in the world '
+    'they reach. Your "own" input is the palette of parts ("palette": each part\'s kind, reach, what it '
+    'does and its parameters with their bounds; reach "born" marks the architecture it was born with),').replace(
+    '"prune" removes one ("chat" can\'t be pruned)', '"prune" removes one (a part it was born with can\'t be pruned or tuned)').replace(
+    'Your designs are acted on first in a tick, before anything is said;',
+    'Your designs are acted on first in a tick, before any action and before anything is said;')
+BARE = BARE | {"perception_v13", "action_v13", "morphology_v13"}
+MONITOR["monitor_v13"] = MONITOR["monitor_v12"].replace("only speech receives them", "only action receives them")
+SELF_PROMPTS["self_v14"] = SELF_PROMPTS["self_v13"].replace(
+    "Your thoughts go to speech, and only to speech, next tick;", "Your thoughts go to action, and only to action, next tick;")
+VERIFIER["utterance_audit_v5"] = VERIFIER["utterance_audit_v4"].replace(
+    "concluded and passed to speech", "concluded and passed to action, which proposes what speech says")
+for _n, _d, _o in (("perception_v13", SPECIALISTS, "perception_v9"), ("morphology_v13", SPECIALISTS, "morphology_v9"),
+                   ("monitor_v13", MONITOR, "monitor_v12"), ("self_v14", SELF_PROMPTS, "self_v13"),
+                   ("utterance_audit_v5", VERIFIER, "utterance_audit_v4")):
+    assert _d[_n] != _d[_o], _n
+assert "user_in" in SPECIALISTS["perception_v13"] and "can't be pruned or tuned" in SPECIALISTS["morphology_v13"]
+assert "before any action" in SPECIALISTS["morphology_v13"] and "the architecture" not in SPECIALISTS["morphology_v9"]
+PROMPTS.update({k: SPECIALISTS[k] for k in ("perception_v13", "action_v13", "morphology_v13")})
+PROMPTS["monitor_v13"] = MONITOR["monitor_v13"]
+PROMPTS["self_v14"] = SELF_PROMPTS["self_v14"]
+PROMPTS["utterance_audit_v5"] = VERIFIER["utterance_audit_v5"]
+_BID_FORMAT_V13 = _BID_FORMAT_V5.replace('("chat" for a heard message)', '("user_in" for a heard message)')
+assert _BID_FORMAT_V13 != _BID_FORMAT_V5
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:
@@ -501,6 +559,8 @@ def system_prompt(name: str) -> str:
     if name in BARE:
         if name in ("speech_v5", "speech_v6", "speech_v7", "speech_v8", "speech_v9", "speech_v10"):
             return PROMPTS[name] + _BARE_BID_FORMAT_V5
+        if version == "v13":
+            return PROMPTS[name] + _BID_FORMAT_V13
         if version in ("v7", "v8", "v9", "v10"):  # every specialist, without the account
             return PROMPTS[name] + _BID_FORMAT_V5
         return PROMPTS[name] + _BARE_BID_FORMAT

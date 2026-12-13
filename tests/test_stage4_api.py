@@ -189,9 +189,9 @@ async def test_the_request_carries_the_key_from_the_file(tmp_path: Path, monkeyp
 async def test_each_role_gets_its_model_effort_schema_and_prompt() -> None:
     api = FakeAPI()
     llm = AnthropicLLM(client=client_for(api))
-    payload = {"broadcast": {"items": [], "slot": None}, "own": {"messages": [
-        {"event": "e-3", "from": "user", "text": "hello"}]}}
-    res = await llm.call("specialist:user_in", "user_in_v2", payload, SpecialistOut)
+    payload = {"broadcast": {"items": [], "slot": None}, "own": {"readings": [
+        {"event": "e-3", "part": "user_in", "reading": {"from": "user", "text": "hello"}}]}}
+    res = await llm.call("specialist:perception", "perception_v13", payload, SpecialistOut)
     assert isinstance(res.output, SpecialistOut) and res.output.bids
     assert res.usage.input_tokens == 100 and res.usage.output_tokens == 25 and res.usage.latency_ms >= 0
 
@@ -201,7 +201,7 @@ async def test_each_role_gets_its_model_effort_schema_and_prompt() -> None:
     assert body["output_config"]["effort"] == "low"
     fmt = body["output_config"]["format"]  # effort and the schema travel together
     assert fmt["type"] == "json_schema" and "bids" in fmt["schema"]["properties"]
-    assert PROMPTS["user_in_v2"] in (body["system"] if isinstance(body["system"], str) else body["system"][0]["text"])
+    assert PROMPTS["perception_v13"] in (body["system"] if isinstance(body["system"], str) else body["system"][0]["text"])
     assert payload_of(body) == payload
     for banned in ("temperature", "top_p", "top_k", "thinking"):
         assert banned not in body
@@ -214,7 +214,7 @@ async def test_each_role_gets_its_model_effort_schema_and_prompt() -> None:
 
 
 def test_role_settings_follow_config() -> None:
-    assert role_settings("specialist:speech").model == config.SPECIALIST_MODEL
+    assert role_settings("specialist:action").model == config.SPECIALIST_MODEL
     assert role_settings("regulator").model == config.REGULATOR_MODEL
     assert role_settings("verifier").model == config.VERIFIER_MODEL
     assert role_settings("monitor").model == config.MONITOR_MODEL

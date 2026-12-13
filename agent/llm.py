@@ -52,27 +52,6 @@ def _unit(*parts: Any) -> float:
     return int.from_bytes(digest[:8], "big") / 2**64
 
 
-def mock_user_in(payload: dict[str, Any]) -> dict[str, Any]:
-    bids = []
-    for m in payload["own"]["messages"][-2:]:
-        bids.append({"kind": "percept", "part": "chat",
-                     "content": f"{m['from']} said: {m['text']}", "cites": [m["event"]]})
-    return {"bids": bids}
-
-
-def mock_speech(payload: dict[str, Any]) -> dict[str, Any]:
-    """Answers the latest message heard this tick, if any."""
-    heard = payload["own"]["heard"]
-    if not heard:
-        return {"bids": []}
-    last = heard[-1]
-    to = "user" if last["from"] == "user" else "guest"
-    text = f"I heard: \"{last['text'][:80]}\""
-    return {"bids": [{"kind": "utterance", "content": f"Answer {last['from']}.",
-                      "action": {"verb": "say", "args": {"to": to, "text": text}},
-                      "cites": [last["event"]]}]}
-
-
 def mock_social(payload: dict[str, Any]) -> dict[str, Any]:
     own = payload["own"]
     others = [p for p in own["present"] if p != "user"]
@@ -85,8 +64,13 @@ def mock_social(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def mock_perception(payload: dict[str, Any]) -> dict[str, Any]:
+    """What user_in heard becomes "<who> said: <text>"; other readings are passed on."""
     bids = []
-    for r in payload["own"]["readings"][:2]:
+    readings = payload["own"]["readings"]
+    for r in [r for r in readings if r["part"] == "user_in"][-2:]:
+        bids.append({"kind": "percept", "part": "user_in",
+                     "content": f"{r['reading']['from']} said: {r['reading']['text']}", "cites": [r["event"]]})
+    for r in [r for r in readings if r["part"] != "user_in"][:2]:
         text = json.dumps(r["reading"], sort_keys=True)[:100]
         bids.append({"kind": "percept", "part": r["part"], "content": f"{r['part']} reads {text}",
                      "cites": [r["event"]]})
@@ -94,18 +78,26 @@ def mock_perception(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def mock_action(payload: dict[str, Any]) -> dict[str, Any]:
-    """Sets an alarm when it has one and none is set; otherwise writes a note."""
-    verbs = {e["verb"] for e in payload["own"]["effectors"]}
-    if "alarm" in verbs and not payload["own"].get("alarms_set"):
-        return {"bids": [{"kind": "action", "content": "Set an alarm in an hour.",
-                          "action": {"verb": "alarm", "args": {"at": "+60"}}, "cites": []}]}
-    if "write_outbox" in verbs:
+    """Answers the latest message heard this tick, through speech; sets an alarm when it
+    has one and none is set; otherwise writes a note when it has an outbox."""
+    own = payload["own"]
+    bids = []
+    if own.get("heard"):
+        last = own["heard"][-1]
+        to = "user" if last["from"] == "user" else "guest"
+        bids.append({"kind": "utterance", "content": f"Answer {last['from']}.",
+                     "action": {"verb": "say", "args": {"to": to, "text": f"I heard: \"{last['text'][:80]}\""}},
+                     "cites": [last["event"]]})
+    verbs = {e["verb"] for e in own["effectors"]}
+    if "alarm" in verbs and not own.get("alarms_set"):
+        bids.append({"kind": "action", "content": "Set an alarm in an hour.",
+                     "action": {"verb": "alarm", "args": {"at": "+60"}}, "cites": []})
+    elif "write_outbox" in verbs:
         items = payload["broadcast"]["items"]
         text = "; ".join(i["content"] for i in items)[:200] or "Nothing in focus."
-        return {"bids": [{"kind": "action", "content": "Write a note for the designer.",
-                          "action": {"verb": "write_outbox", "args": {"name": "note", "text": text}},
-                          "cites": []}]}
-    return {"bids": []}
+        bids.append({"kind": "action", "content": "Write a note for the designer.",
+                     "action": {"verb": "write_outbox", "args": {"name": "note", "text": text}}, "cites": []})
+    return {"bids": bids}
 
 
 def mock_morphology(payload: dict[str, Any]) -> dict[str, Any]:
@@ -226,8 +218,6 @@ def mock_self(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 DEFAULT_BEHAVIOURS: dict[str, Behaviour] = {
-    "specialist:user_in": mock_user_in,
-    "specialist:speech": mock_speech,
     "specialist:social": mock_social,
     "specialist:perception": mock_perception,
     "specialist:action": mock_action,

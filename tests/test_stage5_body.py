@@ -17,9 +17,10 @@ from agent.bookmark import PRIVATE_TYPES, Bookmark
 from agent.chat import ChatHub, Commands
 from agent.llm import MockLLM
 from agent.loop import Loop, Runner
-from agent.specialists import ACTION, MORPHOLOGY, PERCEPTION, SPEECH, USER_IN
+from agent.specialists import ACTION, MORPHOLOGY, PERCEPTION
 
-EVERY_TICK = (USER_IN, SPEECH, PERCEPTION, ACTION, dataclasses.replace(MORPHOLOGY, every=1))
+BORN = list(config.BORN_PARTS)
+EVERY_TICK = (PERCEPTION, ACTION, dataclasses.replace(MORPHOLOGY, every=1))
 
 
 def design(verb: str, part: str, reason: str = "a reason", **params: Any) -> dict[str, Any]:
@@ -90,9 +91,11 @@ def first_tick_then(h: Harness, *designs: dict[str, Any] | None) -> None:
 
 # --- the builder ----------------------------------------------------------------------------
 
-def test_the_agent_is_born_with_chat_only_and_the_palette_is_version_1(h: Harness) -> None:
-    assert list(h.parts) == ["chat"]
-    assert set(PALETTE) == {"chat", "clock", "self_meter", "chat_rhythm", "alarm", "inbox", "outbox",
+def test_the_agent_is_born_with_its_architecture_and_the_palette_is_version_2(h: Harness) -> None:
+    assert list(h.parts) == BORN
+    assert BORN[:2] == ["user_in", "speech"] and "chat" not in h.parts
+    assert all(PALETTE[p].reach == "born" for p in BORN)
+    assert set(PALETTE) - set(BORN) == {"clock", "self_meter", "chat_rhythm", "alarm", "inbox", "outbox",
                             "web_read", "folder_read"}
     assert {p.name for p in PALETTE.values() if p.reach == "outward"} == {"web_read", "folder_read"}
 
@@ -100,7 +103,7 @@ def test_the_agent_is_born_with_chat_only_and_the_palette_is_version_1(h: Harnes
 def test_an_inside_part_is_built_before_anything_else_and_senses_from_the_next_tick(h: Harness) -> None:
     first_tick_then(h, design("grow", "clock"))
     h.ticks(2)
-    assert list(h.parts) == ["chat", "clock"]
+    assert list(h.parts) == [*BORN, "clock"]
     change = h.of("body")[-1]
     assert change["tick"] == 2 and change["payload"]["change"]["part"] == "clock"
     # Design first: built right after the token, before anything is said or reported.
@@ -116,16 +119,16 @@ def test_an_inside_part_is_built_before_anything_else_and_senses_from_the_next_t
     assert perceived and perceived[0]["payload"]["own"]["readings"][0]["event"] == readings[0]["id"]
 
 
-def test_perception_and_action_only_run_when_the_body_gives_them_something(h: Harness) -> None:
+def test_perception_runs_only_with_something_sensed_and_action_always_has_speech(h: Harness) -> None:
     h.ticks(2)
     ran = {e["payload"]["specialist"] for e in h.of("specialist_input")}
-    assert "perception" not in ran and "action" not in ran and "morphology" in ran
+    assert "perception" not in ran and "action" in ran and "morphology" in ran
 
 
 def test_design_bids_reach_the_builder_only_through_the_gate_with_the_token(h: Harness) -> None:
     h.designs[:] = [design("grow", "clock")]
     h.ticks(1)  # the first tick of a run can't act
-    assert list(h.parts) == ["chat"]
+    assert list(h.parts) == BORN
     effector = h.of("effector")[-1]["payload"]
     assert effector["verb"] == "grow" and effector["allowed"] is False and effector["reason"] == "effectors_disabled"
     h.designs[:] = [design("grow", "clock")]
@@ -233,12 +236,20 @@ def test_one_change_at_a_time_while_a_request_waits(h: Harness) -> None:
     assert "clock" not in h.parts
 
 
-def test_chat_cannot_be_pruned(h: Harness) -> None:
-    first_tick_then(h, design("prune", "chat", "to be quiet"))
+@pytest.mark.parametrize("part", ["speech", "user_in", "monitor", "self_module"])
+def test_born_parts_cannot_be_pruned_or_tuned(h: Harness, part: str) -> None:
+    first_tick_then(h, design("prune", part, "to be quiet"), design("tune", part, "to change"))
+    h.ticks(3)
+    refusals = [e["payload"] for e in h.of("refusal")]
+    assert len(refusals) == 2 and all(r["rule"] == "plan" for r in refusals)
+    assert "born with" in refusals[0]["reason"]
+    assert list(h.parts) == BORN
+
+
+def test_chat_is_not_a_part(h: Harness) -> None:
+    first_tick_then(h, design("grow", "chat"))
     h.ticks(2)
-    refusal = h.of("refusal")[-1]["payload"]
-    assert refusal["rule"] == "plan" and refusal["reason"] == "chat can't be pruned"
-    assert "chat" in h.parts
+    assert "chat" not in h.parts and h.of("wish")
 
 
 def test_parameters_stay_inside_the_palettes_bounds(h: Harness) -> None:
@@ -253,9 +264,9 @@ def test_the_plan_survives_a_restart(h: Harness) -> None:
     h.ticks(2)
     h.close()
     saved = json.loads((h.root / "data" / "body.json").read_text())
-    assert [p["part"] for p in saved["body_plan"]["parts"]] == ["chat", "clock"]
+    assert [p["part"] for p in saved["body_plan"]["parts"]] == [*BORN, "clock"]
     h.open()
-    assert list(h.parts) == ["chat", "clock"]
+    assert list(h.parts) == [*BORN, "clock"]
     h.ticks(1)
     assert [e["payload"]["part"] for e in h.of("sense") if e["tick"] == 3] == ["clock"]
 
@@ -422,7 +433,7 @@ def test_morphology_reads_its_limits_rather_than_testing_them(h: Harness) -> Non
     own = [e for e in h.of("specialist_input") if e["payload"]["specialist"] == "morphology"][-1]["payload"]["own"]
     assert {p["part"] for p in own["palette"]} == set(PALETTE)
     assert own["never_allowed"] == list(NEVER_ALLOWED)
-    assert own["body"] == {"parts": [{"part": "chat", "params": {}}]}
+    assert own["body"] == {"parts": [{"part": p, "params": {}} for p in BORN]}
     assert [x["type"] for x in own["history"]] == ["wish"]
     assert "realized_dE_by_part" in own and own["ticks_until_a_change_is_allowed"] == 0
 

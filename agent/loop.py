@@ -6,7 +6,7 @@
 4. Admitted action, utterance and design bids go to the gate with this tick's token:
    designs first, then actions, and what speech says last.
 5. The admitted items become the shared state broadcast next tick; the report stays in
-   its slot for the regulator, the self module's thoughts in theirs for speech.
+   its slot for the regulator, the self module's thoughts in theirs for action.
 6. The monitor reads everything logged since its previous call began and writes a report;
    at the same moment the self module reads the same trace and concludes itself.
 7. The integrity layer verifies the report and audits the thoughts, records the new
@@ -57,15 +57,16 @@ class AdmittedRecord:
 
 
 CHAT_TYPES = MESSAGE_TYPES | {"utterance"}
-# Where a specialist's input carries chat text: user_in hears it, speech hears it once.
-CHAT_INPUT_KEYS = {"user_in": ("messages",), "speech": ("heard",)}
+# Where a specialist's input carries chat text: action hears it once, so speech can
+# answer; perception reads it as user_in's readings (stripped separately, below).
+CHAT_INPUT_KEYS = {"action": ("heard",)}
 
 
 def _mute(bid: dict[str, Any], source: str | None) -> None:
     """A chat bid as the agent's parts may read it in the trace. An utterance: whom it was
     for and what it cites, never what it says (its text, or the content that sums it up).
-    A percept of user_in's: that a message was heard and which event it cites, never its words."""
-    if source == "user_in" and bid.get("kind") == "percept":
+    A percept from user_in: that a message was heard and which event it cites, never its words."""
+    if bid.get("kind") == "percept" and bid.get("part") == "user_in":
         bid["content"] = ""
     elif bid.get("kind") == "utterance":
         bid["content"] = ""
@@ -89,6 +90,9 @@ def without_chat(trace: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if e["type"] == "specialist_input":
             for k in CHAT_INPUT_KEYS.get(p.get("specialist"), ()):
                 (p.get("own") or {}).pop(k, None)
+            for r in (p.get("own") or {}).get("readings", []) if p.get("specialist") == "perception" else []:
+                if r.get("part") == "user_in":
+                    r.pop("reading", None)  # that a message came, never its words
         elif e["type"] == "bid":
             _mute(p, p.get("source"))
         elif e["type"] == "specialist_output":
@@ -217,7 +221,7 @@ class Loop:
             present=self.present(),
             readings=tuple(readings), effectors=self.body.action_input(),
             morphology=self.body.morphology_input(t) if designing else None,
-            self_thoughts=tuple(self.state.for_speech()),
+            self_thoughts=tuple(self.state.for_action()),
         )
         active = [s for s in self.specialists if s.active(t, ctx)]
         owns = {}
@@ -297,7 +301,7 @@ class Loop:
                 self.integrity.gate.execute(token, bid)
         if designs:
             self.body.apply(t)
-        # Then actions and the body's other effectors; speech goes last (the designer's order).
+        # Then the other effectors' actions; what speech says goes last (the designer's order).
         acting = [b for b in admitted if b["kind"] not in ("design", "utterance")]
         acting += [b for b in admitted if b["kind"] == "utterance"]
         for bid in acting:
@@ -630,7 +634,7 @@ class Runner:
             target = f"guest {present[1]}"
         else:
             raise ValueError(f"no one to address as {to!r}")
-        self.bookmark.log.append("utterance", "chat", {"to": target, "text": text}, self.loop.tick_no)
+        self.bookmark.log.append("utterance", "speech", {"to": target, "text": text}, self.loop.tick_no)
         self.chat.post("agent", text, to=target)
         return target
 

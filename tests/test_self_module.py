@@ -39,15 +39,15 @@ def test_no_specialist_ever_sees_a_report(tmp_path: Path) -> None:
     loop.close(); bm.close()
 
 
-def test_only_speech_receives_the_thoughts_and_no_one_sees_the_monitor_reading(tmp_path: Path) -> None:
+def test_only_action_receives_the_thoughts_and_no_one_sees_the_monitor_reading(tmp_path: Path) -> None:
     bm, llm, loop = run(tmp_path)
     spec_calls = [c for c in llm.calls if c.role.startswith("specialist:")]
     for c in spec_calls:
         assert set(c.payload["broadcast"]) == {"items"}  # no slot: neither report nor reading
-        assert ("self" in c.payload["own"]) == (c.role == "specialist:speech")
+        assert ("self" in c.payload["own"]) == (c.role == "specialist:action")
     thoughts = {e["id"]: e["payload"]["thoughts"] for e in bm.log if e["type"] == "self_thoughts"}
     assert thoughts
-    speech = [c for c in spec_calls if c.role == "specialist:speech" and c.payload["own"]["self"]]
+    speech = [c for c in spec_calls if c.role == "specialist:action" and c.payload["own"]["self"]]
     assert speech and all(c.payload["own"]["self"] in thoughts.values() for c in speech)
     loop.close(); bm.close()
 
@@ -114,8 +114,8 @@ def test_the_instructions_say_what_each_part_now_receives() -> None:
     from agent.monitor import PROMPT as MONITOR_PROMPT
     for s in STAGE_5:
         text = system_prompt(s.prompt)
-        assert "latest report" not in text and "live view of the self-monitor" not in text or s.name == "speech", s.name
-    assert '"self"' in system_prompt("speech_v9") and "communicate accurately" in system_prompt("speech_v9")
+        assert "latest report" not in text and "live view of the self-monitor" not in text or s.name == "action", s.name
+    assert '"self"' in system_prompt("action_v13") and "communicate accurately" in system_prompt("action_v13")
     assert "self module" in system_prompt(MONITOR_PROMPT)
     text = system_prompt(SELF_PROMPT)
     assert "no given voice" in text.lower() or "voice" in text

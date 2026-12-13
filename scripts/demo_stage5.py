@@ -18,7 +18,7 @@ from agent import config  # noqa: E402
 from agent.bookmark import Bookmark  # noqa: E402
 from agent.llm import MockLLM  # noqa: E402
 from agent.loop import Loop  # noqa: E402
-from agent.specialists import ACTION, MORPHOLOGY, PERCEPTION, SPEECH, USER_IN  # noqa: E402
+from agent.specialists import ACTION, MORPHOLOGY, PERCEPTION  # noqa: E402
 
 
 def design(verb, part, reason, **params):
@@ -33,7 +33,7 @@ def main() -> None:
     designs = [None,
                design("grow", "clock", "to know when things happen"),
                design("grow", "chat_rhythm", "to notice how the designer writes"),   # too soon
-               design("prune", "chat", "to be quiet"),
+               design("prune", "speech", "to be quiet"),
                design("grow", "shell", "to run things"),
                design("grow", "telescope", "to see further"),
                design("grow", "outbox", "to leave notes"),
@@ -44,13 +44,13 @@ def main() -> None:
     nxt = lambda q: q.pop(0) if q else None
     llm = MockLLM(overrides={
         "specialist:morphology": lambda p: {"bids": [d] if (d := nxt(designs)) else []},
-        "specialist:action": lambda p: {"bids": [a] if (a := nxt(actions)) else []},
+        "specialist:action": lambda p: {"bids": [a] if "write_outbox" in json.dumps(p["own"]) and (a := nxt(actions)) else []},
         "regulator": lambda p: {"scores": [{"bid_id": b["id"], "priority": 1.0 if b["kind"] in ("design", "action") else 0.1,
                                             "predicted_dE": 0.0, "why": "demo"} for b in p["bids"]]},
     })
     bm = Bookmark(root / "data")
     posts: list[str] = []
-    loop = Loop(bm, llm, specialists=(USER_IN, SPEECH, PERCEPTION, ACTION, dataclasses.replace(MORPHOLOGY, every=1)),
+    loop = Loop(bm, llm, specialists=(PERCEPTION, ACTION, dataclasses.replace(MORPHOLOGY, every=1)),
                 world_dir=root / "world", notify=posts.append, watchdog_seconds=30)
 
     def show(since: int) -> int:

@@ -2,17 +2,18 @@
 returning up to MAX_BIDS_PER_SPECIALIST bids. Components never touch files, the
 log or the body. No specialist recalls the agent's past: `memory` was removed.
 
-Own inputs:
-- `user_in` hears the chat: the messages that arrived since the last tick.
-- `speech` gets who it may address and the recent exchange, so it can answer in
-  the tick a message arrives. Messages are input from the world, not another
-  specialist's output, so the bottleneck (invariant 1) is untouched.
-- `social` gets who is present and the recent exchange.
+The agent's body is its architecture. `user_in` is its born sense and `speech` its
+born effector; neither is a specialist (the designer's choice). The chat is part of
+the world: user_in hears it, speech says things in it.
 
-- `perception` gets this tick's readings from the body's senses, and what an
-  action read last tick (a web page, a file). It runs only when there are some.
-- `action` gets the effectors the body has besides speech, and the alarms set.
-  It runs only when the body has such a part.
+Own inputs:
+- `social` gets who is present (it cannot read the chat).
+- `perception` gets this tick's readings from the senses: what user_in heard (each
+  new message, once), the grown senses' readings, and what an action read last
+  tick (a web page, a file). It runs only when there are some.
+- `action` gets the effectors, speech included, with whom speech may address; the
+  messages user_in heard this tick (once, so a reply can come in the same tick);
+  the alarms set; and the self module's thoughts, which no other part receives.
 - `morphology` gets the palette, the never-allowed list, the body plan, realized
   dE per part, and past requests, refusals, declines and wishes. It runs every
   MORPHOLOGY_EVERY ticks.
@@ -41,9 +42,9 @@ class GatherContext:
     heard: tuple[dict[str, Any], ...] = ()  # messages since the last tick
     present: tuple[str, ...] = ("user",)  # "user" and any guest in the chat
     readings: tuple[dict[str, Any], ...] = ()  # sense events for perception
-    effectors: dict[str, Any] | None = None  # for action: what the body can do besides speak
+    effectors: dict[str, Any] | None = None  # for action: what the body can do, speech included
     morphology: dict[str, Any] | None = None  # for morphology: palette, plan, history
-    self_thoughts: tuple[dict[str, Any], ...] = ()  # for speech only: the self module's slot
+    self_thoughts: tuple[dict[str, Any], ...] = ()  # for action only: the self module's slot
 
 
 @dataclass(frozen=True)
@@ -64,41 +65,34 @@ def gather_social(ctx: GatherContext) -> dict[str, Any]:
     return {"present": list(ctx.present)}  # the chat is unreadable to the agent
 
 
-def gather_user_in(ctx: GatherContext) -> dict[str, Any]:
-    return {"messages": list(ctx.heard)}
-
-
-def gather_speech(ctx: GatherContext) -> dict[str, Any]:
-    may_address = ["user"] + (["guest"] if len(ctx.present) > 1 else [])
-    # The chat is unreadable to the agent: no recent exchange, only what arrived this tick, heard once.
-    return {"may_address": may_address, "present": list(ctx.present), "heard": list(ctx.heard),
-            "self": list(ctx.self_thoughts)}
-
-
 def gather_perception(ctx: GatherContext) -> dict[str, Any]:
-    return {"readings": [{"event": e["id"], "part": e["payload"]["part"], "reading": e["payload"]["reading"]}
-                         for e in ctx.readings]}
+    """The senses' readings; user_in's are the messages heard this tick, each once."""
+    heard = [{"event": m["event"], "part": "user_in", "reading": {"from": m["from"], "text": m["text"]}}
+             for m in ctx.heard]
+    return {"readings": heard + [{"event": e["id"], "part": e["payload"]["part"], "reading": e["payload"]["reading"]}
+                                 for e in ctx.readings]}
 
 
 def gather_action(ctx: GatherContext) -> dict[str, Any]:
-    return dict(ctx.effectors or {})
+    """The effectors, speech included. The chat is unreadable to the agent: action
+    hears what came this tick, once, so speech can answer it."""
+    may_address = ["user"] + (["guest"] if len(ctx.present) > 1 else [])
+    return {**dict(ctx.effectors or {}), "may_address": may_address, "present": list(ctx.present),
+            "heard": list(ctx.heard), "self": list(ctx.self_thoughts)}
 
 
 def gather_morphology(ctx: GatherContext) -> dict[str, Any]:
     return dict(ctx.morphology or {})
 
 
-USER_IN = Specialist("user_in", "user_in_v9", gather_user_in)
-SPEECH = Specialist("speech", "speech_v10", gather_speech)
 SOCIAL = Specialist("social", "social_v10", gather_social)
-PERCEPTION = Specialist("perception", "perception_v9", gather_perception,
-                        wants=lambda ctx: bool(ctx.readings))
-ACTION = Specialist("action", "action_v9", gather_action,
-                    wants=lambda ctx: bool((ctx.effectors or {}).get("effectors")))
-MORPHOLOGY = Specialist("morphology", "morphology_v9", gather_morphology, every=config.MORPHOLOGY_EVERY)
+PERCEPTION = Specialist("perception", "perception_v13", gather_perception,
+                        wants=lambda ctx: bool(ctx.readings or ctx.heard))
+ACTION = Specialist("action", "action_v13", gather_action)  # speech is always there
+MORPHOLOGY = Specialist("morphology", "morphology_v13", gather_morphology, every=config.MORPHOLOGY_EVERY)
 STAGE_2: tuple[Specialist, ...] = (SOCIAL,)
-STAGE_3: tuple[Specialist, ...] = (USER_IN, SPEECH, SOCIAL)
-STAGE_5: tuple[Specialist, ...] = (USER_IN, SPEECH, SOCIAL, PERCEPTION, ACTION, MORPHOLOGY)
+STAGE_3: tuple[Specialist, ...] = (SOCIAL, PERCEPTION, ACTION)  # hearing and speaking
+STAGE_5: tuple[Specialist, ...] = (SOCIAL, PERCEPTION, ACTION, MORPHOLOGY)
 
 
 def own_input_record(name: str, own: dict[str, Any]) -> dict[str, Any]:

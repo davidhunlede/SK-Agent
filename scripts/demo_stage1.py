@@ -14,7 +14,7 @@ from agent.integrity import Integrity
 
 
 def bid(tick: int, text: str) -> dict:
-    return {"id": f"b-{tick}-1", "source": "speech", "part": None, "kind": "utterance",
+    return {"id": f"b-{tick}-1", "source": "action", "part": None, "kind": "utterance",
             "content": text, "action": {"verb": "say", "args": {"to": "user", "text": text}}, "cites": []}
 
 

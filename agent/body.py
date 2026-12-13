@@ -1,11 +1,13 @@
 """The body: a plan (data) grown from a fixed palette of parts (CLAUDE.md, The body).
 
-The agent is born with `chat`. `morphology` proposes design bids (grow, prune,
+The agent is born with its architecture: its sense `user_in`, its effector `speech`
+and its specialists, regulator, monitor and self module. The chat is part of the
+world. `morphology` proposes design bids (grow, prune,
 tune); admitted ones reach the builder here through the effector gate, with the
 tick's token. The builder:
 - refuses what is never allowed (invariant 13), at request time and again when an
   approved change is built, so an approval can't let one through;
-- refuses parameters outside the palette's bounds, pruning `chat`, a second change
+- refuses parameters outside the palette's bounds, pruning or tuning a born part, a second change
   within BODY_CHANGE_MIN_TICKS of the last, and a change while one is pending;
 - logs a request for a part not in the palette as a wish;
 - builds inside parts at the end of the tick, and posts outward parts in the chat
@@ -59,9 +61,22 @@ class PartSpec:
     verb: str | None = None  # the effector verb it adds, if any
 
 
-PALETTE_VERSION = 1
+PALETTE_VERSION = 2  # the designer's: the body is the architecture; the chat is the world
 PALETTE: dict[str, PartSpec] = {p.name: p for p in (
-    PartSpec("chat", "sense + act", "born", "Hears my messages, speaks in the chat", verb="say"),
+    # Born with it: its architecture. None can be grown again, pruned or tuned.
+    PartSpec("user_in", "sense", "born", "Hears what is said to it in the chat, a place in the world"),
+    PartSpec("speech", "act", "born", "Says things in the chat, a place in the world", verb="say"),
+    PartSpec("social", "architecture", "born", "A specialist: keeps track of who is present"),
+    PartSpec("perception", "architecture", "born", "A specialist: reads the senses, user_in included"),
+    PartSpec("action", "architecture", "born", "A specialist: proposes uses of the effectors, speech included"),
+    PartSpec("morphology", "architecture", "born", "A specialist: designs the body"),
+    PartSpec("regulator", "architecture", "born",
+             "Orders every bid by priority, scoring each with and without the monitor's report"),
+    PartSpec("monitor", "architecture", "born",
+             "Reads each tick's trace and writes a report that only the regulator reads"),
+    PartSpec("self_module", "architecture", "born",
+             "Reads the monitor's trace and concludes itself in 4 thoughts, which action receives"),
+    # Grown from the palette.
     PartSpec("clock", "sense", "inside",
              "Time of day, time since my last message, time since its last tick"),
     PartSpec("self_meter", "sense", "inside", "Its own token use, call latency, ticks today and budget left",
@@ -323,13 +338,15 @@ class Body:
                 raise Refused("palette", f"{part} is not in the palette")
             raise Refused("plan", f"the body has no part {part!r}")
         spec = PALETTE[part]
+        if verb == "tune" and spec.reach == "born":
+            raise Refused("plan", f"{part} is part of the architecture it was born with and has nothing to tune")
         if verb == "grow":
             if part in have:
                 raise Refused("plan", f"the body already has {part}")
             new = full_params(spec, params)
         elif verb == "prune":
-            if part == "chat":
-                raise Refused("plan", "chat can't be pruned")
+            if spec.reach == "born":
+                raise Refused("plan", f"{part} is part of the architecture it was born with and can't be pruned")
             if part not in have:
                 raise Refused("plan", f"the body has no part {part!r}")
             new = {}
@@ -636,7 +653,7 @@ class Body:
         offer = []
         for part, params in parts.items():
             spec = PALETTE[part]
-            if spec.verb and spec.verb != "say":
+            if spec.verb:
                 offer.append({"part": part, "verb": spec.verb, "does": spec.does,
                               **({"domains": params["domains"]} if part == "web_read" else {}),
                               **({"folder": params["folder"]} if part == "folder_read" else {})})
@@ -715,7 +732,7 @@ def summarize_body(body: Body) -> str:
     lines.append("History:")
     hist = body._events("body")
     lines += [f"  t{e['tick']}: {e['payload']['change']['verb']} {e['payload']['change']['part']}" for e in hist] \
-        or ["  (born with chat; no changes yet)"]
+        or ["  (born with its architecture; no changes yet)"]
     pend = body.pending()
     lines.append("Pending requests:")
     lines += [f"  {r['request']}: {r['verb']} {r['part']} {json.dumps(r['params'])} — \"{r['reason']}\""

@@ -63,7 +63,7 @@ def _floor_targets(bids: list[dict[str, Any]], scores: tuple[Score, ...], heard:
     """Which bids the chat floor lifts: the best-scored percept of a heard message,
     and the best-scored reply (an utterance citing a message heard this tick).
     At most one of each, so at least one slot is always left to compete for."""
-    percepts = [i for i, b in enumerate(bids) if b["source"] == "user_in"]
+    percepts = [i for i, b in enumerate(bids) if b["kind"] == "percept" and b.get("part") == "user_in"]
     replies = [i for i, b in enumerate(bids)
                if b["kind"] == "utterance" and heard.intersection(b.get("cites") or [])]
     lifted = set()

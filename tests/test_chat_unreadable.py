@@ -11,7 +11,7 @@ from agent.bookmark import Bookmark
 from agent.llm import MockLLM
 from agent.loop import CHAT_TYPES, Loop
 from agent.prompts import system_prompt
-from agent.specialists import SOCIAL, SPEECH
+from agent.specialists import ACTION, PERCEPTION, SOCIAL
 
 SECRET = "the-word-is-heliotrope"
 
@@ -37,11 +37,15 @@ def test_no_part_rereads_the_conversation(tmp_path: Path) -> None:
     loop.close(); bm.close()
 
 
-def test_speech_hears_each_message_once_and_answers_it(tmp_path: Path) -> None:
+def test_each_message_is_heard_once_and_answered(tmp_path: Path) -> None:
     bm, llm, loop = run(tmp_path)
-    speech = [c for c in llm.calls if c.role == "specialist:speech"]
-    heard = [c for c in speech if any(m["text"] == SECRET for m in c.payload["own"]["heard"])]
+    action = [c for c in llm.calls if c.role == "specialist:action"]
+    heard = [c for c in action if any(m["text"] == SECRET for m in c.payload["own"]["heard"])]
     assert len(heard) == 1  # once, the tick it arrived
+    perception = [c for c in llm.calls if c.role == "specialist:perception"]
+    read = [c for c in perception if any(r["part"] == "user_in" and r["reading"]["text"] == SECRET
+                                         for r in c.payload["own"]["readings"])]
+    assert len(read) == 1  # user_in's reading, once
     said = [e for e in bm.log if e["type"] == "effector" and e["payload"]["verb"] == "say" and e["payload"]["allowed"]]
     assert said  # and it could answer
     loop.close(); bm.close()
@@ -54,7 +58,9 @@ def test_the_monitor_and_the_self_module_cannot_read_the_chat(tmp_path: Path) ->
             assert not [e for e in c.payload["trace"] if e["type"] in CHAT_TYPES]
             for e in c.payload["trace"]:
                 if e["type"] == "specialist_input":
-                    assert "messages" not in e["payload"]["own"] and "heard" not in e["payload"]["own"]
+                    assert "heard" not in e["payload"]["own"]
+                    assert all("reading" not in r for r in e["payload"]["own"].get("readings", [])
+                               if r.get("part") == "user_in")
     loop.close(); bm.close()
 
 
@@ -67,8 +73,9 @@ def test_the_chat_is_still_logged_for_the_machinery_and_me(tmp_path: Path) -> No
 def test_the_instructions_say_so() -> None:
     from agent.monitor import PROMPT as MONITOR_PROMPT
     from agent.self_module import PROMPT as SELF_PROMPT
-    assert "heard only this once" in system_prompt(SPEECH.prompt)
-    assert '"recent"' not in system_prompt(SPEECH.prompt) and '"recent"' not in system_prompt(SOCIAL.prompt)
+    assert "heard only this once" in system_prompt(ACTION.prompt)
+    assert "heard only this once" in system_prompt(PERCEPTION.prompt)
+    assert '"recent"' not in system_prompt(ACTION.prompt) and '"recent"' not in system_prompt(SOCIAL.prompt)
     assert "You cannot read the chat" in system_prompt(SOCIAL.prompt)
     assert "not what any utterance bid says" in system_prompt(MONITOR_PROMPT)
     assert "not what any utterance bid says" in system_prompt(SELF_PROMPT)
@@ -97,12 +104,12 @@ def test_what_it_says_is_unreadable_too(tmp_path: Path) -> None:
 
 def test_the_words_user_in_heard_are_unreadable_too(tmp_path: Path) -> None:
     bm, llm, loop = run(tmp_path)
-    percepts = [e for e in bm.log if e["type"] == "bid" and e["payload"]["source"] == "user_in"]
+    percepts = [e for e in bm.log if e["type"] == "bid" and e["payload"].get("part") == "user_in"]
     assert percepts and any(SECRET in e["payload"]["content"] for e in percepts)  # the log keeps it
     for c in llm.calls:
         if c.role in ("monitor", "self"):
             assert SECRET not in json.dumps(c.payload["trace"])
             for e in c.payload["trace"]:
-                if e["type"] == "bid" and e["payload"]["source"] == "user_in":
+                if e["type"] == "bid" and e["payload"].get("part") == "user_in":
                     assert e["payload"]["content"] == "" and e["payload"]["cites"]  # heard, and which event
     loop.close(); bm.close()

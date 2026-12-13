@@ -125,10 +125,10 @@ async def test_start_runs_a_start_up_tick_and_the_first_message_is_answered(data
         assert said and said[-1]["payload"]["to"] == "user"
         assert "first" in said[-1]["payload"]["text"]
         assert any(e.speaker == "agent" for e in hub.entries)
-        # The user_in specialist was given the message as its own input.
+        # Perception was given the message as a reading of the user_in sense.
         t = said[-1]["tick"]
         inputs = [e for e in of(runner, "specialist_input")
-                  if e["payload"]["specialist"] == "user_in" and e["tick"] == t]
+                  if e["payload"]["specialist"] == "perception" and e["tick"] == t]
         assert inputs and "first" in json.dumps(inputs[0]["payload"])
     finally:
         await runner.close()

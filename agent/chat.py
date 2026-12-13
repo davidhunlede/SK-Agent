@@ -156,7 +156,7 @@ class Commands:
         lines += [f"  {b['id']:9} {b['source']:8} {b['kind']:9} {b['content']}" for b in st.items] or ["  (no items)"]
         slot = "empty" if st.slot is None else f"{st.slot.kind} {st.slot.event_id}"
         lines.append(f"  slot, for the regulator: {slot}")
-        lines.append(f"  self module's slot, for speech only: {st.thoughts_id or 'empty'}")
+        lines.append(f"  self module's slot, for action only: {st.thoughts_id or 'empty'}")
         lines += [f"    - {t['text']}  [{', '.join(t['cites'])}]" for t in st.thoughts]
         return Reply("\n".join(lines))
 

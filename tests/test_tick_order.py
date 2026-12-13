@@ -11,7 +11,7 @@ from agent import config
 from agent.bookmark import Bookmark
 from agent.llm import MockLLM
 from agent.loop import Loop
-from agent.specialists import MORPHOLOGY, SPEECH, USER_IN, Specialist
+from agent.specialists import ACTION, MORPHOLOGY, PERCEPTION, Specialist
 
 DOER = Specialist("doer", "doer_test", lambda ctx: {})
 
@@ -27,7 +27,7 @@ def test_morphology_runs_every_tick() -> None:
 
 def test_designs_first_then_actions_then_speech(tmp_path: Path) -> None:
     bm = Bookmark(tmp_path / "data")
-    loop = Loop(bm, MockLLM(overrides={"specialist:doer": doer}), specialists=(SPEECH, USER_IN, DOER, MORPHOLOGY))
+    loop = Loop(bm, MockLLM(overrides={"specialist:doer": doer}), specialists=(PERCEPTION, ACTION, DOER, MORPHOLOGY))
     loop.integrity.gate.register("say", lambda args: "said")
     loop.integrity.gate.register("write_outbox", lambda args: "written")
     asyncio.run(loop.run_ticks(1))

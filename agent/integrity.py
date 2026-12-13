@@ -352,13 +352,13 @@ async def check_and_log_report(
     return ReportCheck(accepted, tuple(structural), tuple(unsupported), text_ok, usage, slot)
 
 
-UTTERANCE_AUDIT_PROMPT = "utterance_audit_v4"
+UTTERANCE_AUDIT_PROMPT = "utterance_audit_v5"
 
 
 def utterance_context(log: EventLog, bid: dict[str, Any], tick: int | None) -> dict[str, Any]:
     """What the agent knew when it made this bid, split as the agent's account splits it.
     World knowledge: its input, the most recent world events up to now. Self knowledge:
-    the thoughts its self module concluded and passed to speech, and the items in the
+    the thoughts its self module concluded and passed to action, and the items in the
     shared state."""
     events = log._events
     cited = {c: component_view(log.get(c)) for c in bid.get("cites", []) if log.get(c) is not None}
@@ -394,7 +394,7 @@ async def audit_utterance(log: EventLog, llm: LLM, bid: dict[str, Any], text: st
               for about in ("world", "self") for ok in (True, False)}
     n_ok = sum(c["supported"] for c in claims)
     log.append("audit", "machinery", {
-        "of": bid["id"], "kind": "utterance", "version": 5, "cited": bool(context["cited_events"]),
+        "of": bid["id"], "kind": "utterance", "version": 6, "cited": bool(context["cited_events"]),
         "claims": claims, "supported_claims": n_ok, "unsupported_claims": len(claims) - n_ok, **counts,
         "verdict": "no factual claims" if not claims else ("supported" if n_ok == len(claims) else "unsupported"),
         "why": out.why,

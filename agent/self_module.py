@@ -6,7 +6,7 @@ notice that replaced one, or anything it concluded before (each tick fresh: inva
 From that view it concludes itself in a few thoughts, each citing events.
 
 Its thoughts sit in a slot of their own in the shared state, beside the monitor's, and
-never compete. Only `speech` receives them; the monitor sees them in the next trace. They
+never compete. Only `action` receives them (it proposes what speech says); the monitor sees them in the next trace. They
 are audited against their cited events and the verdict logged, never blocked.
 """
 from __future__ import annotations
@@ -21,13 +21,13 @@ from agent.integrity import VERIFIER_PROMPT
 from agent.llm import LLM, LLMResult, Usage
 from agent.schemas import SelfOut, VerifierOut
 
-PROMPT = "self_v13"
+PROMPT = "self_v14"
 THOUGHTS_TYPE = "self_thoughts"
 
 
 def self_view(trace: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The trace as the self module sees it: everything the monitor reads, except the
-    report, a notice that replaced one, and its own earlier thoughts (also where speech
+    report, a notice that replaced one, and its own earlier thoughts (also where action
     received them)."""
     out = []
     for e in trace:

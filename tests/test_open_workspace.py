@@ -45,12 +45,12 @@ def test_every_bid_is_admitted_by_default(tmp_path) -> None:
 
 def test_a_design_ranked_last_is_lifted_and_acted_on_before_any_reply(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(config, "K", 1)  # even with a single slot, the design gets in
-    from agent.specialists import MORPHOLOGY, SPEECH
+    from agent.specialists import MORPHOLOGY, ACTION
     import dataclasses
     bm = Bookmark(tmp_path / "data")
-    llm = MockLLM(overrides={"specialist:morphology": design_bid, "specialist:speech": say_bid,
+    llm = MockLLM(overrides={"specialist:morphology": design_bid, "specialist:action": say_bid,
                              "regulator": design_last})
-    loop = Loop(bm, llm, specialists=(SPEECH, dataclasses.replace(MORPHOLOGY, every=1)))
+    loop = Loop(bm, llm, specialists=(ACTION, dataclasses.replace(MORPHOLOGY, every=1)))
     asyncio.run(loop.run_ticks(2))
     adm = [e for e in bm.log if e["type"] == "admission" and e["tick"] == 2][0]["payload"]
     design = [r for r in adm["ranking"] if r.get("floored")]
@@ -61,12 +61,12 @@ def test_a_design_ranked_last_is_lifted_and_acted_on_before_any_reply(tmp_path, 
 
 
 def test_the_design_is_built_before_the_reply_is_spoken(tmp_path) -> None:
-    from agent.specialists import MORPHOLOGY, SPEECH
+    from agent.specialists import MORPHOLOGY, ACTION
     import dataclasses
     bm = Bookmark(tmp_path / "data")
-    llm = MockLLM(overrides={"specialist:morphology": design_bid, "specialist:speech": say_bid,
+    llm = MockLLM(overrides={"specialist:morphology": design_bid, "specialist:action": say_bid,
                              "regulator": design_last})
-    loop = Loop(bm, llm, specialists=(SPEECH, dataclasses.replace(MORPHOLOGY, every=1)))
+    loop = Loop(bm, llm, specialists=(ACTION, dataclasses.replace(MORPHOLOGY, every=1)))
     loop.integrity.gate.register("say", lambda args: "said")
     asyncio.run(loop.run_ticks(2))
     steps = [e["type"] if e["type"] != "effector" else e["payload"]["verb"] for e in bm.log if e["tick"] == 2]

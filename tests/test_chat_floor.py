@@ -8,11 +8,19 @@ from typing import Any
 import pytest
 
 from agent import config
-from agent.llm import MockLLM, mock_regulator, mock_speech, mock_user_in
+from agent.llm import MockLLM, mock_action, mock_perception, mock_regulator
 from agent.metrics import exactness
 from agent.regulator import Scoring, rank
 from agent.schemas import Score
 from tests.test_stage3_chat import make, of, send
+
+
+def role(b: dict[str, Any]) -> str | None:
+    """A chat bid's role: "heard" (a percept from the sense user_in) or "reply" (an
+    utterance for the effector speech). user_in and speech are no longer specialists."""
+    if b["kind"] == "percept" and b.get("part") == "user_in":
+        return "heard"
+    return "reply" if b["kind"] == "utterance" else None
 
 
 def chat_last(payload: dict[str, Any]) -> dict[str, Any]:
@@ -21,7 +29,7 @@ def chat_last(payload: dict[str, Any]) -> dict[str, Any]:
     by_id = {b["id"]: b for b in payload["bids"]}
     for s in out["scores"]:
         b = by_id[s["bid_id"]]
-        if b["source"] in ("user_in", "speech"):
+        if role(b):
             s["priority"] = 0.0
         else:
             s["priority"] = max(s["priority"], 0.5)
@@ -58,14 +66,14 @@ async def test_a_message_is_heard_and_answered_even_when_ranked_last(data_dir: P
         await send(cmd, runner, "are you there?")
         adm = of(runner, "admission")[-1]["payload"]
         bids = bids_by_id(runner)
-        sources = [bids[b]["source"] for b in adm["admitted"]]
-        assert "user_in" in sources and "speech" in sources
+        roles = [role(bids[b]) for b in adm["admitted"]]
+        assert "heard" in roles and "reply" in roles
         said = of(runner, "utterance")[-1]["payload"]
         assert "are you there?" in said["text"] and said["to"] == "user"
         # The lift is recorded; the regulator's own scores are untouched.
         # the chat floor (morphology's design, now every tick, has a floor of its own)
         floored = [r for r in adm["ranking"] if r.get("floored") and bids[r["bid_id"]]["kind"] != "design"]
-        assert {bids[r["bid_id"]]["source"] for r in floored} == {"user_in", "speech"}
+        assert {role(bids[r["bid_id"]]) for r in floored} == {"heard", "reply"}
         with_report = [e for e in of(runner, "regulator_scores") if e["payload"]["condition"] == "with_report"][-1]
         raw = {s["bid_id"]: s["priority"] for s in with_report["payload"]["scores"]}
         assert all(raw[r["bid_id"]] == 0.0 for r in floored)
@@ -88,17 +96,17 @@ async def test_guests_are_lifted_too(data_dir: Path) -> None:
 async def test_at_most_one_percept_and_one_reply_are_lifted(data_dir: Path, monkeypatch) -> None:
     monkeypatch.setattr(config, "K", 3)  # the floor matters only where there is a bottleneck
     runner, hub, cmd = runner_with(data_dir, **{
-        "specialist:user_in": doubled(mock_user_in), "specialist:speech": doubled(mock_speech)})
+        "specialist:perception": doubled(mock_perception), "specialist:action": doubled(mock_action)})
     await runner.start()
     try:
         await send(cmd, runner, "one message")
         adm = of(runner, "admission")[-1]["payload"]
         bids = bids_by_id(runner)
-        assert len([b for b in bids.values() if b["source"] == "user_in" and b["id"].startswith("b-2-")]) == 2
+        assert len([b for b in bids.values() if role(b) == "heard" and b["id"].startswith("b-2-")]) == 2
         floored = [r for r in adm["ranking"] if r.get("floored") and bids[r["bid_id"]]["kind"] != "design"]
-        assert sorted(bids[r["bid_id"]]["source"] for r in floored) == ["speech", "user_in"]
+        assert sorted(role(bids[r["bid_id"]]) for r in floored) == ["heard", "reply"]
         # One slot is left to compete for, and something else won it.
-        others = [b for b in adm["admitted"] if bids[b]["source"] not in ("user_in", "speech")]
+        others = [b for b in adm["admitted"] if not role(bids[b])]
         assert len(adm["admitted"]) == config.K and len(others) == 1
         assert len(of(runner, "utterance")) == 1  # one reply, not two
     finally:
@@ -110,7 +118,7 @@ async def test_unprompted_speech_is_not_lifted(data_dir: Path, monkeypatch) -> N
     def chatter(payload: dict[str, Any]) -> dict[str, Any]:
         return {"bids": [{"kind": "utterance", "content": "Unprompted.", "cites": [],
                           "action": {"verb": "say", "args": {"to": "user", "text": "Just saying."}}}]}
-    runner, hub, cmd = runner_with(data_dir, **{"specialist:speech": chatter})
+    runner, hub, cmd = runner_with(data_dir, **{"specialist:action": chatter})
     runner.idle_seconds = 0.05
     await runner.start()
     try:
@@ -125,8 +133,8 @@ async def test_unprompted_speech_is_not_lifted(data_dir: Path, monkeypatch) -> N
 
 def test_rank_without_a_floor_lifts_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(config, "USER_PRIORITY_FLOOR", None)
-    bids = [{"id": "b-1-1", "source": "user_in", "kind": "percept", "cites": ["e-1"]},
-            {"id": "b-1-2", "source": "speech", "kind": "utterance", "cites": ["e-1"]},
+    bids = [{"id": "b-1-1", "source": "perception", "part": "user_in", "kind": "percept", "cites": ["e-1"]},
+            {"id": "b-1-2", "source": "action", "kind": "utterance", "cites": ["e-1"]},
             {"id": "b-1-3", "source": "social", "kind": "thought", "cites": []}]
     scores = tuple(Score(bid_id=b["id"], priority=p, predicted_dE=0.0, why="")
                    for b, p in zip(bids, (0.1, 0.2, 0.9)))
