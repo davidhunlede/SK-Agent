@@ -198,13 +198,14 @@ async def test_the_processors_setting_reaches_every_gemini_call() -> None:
     assert reg["generation_config"]["max_output_tokens"] == int(config.REGULATOR_MAX_TOKENS * 700 / config.SPECIALIST_MAX_TOKENS)
 
 
-async def test_a_model_without_minimal_thinks_at_low_on_the_lowest_step() -> None:
+async def test_a_model_without_minimal_thinks_at_low_on_the_lowest_step(monkeypatch) -> None:
     """gemini-3.8-flash refuses "minimal" (a 400), so the processor's lowest step runs it at
     "low"; the light model keeps "minimal"."""
     from agent.monitor import PROMPT as MONITOR_PROMPT
     from agent.schemas import MonitorOut
     api = FakeGemini()
     llm = GeminiLLM(client=client_for(api))
+    monkeypatch.setattr(config, "GEMINI_MONITOR_MODEL", "gemini-3.8-flash")
     llm.tuning = lambda: {"level": "minimal", "max_tokens": 512}
     await llm.call("monitor", MONITOR_PROMPT, {"trace": []}, MonitorOut)
     await llm.call("specialist:social", "social_v2", {"broadcast": {"items": [], "slot": None}, "own": {"present": ["user"], "recent": []}}, SpecialistOut)
@@ -214,8 +215,7 @@ async def test_a_model_without_minimal_thinks_at_low_on_the_lowest_step() -> Non
     assert spec["generation_config"]["thinking_level"] == "minimal"
 
 
-def test_the_monitor_and_self_module_run_on_the_stronger_model() -> None:
-    """The designer's choice: the monitor and the self module on the stronger model, the
-    central modeler on the light one, with the specialists."""
-    assert config.GEMINI_MONITOR_MODEL == config.GEMINI_SELF_MODEL == "gemini-3.8-flash"
-    assert config.GEMINI_MODELER_MODEL == config.GEMINI_SPECIALIST_MODEL == "gemini-3.5-flash-lite"
+def test_every_role_runs_on_the_light_model() -> None:
+    """The designer's choice: the monitor, the self module and the central modeler too."""
+    assert (config.GEMINI_MONITOR_MODEL == config.GEMINI_SELF_MODEL == config.GEMINI_MODELER_MODEL
+            == config.GEMINI_SPECIALIST_MODEL == "gemini-3.5-flash-lite")

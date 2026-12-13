@@ -214,13 +214,13 @@ async def test_each_role_gets_its_model_effort_schema_and_prompt() -> None:
 
     await llm.call("monitor", MONITOR_PROMPT, {"trace": []}, MonitorOut)
     body = api.requests[-1]["body"]  # the whole body takes the processor's step
-    assert body["model"] == "claude-sonnet-5-5" and body["output_config"]["effort"] == "low"
+    assert body["model"] == "claude-haiku-5-5" and body["output_config"]["effort"] == "low"
     assert body["max_tokens"] == int(config.MONITOR_MAX_TOKENS * 700 / config.SPECIALIST_MAX_TOKENS)
 
     llm.tuning = None
     await llm.call("monitor", MONITOR_PROMPT, {"trace": []}, MonitorOut)
     body = api.requests[-1]["body"]
-    assert body["model"] == "claude-sonnet-5-5"
+    assert body["model"] == "claude-haiku-5-5"
     assert "effort" not in body["output_config"]  # the model's default
     assert "claims" in body["output_config"]["format"]["schema"]["properties"]
 
@@ -230,9 +230,8 @@ def test_role_settings_follow_config() -> None:
     assert role_settings("regulator").model == config.REGULATOR_MODEL
     assert role_settings("verifier").model == config.VERIFIER_MODEL
     assert role_settings("monitor").model == config.MONITOR_MODEL
-    for role in ("monitor", "self"):  # the designer's choice: the stronger model
-        assert role_settings(role).model == "claude-sonnet-5-5"
-    assert role_settings("modeler").model == config.SPECIALIST_MODEL == "claude-haiku-5-5"  # the light one
+    for role in ("monitor", "self", "modeler"):  # the designer's choice: the light model
+        assert role_settings(role).model == config.SPECIALIST_MODEL == "claude-haiku-5-5"
     with pytest.raises(KeyError):
         role_settings("someone else")
 
@@ -271,7 +270,7 @@ async def test_the_agent_runs_on_the_api_client_and_counts_real_usage(data_dir: 
             await asyncio.sleep(0.02)
         log = list(runner.bookmark.log)
         roles = {r["body"]["model"] for r in api.requests}
-        assert roles == {"claude-haiku-5-5", "claude-sonnet-5-5"}
+        assert roles == {"claude-haiku-5-5"}  # every role on the light model
         usage = [e for e in log if e["type"] == "usage"]
         # Every request is counted, from the API's own figures.
         assert len(usage) == len(api.requests)
