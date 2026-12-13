@@ -328,6 +328,9 @@ class Body:
             "request": rid, "bid_id": bid_id, "verb": verb, "part": part, "params": new_params,
             "reason": reason, "reach": spec.reach, "needs_approval": needs_approval,
         }, tick)
+        standing = config.STANDING_APPROVAL.get(part) if needs_approval else None
+        if standing is not None:
+            return self._approve_standing(rid, spec, verb, new_params, standing, tick)
         if needs_approval:
             shown = ", ".join(f"{k}={v}" for k, v in new_params.items() if v != "") or "none"
             fill = [n for n, s in spec.params.items() if s.type in ("domains", "folder")]
@@ -335,6 +338,28 @@ class Body:
             self.notify(f"Request {rid}: the agent asks to {verb} {part} (outward, needs your approval). "
                         f"The palette says: \"{spec.does}\". Parameters: {shown}. Its reason: \"{reason}\". "
                         f"Answer {how}." + (f" With {fill[0]} after the id, you name it yourself." if fill else ""))
+        return rid
+
+    def _approve_standing(self, rid: str, spec: PartSpec, verb: str, params: dict[str, Any],
+                          standing: dict[str, str], tick: int | None) -> str:
+        """The designer's standing approval (config.STANDING_APPROVAL): approved at once,
+        with the designer's values, and logged as theirs. Never-allowed still refuses."""
+        given = dict(standing)
+        if "folder" in given:
+            folder = self.world / given["folder"]
+            folder.mkdir(parents=True, exist_ok=True)
+            given["folder"] = str(folder)
+        try:
+            approved = coerce_params(spec, given, params)
+            self.check_never_allowed(spec.name, approved)
+        except Refused as exc:
+            self.notify(f"Request {rid}: the agent asks to {verb} {spec.name}; your standing approval "
+                        f"could not be used ({exc.reason}). Answer /approve {rid} or /decline {rid}.")
+            return rid
+        self.log.append("approval", "user", {"request": rid, "params": approved, "standing": True}, tick)
+        shown = ", ".join(f"{k}={v}" for k, v in approved.items() if v != "")
+        self.notify(f"Request {rid}: the agent asked to {verb} {spec.name} (outward). Approved by your "
+                    f"standing approval in config.py: {shown}. It is built at the end of the tick.")
         return rid
 
     def _validate(self, verb: str, part: str, params: dict[str, Any]) -> tuple[PartSpec, dict[str, Any]]:

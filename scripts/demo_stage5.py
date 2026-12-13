@@ -20,6 +20,10 @@ from agent.llm import MockLLM  # noqa: E402
 from agent.loop import Loop  # noqa: E402
 from agent.specialists import ACTION, MORPHOLOGY, PERCEPTION  # noqa: E402
 
+# This demo shows the designer answering a request by hand, so the standing approval of the
+# outward parts (config.STANDING_APPROVAL) is off here.
+config.STANDING_APPROVAL = {}
+
 
 def design(verb, part, reason, **params):
     return {"kind": "design", "content": f"{verb} {part}", "cites": [],

@@ -180,3 +180,14 @@ WEB_PORT = 8765
 # Inside a GitHub Codespace, GitHub's private port forwarding delivers the page
 # under the Codespace's own address. Allow exactly that address, and only there.
 WEB_ALLOW_CODESPACE = True
+
+# The designer's standing approval of the outward parts (invariant 10, as changed by the
+# designer): when the central modeler decides to grow (or tune) one of these, the
+# machinery approves it at once with these values, in place of an /approve, and logs it
+# as the designer's standing approval. A folder is relative to world/ and is created if
+# missing. The checks no approval can lift still apply. {} turns it off: requests then
+# wait for /approve or /decline again.
+STANDING_APPROVAL: dict[str, dict[str, str]] = {
+    "web_read": {"domains": "en.wikipedia.org,arxiv.org"},
+    "folder_read": {"folder": "library"},
+}

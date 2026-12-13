@@ -92,6 +92,13 @@ class Harness:
         return self.loop.body.parts()
 
 
+@pytest.fixture(autouse=True)
+def no_standing_approval(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests answer requests by hand, as with STANDING_APPROVAL = {}; the standing
+    approval has its own tests below."""
+    monkeypatch.setattr(config, "STANDING_APPROVAL", {})
+
+
 @pytest.fixture
 def h(tmp_path: Path):
     harness = Harness(tmp_path)
@@ -497,3 +504,37 @@ def test_the_central_modeler_keeps_to_palette_parts_by_default(tmp_path: Path) -
         assert decision["verb"] == "none" and not h.of("refusal") and list(h.parts) == BORN
     finally:
         h.close()
+
+
+# --- the designer's standing approval ---------------------------------------------------------
+
+STANDING = {"web_read": {"domains": "en.wikipedia.org,arxiv.org"}, "folder_read": {"folder": "library"}}
+
+
+def test_the_standing_approval_is_the_default() -> None:
+    import importlib
+    assert importlib.reload(config).STANDING_APPROVAL == STANDING
+
+
+def test_outward_parts_are_approved_at_once_with_the_designers_values(h: Harness, monkeypatch) -> None:
+    monkeypatch.setattr(config, "STANDING_APPROVAL", STANDING)
+    first_tick_then(h, design("grow", "web_read", "to read", domains="example.org"),
+                    design("grow", "folder_read", "to read your files"))
+    h.ticks(3)
+    approvals = [e for e in h.of("approval")]
+    assert [a["payload"]["request"] for a in approvals] == ["r-1", "r-2"]
+    assert all(a["source"] == "user" and a["payload"]["standing"] for a in approvals)
+    assert h.parts["web_read"]["domains"] == "en.wikipedia.org,arxiv.org"  # the designer's, not the agent's
+    library = (h.root / "world" / "library").resolve()
+    assert library.is_dir() and Path(h.parts["folder_read"]["folder"]).resolve() == library
+    assert not h.loop.body.pending() and {"read_web", "read_file"} <= h.loop.integrity.gate.verbs()
+    assert any("standing approval" in p and "r-1" in p for p in h.posts)
+
+
+def test_what_no_approval_can_lift_still_refuses_a_standing_approval(h: Harness, monkeypatch) -> None:
+    monkeypatch.setattr(config, "STANDING_APPROVAL", {"web_read": {"domains": "localhost"}})
+    first_tick_then(h, design("grow", "web_read", "to read"))
+    h.ticks(3)
+    assert not h.of("approval") and "web_read" not in h.parts
+    assert [r["request"] for r in h.loop.body.pending()] == ["r-1"]  # it waits for the designer
+    assert any("could not be used" in p for p in h.posts)
