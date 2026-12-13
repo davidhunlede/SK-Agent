@@ -112,7 +112,8 @@ async def test_message_round_trip_through_the_local_api(data_dir: Path) -> None:
             status, body = await request(p, "GET", f"/events?after={after}&wait=5")
             assert status == 200 and body["running"] is True and body["entries"]
             entries += body["entries"]
-        assert [(e["speaker"], e["text"]) for e in entries] == [
+        # (the machinery may announce a body change first: designs are acted on before speech)
+        assert [(e["speaker"], e["text"]) for e in entries if e["speaker"] != "machinery"] == [
             ("user", "and now?"), ("agent", 'I heard: "and now?"')]
 
         # A guest named per message (how Claude Code joins as `claude-code`).

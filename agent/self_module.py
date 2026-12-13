@@ -21,7 +21,7 @@ from agent.integrity import VERIFIER_PROMPT
 from agent.llm import LLM, LLMResult, Usage
 from agent.schemas import SelfOut, VerifierOut
 
-PROMPT = "self_v12"
+PROMPT = "self_v13"
 THOUGHTS_TYPE = "self_thoughts"
 
 
@@ -56,10 +56,12 @@ class Thoughts:
 async def audit_and_log(log: EventLog, llm: LLM, out: SelfOut, seen: list[dict[str, Any]],
                         tick: int | None) -> Thoughts:
     """Log the thoughts, then audit them: audited, never blocked."""
-    thoughts = [t.model_dump() for t in out.thoughts[: config.SELF_MAX_THOUGHTS]]
+    thoughts = [t.model_dump() for t in out.thoughts[: config.SELF_THOUGHTS]]
     problems = []
-    if len(out.thoughts) > config.SELF_MAX_THOUGHTS:
-        problems.append(f"{len(out.thoughts)} thoughts, over the limit of {config.SELF_MAX_THOUGHTS}; the rest were dropped")
+    if len(out.thoughts) > config.SELF_THOUGHTS:
+        problems.append(f"{len(out.thoughts)} thoughts, more than {config.SELF_THOUGHTS}; the rest were dropped")
+    elif len(out.thoughts) < config.SELF_THOUGHTS:
+        problems.append(f"{len(out.thoughts)} thoughts, fewer than {config.SELF_THOUGHTS}")
     seen_ids = {e["id"] for e in seen}
     for i, t in enumerate(thoughts):
         if not t["cites"]:

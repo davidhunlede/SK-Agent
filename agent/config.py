@@ -21,7 +21,7 @@ MAX_BIDS_PER_SPECIALIST = 4
 SPECIALISTS: tuple[str, ...] = (
     "user_in", "speech", "social", "perception", "action", "morphology",
 )
-MORPHOLOGY_EVERY = 5  # ticks
+MORPHOLOGY_EVERY = 1  # ticks; was 5, the designer made it every tick
 REPORT_MAX_WORDS = 250
 
 # --- Exactness and learning ---
@@ -70,7 +70,7 @@ MONITOR_PAST_REPORTS = 5
 # reading, at the same moment, never the report, and concludes about itself in a few
 # thoughts. They sit in a slot of their own; only speech receives them; the monitor
 # sees them in the next trace. Audited, never blocked. No past thoughts are kept.
-SELF_MAX_THOUGHTS = 4
+SELF_THOUGHTS = 4  # exactly this many each tick (the designer's choice); fewer or more is logged
 # The utterance audit checks claims about the world against the agent's input:
 # the most recent world events up to the reply (its knowledge of the world).
 AUDIT_WORLD_EVENTS = 40

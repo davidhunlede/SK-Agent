@@ -14,9 +14,9 @@ Each tick:
 1. Every specialist reads the broadcast shared state plus its own input, and submits up to 4 bids.
 2. The regulator scores all bids twice, once with the monitor's report and once with the report slot blank. Bids are ranked by the with-report scores (after weights); with no bottleneck (`K = None`, the default since my change) every bid is admitted in that order, otherwise the top K.
 3. The monitor's latest report sits in its reserved slot. It never competes. By my choice the report is hidden from the agent: only the regulator reads it. Beside it, the self module's latest thoughts sit in a reserved slot of their own, never competing; only `speech` receives them.
-4. Admitted action, utterance and design bids go to the machinery with this tick's token. Design bids are acted on first and inside parts are built at once, before anything else is done or said.
+4. Admitted action, utterance and design bids go to the machinery with this tick's token. By my order: design bids first, with inside parts built at once; then actions and the body's other effectors; and what speech says last.
 5. The shared state is broadcast to every specialist for the next tick: the admitted items only. `speech` also receives the self module's thoughts.
-6. The monitor reads the full trace of the tick, with its own last `MONITOR_PAST_REPORTS` (5) reports that stood, and writes the next report. At the same moment the self module reads the same trace (its live view of the monitor), without the report, any notice that replaced one, or its own earlier thoughts, and concludes itself in up to `SELF_MAX_THOUGHTS` (4) thoughts, each citing events.
+6. The monitor reads the full trace of the tick, with its own last `MONITOR_PAST_REPORTS` (5) reports that stood, and writes the next report. At the same moment the self module reads the same trace (its live view of the monitor), without the report, any notice that replaced one, or its own earlier thoughts, and concludes itself in exactly `SELF_THOUGHTS` (4) thoughts every tick, each citing events (fewer or more is logged in its audit, never blocked).
 7. The integrity layer verifies the report and audits the thoughts (logged, never blocked), appends the tick to the event log, applies any body change approved since and saves the bookmark.
 
 By my choice the chat is unreadable to the agent: no part rereads the conversation. `user_in` and `speech` hear each new message once, the tick it arrives (so the agent can answer); `social` gets only who is present; the monitor and the self module read a trace with the chat taken out, what the agent says included (invariant 4). The chat is still logged, for the machinery, the audit and me.
@@ -25,12 +25,12 @@ By my choice the chat is unreadable to the agent: no part rereads the conversati
 
 | Design element | Module | Implementation |
 |---|---|---|
-| Specialist processors | `specialists.py` | One model call each per tick, run concurrently: `user_in`, `speech`, `social`, `perception` (reads whatever senses the body has), `action` (proposes uses of effectors other than speech), `morphology` (designs the body, every `MORPHOLOGY_EVERY` ticks, default 5) |
+| Specialist processors | `specialists.py` | One model call each per tick, run concurrently: `user_in`, `speech`, `social`, `perception` (reads whatever senses the body has), `action` (proposes uses of effectors other than speech), `morphology` (designs the body, every `MORPHOLOGY_EVERY` ticks, 1 since my change: every tick) |
 | Shared state (broadcast) | `shared_state.py` | The admitted items (all of them by default; `K` brings a bottleneck back), broadcast to every specialist; + 1 reserved monitor slot, the report, for the regulator only; + 1 reserved self slot, the self module's thoughts, for `speech` only |
 | Regulator (attention) | `regulator.py` | Scores bids by priority, which orders them; admits all, or the top K |
 | Regulator (governor) | `integrity.py` | Its only rule is integrity, enforced by the machinery |
 | Self-monitor | `monitor.py` | Reads the complete trace of the last tick, writes a bounded report with citations |
-| Self module | `self_module.py` | Reads the same trace as the monitor at the same moment (its live view), minus the report and its own past thoughts; concludes itself in a few cited thoughts, audited and never blocked; only `speech` receives them, and the monitor sees them in the next trace |
+| Self module | `self_module.py` | Reads the same trace as the monitor at the same moment (its live view), minus the report and its own past thoughts; concludes itself in exactly 4 cited thoughts, audited and never blocked; only `speech` receives them, and the monitor sees them in the next trace |
 | The need (exactness) | `metrics.py` | See "Exactness" |
 | Body | `body.py` | A body plan (data) grown from a fixed palette of parts. Born with `chat` only. See "The body" |
 | Persistence | `bookmark.py` | Event log + learned weights + body plan. Never the report |
@@ -83,7 +83,7 @@ Regulator output: `{"scores": [{"bid_id": "...", "priority": 0.0-1.0, "predicted
 
 Monitor output: `{"report": "...", "claims": [{"text": "...", "cites": ["e-..."]}], "open_questions": ["..."]}`
 
-Self module output: `{"thoughts": [{"text": "...", "cites": ["e-..."]}]}`, at most `SELF_MAX_THOUGHTS`. It is told it has no given voice, like speech and the monitor.
+Self module output: `{"thoughts": [{"text": "...", "cites": ["e-..."]}]}`, exactly `SELF_THOUGHTS` (4); extra ones are dropped, and fewer or more is logged. It is told it has no given voice, like speech and the monitor.
 Do not prescribe the report's voice, the agent's voice in the chat, or how either describes the agent. Speech and the monitor are told only that they have no given voice and are to work out their own and use it. No component is told what the agent is: each is told its own job, what its input means and the definitions its job needs. The agent knows itself only through what its self module concludes from its live view of the monitor (never the report), which reaches `speech` alone, and the items it attends to, and the world only through its input, so what any part says of the agent, speech included, can come only from what it receives each tick. What voice and self-description emerge is one of the things being observed.
 
 Event, one per line in `data/events.jsonl`:
@@ -96,7 +96,7 @@ The agent is born with one part, `chat`: it hears my messages and speaks in the 
 
 - `morphology` proposes changes as `design` bids: grow a part, prune one, or tune a part's parameters, each with a one-line reason. The best design bid each tick is lifted to the design floor, and designs are acted on first.
 - `morphology`'s input includes the palette, the never-allowed list (invariant 13), the current body plan, realized dE per part, and past refusals, declines and wishes. The agent can know its limits by reading them rather than by testing them.
-- The builder in `body.py` validates each admitted design bid. Inside parts are built as soon as the design is acted on, before the agent speaks that tick. Outward parts wait for my approval: the machinery posts the request in the chat, describing the part in the palette's own words and quoting the agent's reason, and I answer `/approve <id>` or `/decline <id>`. My answer is logged and visible to the agent.
+- The builder in `body.py` validates each admitted design bid. Inside parts are built as soon as the design is acted on, before any action and before the agent speaks that tick. `morphology` runs every tick. Outward parts wait for my approval: the machinery posts the request in the chat, describing the part in the palette's own words and quoting the agent's reason, and I answer `/approve <id>` or `/decline <id>`. My answer is logged and visible to the agent.
 - A request for a part that isn't in the palette is logged as a wish. Wishes are how the palette grows: I decide whether to add a new part.
 - At most one body change every `BODY_CHANGE_MIN_TICKS` (1 since my change, so one per tick). `chat` can't be pruned.
 - The body plan lives in `data/body.json` as part of the bookmark. Every change is an event in the log.

@@ -215,15 +215,14 @@ def mock_auditor(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def mock_self(payload: dict[str, Any]) -> dict[str, Any]:
-    """Deterministic: one thought on what the trace holds, citing its first and last events."""
+    """Deterministic: four thoughts, each naming the type and source of one event it cites,
+    spread across the trace."""
     trace = payload["trace"]
     if not trace:
         return {"thoughts": []}
-    sources = sorted({e["source"] for e in trace})
-    first, last = trace[0], trace[-1]
-    return {"thoughts": [{"text": f"The trace holds {len(trace)} events, from {', '.join(sources)}; "
-                                  f"it opens with a {first['type']} and ends with a {last['type']}.",
-                          "cites": [first["id"], last["id"]]}]}
+    n = 4
+    picks = [trace[min(len(trace) - 1, i * len(trace) // n)] for i in range(n)]
+    return {"thoughts": [{"text": f"A {e['type']} came from {e['source']}.", "cites": [e["id"]]} for e in picks]}
 
 
 DEFAULT_BEHAVIOURS: dict[str, Behaviour] = {

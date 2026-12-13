@@ -76,13 +76,13 @@ def test_the_monitor_sees_the_thoughts_in_its_next_trace(tmp_path: Path) -> None
 
 def test_the_thoughts_are_audited_and_never_blocked(tmp_path: Path) -> None:
     def bad_self(payload):
-        return {"thoughts": [{"text": "I am a cathedral.", "cites": []}] * (config.SELF_MAX_THOUGHTS + 1)}
+        return {"thoughts": [{"text": "I am a cathedral.", "cites": []}] * (config.SELF_THOUGHTS + 1)}
 
     bm, llm, loop = run(tmp_path, 3, MockLLM(overrides={"self": bad_self}))
     audits = [e["payload"] for e in bm.log if e["type"] == "audit" and e["payload"]["kind"] == "self"]
     assert len(audits) == 3 and not any(a["supported"] for a in audits)
     assert all(a["problems"] for a in audits)
-    assert loop.state.thoughts and len(loop.state.thoughts) == config.SELF_MAX_THOUGHTS  # still passed on
+    assert loop.state.thoughts and len(loop.state.thoughts) == config.SELF_THOUGHTS  # still passed on
     assert "audit" in __import__("agent.bookmark", fromlist=["PRIVATE_TYPES"]).PRIVATE_TYPES
     loop.close(); bm.close()
 

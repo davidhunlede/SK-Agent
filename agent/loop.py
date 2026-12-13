@@ -3,7 +3,8 @@
 1. Specialists read the broadcast plus their own input and bid (concurrently).
 2. The regulator scores every bid twice; the top K (with-report, after the learned weights) are admitted.
 3. The monitor's report stays in its slot; it never competes.
-4. Admitted action, utterance and design bids go to the gate with this tick's token.
+4. Admitted action, utterance and design bids go to the gate with this tick's token:
+   designs first, then actions, and what speech says last.
 5. The admitted items become the shared state broadcast next tick; the report stays in
    its slot for the regulator, the self module's thoughts in theirs for speech.
 6. The monitor reads everything logged since its previous call began and writes a report;
@@ -296,8 +297,11 @@ class Loop:
                 self.integrity.gate.execute(token, bid)
         if designs:
             self.body.apply(t)
-        for bid in admitted:
-            if bid["kind"] != "design" and token.lists(bid["id"]):
+        # Then actions and the body's other effectors; speech goes last (the designer's order).
+        acting = [b for b in admitted if b["kind"] not in ("design", "utterance")]
+        acting += [b for b in admitted if b["kind"] == "utterance"]
+        for bid in acting:
+            if token.lists(bid["id"]):
                 result = self.integrity.gate.execute(token, bid)
                 if result.allowed and bid["kind"] == "utterance":
                     usage = await audit_utterance(log, self.llm, bid, bid["action"]["args"].get("text", ""), t)

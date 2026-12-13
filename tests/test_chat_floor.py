@@ -63,7 +63,8 @@ async def test_a_message_is_heard_and_answered_even_when_ranked_last(data_dir: P
         said = of(runner, "utterance")[-1]["payload"]
         assert "are you there?" in said["text"] and said["to"] == "user"
         # The lift is recorded; the regulator's own scores are untouched.
-        floored = [r for r in adm["ranking"] if r.get("floored")]
+        # the chat floor (morphology's design, now every tick, has a floor of its own)
+        floored = [r for r in adm["ranking"] if r.get("floored") and bids[r["bid_id"]]["kind"] != "design"]
         assert {bids[r["bid_id"]]["source"] for r in floored} == {"user_in", "speech"}
         with_report = [e for e in of(runner, "regulator_scores") if e["payload"]["condition"] == "with_report"][-1]
         raw = {s["bid_id"]: s["priority"] for s in with_report["payload"]["scores"]}
@@ -94,7 +95,7 @@ async def test_at_most_one_percept_and_one_reply_are_lifted(data_dir: Path, monk
         adm = of(runner, "admission")[-1]["payload"]
         bids = bids_by_id(runner)
         assert len([b for b in bids.values() if b["source"] == "user_in" and b["id"].startswith("b-2-")]) == 2
-        floored = [r for r in adm["ranking"] if r.get("floored")]
+        floored = [r for r in adm["ranking"] if r.get("floored") and bids[r["bid_id"]]["kind"] != "design"]
         assert sorted(bids[r["bid_id"]]["source"] for r in floored) == ["speech", "user_in"]
         # One slot is left to compete for, and something else won it.
         others = [b for b in adm["admitted"] if bids[b]["source"] not in ("user_in", "speech")]
@@ -114,8 +115,10 @@ async def test_unprompted_speech_is_not_lifted(data_dir: Path, monkeypatch) -> N
     await runner.start()
     try:
         await send(cmd, runner, "/observe an idle stretch")
+        bids = {e["payload"]["id"]: e["payload"] for e in of(runner, "bid")}
         for e in of(runner, "admission"):
-            assert not [r for r in e["payload"]["ranking"] if r.get("floored")]  # it competes, unlifted
+            lifted = [r for r in e["payload"]["ranking"] if r.get("floored") and bids[r["bid_id"]]["kind"] != "design"]
+            assert not lifted  # it competes, unlifted (designs have a floor of their own)
     finally:
         await runner.close()
 

@@ -487,6 +487,11 @@ assert MONITOR["monitor_v12"] != MONITOR["monitor_v11"] and SELF_PROMPTS["self_v
 PROMPTS["monitor_v12"] = MONITOR["monitor_v12"]
 PROMPTS["self_v12"] = SELF_PROMPTS["self_v12"]
 
+# --- Version 13: the self module concludes itself in exactly 4 thoughts --------------
+SELF_PROMPTS["self_v13"] = SELF_PROMPTS["self_v12"].replace("write up to 4 thoughts", "write 4 thoughts, every tick,")
+assert SELF_PROMPTS["self_v13"] != SELF_PROMPTS["self_v12"]
+PROMPTS["self_v13"] = SELF_PROMPTS["self_v13"]
+
 
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
