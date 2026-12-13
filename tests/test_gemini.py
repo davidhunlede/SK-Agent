@@ -196,3 +196,9 @@ async def test_the_processors_setting_reaches_every_gemini_call() -> None:
     assert reg["model"] == config.GEMINI_REGULATOR_MODEL
     assert reg["generation_config"]["thinking_level"] == "minimal"
     assert reg["generation_config"]["max_output_tokens"] == int(config.REGULATOR_MAX_TOKENS * 700 / config.SPECIALIST_MAX_TOKENS)
+
+
+def test_every_role_runs_on_the_light_model() -> None:
+    """The designer's choice: the monitor, the self module and the central modeler too."""
+    assert (config.GEMINI_MONITOR_MODEL == config.GEMINI_SELF_MODEL == config.GEMINI_MODELER_MODEL
+            == config.GEMINI_SPECIALIST_MODEL == "gemini-3.5-flash-lite")

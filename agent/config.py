@@ -121,7 +121,7 @@ BIRTH_BODY_PLAN: dict = {"parts": [{"part": p, "params": {}} for p in BORN_PARTS
 SPECIALIST_MODEL = "claude-haiku-5-5"
 REGULATOR_MODEL = "claude-haiku-5-5"
 VERIFIER_MODEL = "claude-haiku-5-5"
-MONITOR_MODEL = "claude-sonnet-5-5"
+MONITOR_MODEL = SPECIALIST_MODEL  # the designer's choice: the light model
 SELF_MODEL = MONITOR_MODEL  # it reads the same trace as the monitor
 MODELER_MODEL = MONITOR_MODEL  # the designer's choice: the central modeler uses the monitor's model
 # Effort per role: "low" | "medium" | "high" | "xhigh" | "max", or None for the
@@ -154,14 +154,14 @@ ENV_FILE = Path(".env")
 GEMINI_SPECIALIST_MODEL = "gemini-3.5-flash-lite"
 GEMINI_REGULATOR_MODEL = "gemini-3.5-flash-lite"
 GEMINI_VERIFIER_MODEL = "gemini-3.5-flash-lite"
-# gemini-4-hydrogen is stronger but was often overloaded on the free tier.
-GEMINI_MONITOR_MODEL = "gemini-3.8-flash"
+# The designer's choice: the monitor, the self module and the central modeler run on the
+# light model, like the specialists.
+GEMINI_MONITOR_MODEL = GEMINI_SPECIALIST_MODEL
 GEMINI_SELF_MODEL = GEMINI_MONITOR_MODEL
 GEMINI_MODELER_MODEL = GEMINI_MONITOR_MODEL
 # Thinking level per role ("minimal", "low", "medium", "high"); None = the model's default.
 GEMINI_SPECIALIST_THINKING: str | None = "low"
-# gemini-3.8-flash thinks at "medium" by default, slow enough on a whole tick's
-# trace to miss the timeout; "low" is its fastest level ("minimal" isn't offered).
+# The monitor, self module and central modeler think at "low": a whole tick's trace is long.
 GEMINI_REGULATOR_THINKING: str | None = None
 GEMINI_VERIFIER_THINKING: str | None = None
 GEMINI_MONITOR_THINKING: str | None = "low"
