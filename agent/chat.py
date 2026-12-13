@@ -161,6 +161,9 @@ class Commands:
         lines.append(f"  slot, for the regulator: {slot}")
         lines.append(f"  self module's slot, for action only: {st.thoughts_id or 'empty'}")
         lines += [f"    - {t['text']}  [{', '.join(t['cites'])}]" for t in st.thoughts]
+        lines.append(f"  awareness module's slot, for action only: {st.plan_id or 'empty'}")
+        lines += [f"    {i}. {s['part']} ({s['use']}): {s['what']}  [{', '.join(s['cites'])}]"
+                  for i, s in enumerate(st.plan, 1)]
         return Reply("\n".join(lines))
 
     async def cmd_score(self, rest: str) -> Reply:
