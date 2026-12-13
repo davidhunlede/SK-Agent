@@ -551,6 +551,20 @@ PROMPTS["utterance_audit_v5"] = VERIFIER["utterance_audit_v5"]
 _BID_FORMAT_V13 = _BID_FORMAT_V5.replace('("chat" for a heard message)', '("user_in" for a heard message)')
 assert _BID_FORMAT_V13 != _BID_FORMAT_V5
 
+# The processor (the designer's): a born effector offered to action.
+SPECIALISTS["action_v14"] = SPECIALISTS["action_v13"].replace(
+    '  - {"verb": "read_file", "args": {"path": "..."}}: read a file in the approved folder, by its path inside it.\n',
+    '  - {"verb": "read_file", "args": {"path": "..."}}: read a file in the approved folder, by its path inside it.\n'
+    '  - {"verb": "set_thinking", "args": {"level": "minimal" | "low" | "medium" | "high", "max_tokens": ...}}: the '
+    "processor, born with the body. It acts on the body's internal process (what self_meter senses: its token "
+    "use, call latency, ticks today and budget left): it sets how much the specialists think and how long their "
+    'replies may be, from the next tick. "thinking" in your input gives the current setting, the levels and the '
+    "bounds of max_tokens.\n")
+assert SPECIALISTS["action_v14"] != SPECIALISTS["action_v13"]
+BARE = BARE | {"action_v14"}
+PROMPTS["action_v14"] = SPECIALISTS["action_v14"]
+
+
 # Version 14 (the designer's): a survival membrane surrounds the body, and a central
 # modeler receives morphology's proposals instead of their competing as bids.
 _MEMBRANE_WORDS = (
@@ -603,7 +617,7 @@ def system_prompt(name: str) -> str:
     if name in BARE:
         if name in ("speech_v5", "speech_v6", "speech_v7", "speech_v8", "speech_v9", "speech_v10"):
             return PROMPTS[name] + _BARE_BID_FORMAT_V5
-        if version in ("v13", "v14"):
+        if version in ("v13", "v14"):  # action_v14 too
             return PROMPTS[name] + _BID_FORMAT_V13
         if version in ("v7", "v8", "v9", "v10"):  # every specialist, without the account
             return PROMPTS[name] + _BID_FORMAT_V5

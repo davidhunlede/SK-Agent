@@ -138,6 +138,11 @@ class Loop:
             self.integrity.gate.register(verb, self.body.design(verb))
         self.body.on_change(self._body_effectors)
         self._body_effectors()
+        # The processor's setting reaches every specialist call from the next tick.
+        try:
+            self.llm.tuning = self.body.thinking
+        except AttributeError:
+            pass
 
     def _body_effectors(self) -> None:
         """The gate offers exactly the verbs of the parts the body has."""

@@ -181,3 +181,17 @@ def test_a_usage_limit_is_not_retried_but_an_overload_is() -> None:
     retry = llm.client._api_client._http_options.retry_options
     assert retry.attempts == config.GEMINI_ATTEMPTS
     assert 503 in retry.http_status_codes and 429 not in retry.http_status_codes
+
+
+async def test_the_processors_setting_reaches_gemini_specialist_calls_only() -> None:
+    api = FakeGemini()
+    llm = GeminiLLM(client=client_for(api))
+    llm.tuning = lambda: {"level": "minimal", "max_tokens": 700}
+    await llm.call("specialist:social", "social_v2", {"broadcast": {"items": [], "slot": None}, "own": {"present": ["user"], "recent": []}}, SpecialistOut)
+    await llm.call("regulator", "regulator_v2", {"bids": [], "report": None}, RegulatorOut)
+    spec, reg = (r["body"] for r in api.requests)
+    assert spec["model"] == config.GEMINI_SPECIALIST_MODEL  # the model never changes
+    assert spec["generation_config"]["thinking_level"] == "minimal"
+    assert spec["generation_config"]["max_output_tokens"] == 700
+    assert "thinking_level" not in reg["generation_config"]
+    assert reg["generation_config"]["max_output_tokens"] == config.REGULATOR_MAX_TOKENS

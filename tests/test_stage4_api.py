@@ -206,6 +206,12 @@ async def test_each_role_gets_its_model_effort_schema_and_prompt() -> None:
     for banned in ("temperature", "top_p", "top_k", "thinking"):
         assert banned not in body
 
+    llm.tuning = lambda: {"level": "minimal", "max_tokens": 700}  # the processor's setting
+    await llm.call("specialist:perception", "perception_v13", payload, SpecialistOut)
+    body = api.requests[-1]["body"]
+    assert body["model"] == "claude-haiku-5-5" and body["max_tokens"] == 700
+    assert body["output_config"]["effort"] == "low"
+
     await llm.call("monitor", MONITOR_PROMPT, {"trace": []}, MonitorOut)
     body = api.requests[-1]["body"]
     assert body["model"] == "claude-sonnet-5-5"

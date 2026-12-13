@@ -77,7 +77,17 @@ class FileSpec(BaseModel):
     args: FileArgs
 
 
-AnyAction = ActionSpec | DesignSpec | AlarmSpec | OutboxSpec | WebSpec | FileSpec
+class ThinkingArgs(BaseModel):
+    level: Literal["minimal", "low", "medium", "high"]
+    max_tokens: int
+
+
+class ThinkingSpec(BaseModel):
+    verb: Literal["set_thinking"]
+    args: ThinkingArgs
+
+
+AnyAction = ActionSpec | DesignSpec | AlarmSpec | OutboxSpec | WebSpec | FileSpec | ThinkingSpec
 
 
 class BidDraft(BaseModel):

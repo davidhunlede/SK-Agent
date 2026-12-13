@@ -80,7 +80,7 @@ AUDIT_WORLD_EVENTS = 40
 # it, its sense (user_in) and its effector (speech) included. The chat is not part of
 # its body: it is part of the world, which user_in and speech reach.
 BORN_PARTS: tuple[str, ...] = (
-    "user_in", "speech", "social", "perception", "action", "morphology",
+    "user_in", "speech", "processor", "social", "perception", "action", "morphology",
     "regulator", "monitor", "self_module", "central_modeler",
 )
 
@@ -91,6 +91,12 @@ BORN_PARTS: tuple[str, ...] = (
 MEMBRANE = ("The agent's survival is conditioned on its body: it survives only while its body keeps, "
             "and keeps improving, its capacity to interact with the world and to manage its own "
             "internal processes.")
+# The processor (the designer's): a born effector, offered to action, that sets how much
+# the specialists think and how long their replies may be, from the next tick, within
+# these bounds. It never changes a model. On Claude, "minimal" thinking is effort "low".
+PROCESSOR_LEVELS: tuple[str, ...] = ("minimal", "low", "medium", "high")
+PROCESSOR_MAX_TOKENS_BOUNDS: tuple[int, int] = (512, 8192)
+
 # The central modeler reads this many past proposals, and its own past decisions.
 MODELER_PAST_PROPOSALS = 30
 MODELER_RECENT_EFFECTS = 20

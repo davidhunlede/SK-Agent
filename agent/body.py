@@ -66,6 +66,9 @@ PALETTE: dict[str, PartSpec] = {p.name: p for p in (
     # Born with it: its architecture. None can be grown again, pruned or tuned.
     PartSpec("user_in", "sense", "born", "Hears what is said to it in the chat, a place in the world"),
     PartSpec("speech", "act", "born", "Says things in the chat, a place in the world", verb="say"),
+    PartSpec("processor", "act", "born",
+             "Sets how much the specialists think and how long their replies may be, from the next tick, "
+             "within bounds; acts on the internal process that self_meter senses", verb="set_thinking"),
     PartSpec("social", "architecture", "born", "A specialist: keeps track of who is present"),
     PartSpec("perception", "architecture", "born", "A specialist: reads the senses, user_in included"),
     PartSpec("action", "architecture", "born", "A specialist: proposes uses of the effectors, speech included"),
@@ -239,7 +242,7 @@ class Body:
 
     def verbs(self) -> dict[str, Callable[[dict[str, Any]], Any]]:
         """Effectors of the grown parts (speech is the Runner's own)."""
-        table = {"alarm": self._alarm, "write_outbox": self._write_outbox,
+        table = {"alarm": self._alarm, "write_outbox": self._write_outbox, "set_thinking": self._set_thinking,
                  "read_web": self._read_web, "read_file": self._read_file}
         return {PALETTE[p].verb: table[PALETTE[p].verb] for p in self.parts()
                 if PALETTE[p].verb in table}
@@ -603,6 +606,25 @@ class Body:
             self.log.append("alarm_fired", "alarm", {"alarm": e["id"], "at": e["payload"]["at"]})
         return bool(due) and "alarm" in self.parts()
 
+    def thinking(self) -> dict[str, Any] | None:
+        """The processor's current setting for the specialists, from the log (None: config's)."""
+        last = self._events("processor")
+        return dict(last[-1]["payload"]) if last else None
+
+    def _set_thinking(self, args: dict[str, Any]) -> str:
+        level = str(args.get("level", "")).strip()
+        if level not in config.PROCESSOR_LEVELS:
+            raise ValueError("level must be one of " + ", ".join(config.PROCESSOR_LEVELS))
+        lo, hi = config.PROCESSOR_MAX_TOKENS_BOUNDS
+        try:
+            max_tokens = int(args.get("max_tokens"))
+        except (TypeError, ValueError):
+            raise ValueError("max_tokens must be a whole number") from None
+        if not lo <= max_tokens <= hi:
+            raise ValueError(f"max_tokens must be from {lo} to {hi}")
+        self.log.append("processor", "processor", {"level": level, "max_tokens": max_tokens}, self._tick())
+        return f"{level}, {max_tokens}"
+
     def _write_outbox(self, args: dict[str, Any]) -> str:
         params = self.parts()["outbox"]
         name = re.sub(r"[^A-Za-z0-9_-]+", "-", str(args.get("name", "")).strip())[:60].strip("-") or "note"
@@ -663,7 +685,13 @@ class Body:
                  if e["type"] == "alarm_fired"}
         pending = [{"event": e["id"], "at": e["payload"]["local"]} for e in self._events("alarm_set")
                    if e["id"] not in fired]
-        return {"effectors": offer, **({"alarms_set": pending} if "alarm" in parts else {})}
+        out = {"effectors": offer, **({"alarms_set": pending} if "alarm" in parts else {})}
+        if "processor" in parts:
+            current = self.thinking()
+            out["thinking"] = {"current": current or {"level": "as configured", "max_tokens": config.SPECIALIST_MAX_TOKENS},
+                               "levels": list(config.PROCESSOR_LEVELS),
+                               "max_tokens_bounds": list(config.PROCESSOR_MAX_TOKENS_BOUNDS)}
+        return out
 
     def morphology_input(self, tick: int) -> dict[str, Any]:
         dE: dict[str, list[float]] = {}

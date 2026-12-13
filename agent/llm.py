@@ -253,6 +253,7 @@ class MockCall:
     role: str
     prompt: str
     payload: dict[str, Any]
+    tuning: dict[str, Any] | None = None  # the processor's setting this call ran with
 
 
 @dataclass
@@ -261,6 +262,7 @@ class MockLLM:
 
     overrides: dict[str, Behaviour] = field(default_factory=dict)
     calls: list[MockCall] = field(default_factory=list)
+    tuning: Tuning | None = None
 
     def describe(self) -> dict[str, Any]:
         return {"provider": "mock"}
@@ -269,7 +271,7 @@ class MockLLM:
         behaviour = self.overrides.get(role) or DEFAULT_BEHAVIOURS.get(role)
         if behaviour is None:
             raise KeyError(f"MockLLM has no behaviour for role {role!r}")
-        self.calls.append(MockCall(role, prompt, copy.deepcopy(payload)))
+        self.calls.append(MockCall(role, prompt, copy.deepcopy(payload), tuned(role, self.tuning)))
         raw = behaviour(copy.deepcopy(payload))
         output = schema.model_validate(raw)
         usage = Usage(
@@ -311,6 +313,19 @@ class RoleSettings:
     model: str
     effort: str | None
     max_tokens: int
+
+
+# The processor's setting for the specialists ({"level", "max_tokens"}), or None for
+# config's. The loop points this at the body; set per LLM object.
+Tuning = Callable[[], "dict[str, Any] | None"]
+
+CLAUDE_EFFORT_FOR = {"minimal": "low", "low": "low", "medium": "medium", "high": "high"}
+
+
+def tuned(role: str, tuning: "Tuning | None") -> "dict[str, Any] | None":
+    if tuning is None or not role.startswith("specialist:"):
+        return None
+    return tuning()
 
 
 ROLES = ("specialist:", "regulator", "monitor", "self", "verifier", "auditor")  # "specialist:" stands for every specialist
@@ -358,6 +373,9 @@ class AnthropicLLM:
         from agent.prompts import system_prompt
 
         settings = role_settings(role)
+        t = tuned(role, getattr(self, "tuning", None))
+        if t:
+            settings = RoleSettings(settings.model, CLAUDE_EFFORT_FOR[t["level"]], t["max_tokens"])
         kwargs: dict[str, Any] = {
             "model": settings.model,
             "max_tokens": settings.max_tokens,
@@ -459,6 +477,9 @@ class GeminiLLM:
         from agent.prompts import system_prompt
 
         settings = gemini_settings(role)
+        t = tuned(role, getattr(self, "tuning", None))
+        if t:
+            settings = GeminiRole(settings.model, t["level"], t["max_tokens"])
         generation: dict[str, Any] = {"max_output_tokens": settings.max_tokens}
         if settings.thinking is not None:
             generation["thinking_level"] = settings.thinking
