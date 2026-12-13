@@ -69,13 +69,15 @@ PALETTE: dict[str, PartSpec] = {p.name: p for p in (
     PartSpec("social", "architecture", "born", "A specialist: keeps track of who is present"),
     PartSpec("perception", "architecture", "born", "A specialist: reads the senses, user_in included"),
     PartSpec("action", "architecture", "born", "A specialist: proposes uses of the effectors, speech included"),
-    PartSpec("morphology", "architecture", "born", "A specialist: designs the body"),
+    PartSpec("morphology", "architecture", "born", "A specialist: proposes changes to the body, which go to the central modeler"),
     PartSpec("regulator", "architecture", "born",
              "Orders every bid by priority, scoring each with and without the monitor's report"),
     PartSpec("monitor", "architecture", "born",
              "Reads each tick's trace and writes a report that only the regulator reads"),
     PartSpec("self_module", "architecture", "born",
              "Reads the monitor's trace and concludes itself in 4 thoughts, which action receives"),
+    PartSpec("central_modeler", "architecture", "born",
+             "Receives morphology's proposals, analyzes the body's capacity, and grows, prunes or tunes its palette parts"),
     # Grown from the palette.
     PartSpec("clock", "sense", "inside",
              "Time of day, time since my last message, time since its last tick"),
@@ -670,9 +672,9 @@ class Body:
                 if item.get("part"):
                     dE.setdefault(item["part"], []).append(item["realized_dE"])
         history = []
-        for e in self._events("body_request", "approval", "decline", "refusal", "wish", "body"):
+        for e in self._events("body_request", "approval", "decline", "refusal", "wish", "body", "modeler"):
             history.append({"event": e["id"], "type": e["type"],
-                            **{k: v for k, v in e["payload"].items() if k != "plan"}})
+                            **{k: v for k, v in e["payload"].items() if k not in ("plan", "analysis", "read")}})
         return {
             "palette": palette_view(),
             "never_allowed": list(NEVER_ALLOWED),

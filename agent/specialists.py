@@ -82,14 +82,14 @@ def gather_action(ctx: GatherContext) -> dict[str, Any]:
 
 
 def gather_morphology(ctx: GatherContext) -> dict[str, Any]:
-    return dict(ctx.morphology or {})
+    return {"membrane": config.MEMBRANE, **(ctx.morphology or {})} if ctx.morphology else {}
 
 
 SOCIAL = Specialist("social", "social_v10", gather_social)
 PERCEPTION = Specialist("perception", "perception_v13", gather_perception,
                         wants=lambda ctx: bool(ctx.readings or ctx.heard))
 ACTION = Specialist("action", "action_v13", gather_action)  # speech is always there
-MORPHOLOGY = Specialist("morphology", "morphology_v13", gather_morphology, every=config.MORPHOLOGY_EVERY)
+MORPHOLOGY = Specialist("morphology", "morphology_v14", gather_morphology, every=config.MORPHOLOGY_EVERY)
 STAGE_2: tuple[Specialist, ...] = (SOCIAL,)
 STAGE_3: tuple[Specialist, ...] = (SOCIAL, PERCEPTION, ACTION)  # hearing and speaking
 STAGE_5: tuple[Specialist, ...] = (SOCIAL, PERCEPTION, ACTION, MORPHOLOGY)

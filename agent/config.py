@@ -81,8 +81,19 @@ AUDIT_WORLD_EVENTS = 40
 # its body: it is part of the world, which user_in and speech reach.
 BORN_PARTS: tuple[str, ...] = (
     "user_in", "speech", "social", "perception", "action", "morphology",
-    "regulator", "monitor", "self_module",
+    "regulator", "monitor", "self_module", "central_modeler",
 )
+
+# The survival membrane (the designer's): a standing condition that surrounds the body.
+# It is not measured and stops nothing; it is said, in these words, to the parts that
+# shape the body (morphology and the central modeler), and the machinery holds the born
+# architecture's integrity (no born part can be pruned or tuned).
+MEMBRANE = ("The agent's survival is conditioned on its body: it survives only while its body keeps, "
+            "and keeps improving, its capacity to interact with the world and to manage its own "
+            "internal processes.")
+# The central modeler reads this many past proposals, and its own past decisions.
+MODELER_PAST_PROPOSALS = 30
+MODELER_RECENT_EFFECTS = 20
 BIRTH_BODY_PLAN: dict = {"parts": [{"part": p, "params": {}} for p in BORN_PARTS]}
 
 # --- Models (stage 4; `python -m agent --mock` still runs on MockLLM) ---
@@ -91,6 +102,7 @@ REGULATOR_MODEL = "claude-haiku-5-5"
 VERIFIER_MODEL = "claude-haiku-5-5"
 MONITOR_MODEL = "claude-sonnet-5-5"
 SELF_MODEL = MONITOR_MODEL  # it reads the same trace as the monitor
+MODELER_MODEL = MONITOR_MODEL  # the designer's choice: the central modeler uses the monitor's model
 # Effort per role: "low" | "medium" | "high" | "xhigh" | "max", or None for the
 # model's own default (medium on Haiku 5.5, high on Sonnet 5.5).
 SPECIALIST_EFFORT: str | None = "low"
@@ -98,12 +110,14 @@ REGULATOR_EFFORT: str | None = None
 VERIFIER_EFFORT: str | None = None
 MONITOR_EFFORT: str | None = None
 SELF_EFFORT: str | None = MONITOR_EFFORT
+MODELER_EFFORT: str | None = MONITOR_EFFORT
 # Output limits per call. Thinking counts toward them.
 SPECIALIST_MAX_TOKENS = 4096
 REGULATOR_MAX_TOKENS = 8192
 VERIFIER_MAX_TOKENS = 4096
 MONITOR_MAX_TOKENS = 16000
 SELF_MAX_TOKENS = MONITOR_MAX_TOKENS
+MODELER_MAX_TOKENS = MONITOR_MAX_TOKENS
 # Per request, with the SDK's retries. Kept well inside WATCHDOG_SECONDS, so a
 # slow call fails the tick cleanly before the watchdog has to step in.
 API_TIMEOUT_SECONDS = 45.0
@@ -122,6 +136,7 @@ GEMINI_VERIFIER_MODEL = "gemini-3.5-flash-lite"
 # gemini-4-hydrogen is stronger but was often overloaded on the free tier.
 GEMINI_MONITOR_MODEL = "gemini-3.8-flash"
 GEMINI_SELF_MODEL = GEMINI_MONITOR_MODEL
+GEMINI_MODELER_MODEL = GEMINI_MONITOR_MODEL
 # Thinking level per role ("minimal", "low", "medium", "high"); None = the model's default.
 GEMINI_SPECIALIST_THINKING: str | None = "low"
 # gemini-3.8-flash thinks at "medium" by default, slow enough on a whole tick's
@@ -130,6 +145,7 @@ GEMINI_REGULATOR_THINKING: str | None = None
 GEMINI_VERIFIER_THINKING: str | None = None
 GEMINI_MONITOR_THINKING: str | None = "low"
 GEMINI_SELF_THINKING: str | None = GEMINI_MONITOR_THINKING
+GEMINI_MODELER_THINKING: str | None = GEMINI_MONITOR_THINKING
 # Seconds before one Gemini call is given up (the free tier can be slow).
 GEMINI_TIMEOUT_SECONDS = 90.0
 # Tries per call when Google's servers are overloaded or failing (with backoff).

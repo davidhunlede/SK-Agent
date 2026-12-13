@@ -34,6 +34,7 @@ from typing import Protocol
 
 from agent.body import Body
 from agent.bookmark import PRIVATE_TYPES, Bookmark, component_view
+from agent.modeler import PROMPT as MODELER_PROMPT, ROLE, SOURCE, decide, modeler_input, record
 from agent.integrity import Integrity, audit_utterance, check_and_log_report
 from agent.llm import LLM, Usage, describe_models
 from agent.metrics import exactness, learn_weights, learn_world_proportion
@@ -256,6 +257,21 @@ class Loop:
                 log.append("bid", "observer", bid, t)
                 bids.append(bid)
 
+        # Morphology's design bids don't compete: they are proposals, sent to the central
+        # modeler (the designer's addition), which decides at most one change, run alongside
+        # the regulator's scoring.
+        proposals = [b for b in bids if b["kind"] == "design"]
+        bids = [b for b in bids if b["kind"] != "design"]
+        modeling = None
+        if proposals:
+            bid_events = {e["payload"]["id"]: e["id"] for e in log._events[begin_index:] if e["type"] == "bid"}
+            modeler_payload = modeler_input(log, self.body.morphology_input(t), proposals, bid_events)
+            log.append("specialist_input", "machinery", {
+                "specialist": SOURCE, "prompt": MODELER_PROMPT, "broadcast": None,
+                "own": modeler_payload,
+            }, t)
+            modeling = asyncio.ensure_future(decide(self.llm, modeler_payload))
+
         # 2. The regulator scores twice and admits the top K.
         slot_view = self.state.report_view()  # the regulator reads the report; the specialists do not
         admitted: list[dict[str, Any]] = []
@@ -263,7 +279,12 @@ class Loop:
         E = 0.0
         if bids:
             proportion = self.bookmark.world_proportion
-            with_report, blank = await score_twice(self.llm, bids, slot_view, proportion)
+            try:
+                with_report, blank = await score_twice(self.llm, bids, slot_view, proportion)
+            except BaseException:
+                if modeling is not None:
+                    modeling.cancel()
+                raise
             for scoring in (with_report, blank):
                 self._usage("regulator", scoring.usage, t)
                 log.append("regulator_scores", "regulator", {
@@ -291,11 +312,20 @@ class Loop:
         self._credit(t, E)
         self._prev_E, self._prev_admitted = E, records
 
-        # 3. The slot is untouched. 4. Admitted acting bids go to the gate.
-        # Its own design bids are acted on first, and inside parts built at once,
-        # before anything else is done or said this tick.
-        token = self.integrity.issue_token(admitted)
-        designs = [b for b in admitted if b["kind"] == "design"]
+        designs: list[dict[str, Any]] = []
+        if modeling is not None:
+            res = await modeling
+            self._usage(ROLE, res.usage, t)
+            decision = await record(log, self.llm, res.output, modeler_payload, f"b-{t}-{len(bids) + len(proposals) + 1}", t)
+            if decision.usage:
+                self._usage("verifier", decision.usage, t)
+            if decision.bid is not None:
+                designs.append(decision.bid)
+
+        # 3. The slot is untouched. 4. Acting bids go to the gate. The central modeler's
+        # decision is acted on first, and an inside part built at once, before anything
+        # else is done or said this tick.
+        token = self.integrity.issue_token(designs + admitted)
         for bid in designs:
             if token.lists(bid["id"]):
                 self.integrity.gate.execute(token, bid)

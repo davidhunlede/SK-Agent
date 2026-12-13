@@ -121,6 +121,21 @@ class SelfOut(BaseModel):
     thoughts: list[Claim]
 
 
+class ModelerDecision(BaseModel):
+    """At most one change a tick, to a palette part; "none" changes nothing."""
+    verb: Literal["grow", "prune", "tune", "none"]
+    part: str = ""
+    params: list[Param] = Field(default_factory=list)
+    reason: str
+    proposals: list[str] = Field(default_factory=list)  # the proposal bid ids it answers
+
+
+class ModelerOut(BaseModel):
+    """The central modeler: its analysis of the body's capacity, and its decision."""
+    analysis: list[Claim]
+    decision: ModelerDecision
+
+
 class ClaimVerdict(BaseModel):
     index: int
     supported: bool

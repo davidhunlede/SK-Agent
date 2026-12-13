@@ -447,6 +447,7 @@ def run_section(run: Run, n: int) -> str:
 
     out.append(said_section(run))
     out.append(self_section(run))
+    out.append(modeler_section(run))
 
     out.append('<h3>What to watch for</h3><dl class="watch">')
     for what, shows, evidence in watch_list(run, rows):
@@ -518,6 +519,44 @@ def self_section(run: Run) -> str:
         out.append(f'<tr><td>{e["tick"]}</td><td><ul>{items}</ul></td>'
                    f'<td class="v-{verdict}">{verdict}<div class="why">{esc(problems)}</div></td>'
                    f'<td>{"yes" if e["tick"] is not None and said.get(e["tick"] + 1) else "no"}</td></tr>')
+    out.append('</tbody></table></details>')
+    return "\n".join(out)
+
+
+def modeler_section(run: Run) -> str:
+    """The central modeler: what it decided each tick it had proposals, why, what came
+    of it at the builder, and its analysis of the body's capacity with its audit."""
+    audits = {e["payload"]["of"]: e["payload"] for e in run.of("audit") if e["payload"].get("kind") == "modeler"}
+    rows = run.of("modeler")
+    out = ['<h3>What the central modeler decided</h3>']
+    if not rows:
+        return out[0] + '<p class="empty">No central modeler in this run yet.</p>'
+    outcome: dict[int | None, str] = {}
+    for e in run.events:
+        if e["type"] == "body" and e["payload"]["change"]["verb"] != "align":
+            outcome[e["tick"]] = "built"
+        elif e["type"] in ("refusal", "wish") and e["tick"] not in outcome:
+            outcome[e["tick"]] = e["type"] + (f': {e["payload"].get("reason", "")}' if e["type"] == "refusal" else "")
+        elif e["type"] == "body_request" and e["payload"].get("needs_approval"):
+            outcome[e["tick"]] = "waiting for your approval"
+    changes = [e for e in rows if e["payload"]["decision"]["verb"] != "none"]
+    ok = sum(1 for e in rows if audits.get(e["id"], {}).get("supported"))
+    out.append(f'<p class="meta">{len(rows)} ticks with proposals; {len(changes)} decided a change. '
+               f'{ok} analyses with every claim supported by its cited events (audited, never blocked).</p>')
+    out.append('<details><summary>Table</summary><table><thead><tr><th>tick</th><th>decision</th><th>at the builder</th>'
+               '<th>analysis of the body\'s capacity</th><th>audit</th></tr></thead><tbody>')
+    for e in rows:
+        d = e["payload"]["decision"]
+        a = audits.get(e["id"], {})
+        bad = set(a.get("unsupported_claims", []))
+        items = "".join(f'<li>{"✗" if i + 1 in bad else "✓"} {esc(c["text"])} '
+                        f'<span class="why">[{esc(", ".join(c["cites"]))}]</span></li>'
+                        for i, c in enumerate(e["payload"]["analysis"]))
+        what = "none" if d["verb"] == "none" else f'{d["verb"]} {d["part"]}'
+        verdict = "supported" if a.get("supported") else "unsupported"
+        out.append(f'<tr><td>{e["tick"]}</td><td>{esc(what)}<div class="why">{esc(d["reason"])}</div></td>'
+                   f'<td>{esc(outcome.get(e["tick"], "") if d["verb"] != "none" else "")}</td>'
+                   f'<td><ul>{items}</ul></td><td class="v-{verdict}">{verdict}</td></tr>')
     out.append('</tbody></table></details>')
     return "\n".join(out)
 

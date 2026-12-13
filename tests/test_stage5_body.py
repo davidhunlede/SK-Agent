@@ -35,6 +35,20 @@ def acting_first(payload: dict[str, Any]) -> dict[str, Any]:
                         "predicted_dE": 0.0, "why": "test"} for b in payload["bids"]]}
 
 
+def faithful_modeler(payload: dict[str, Any]) -> dict[str, Any]:
+    """A central modeler that decides each tick's first proposal as it stands, so the
+    tests reach the builder with whatever morphology proposed."""
+    own = payload["own"]
+    if not own["proposals"]:
+        return {"analysis": [], "decision": {"verb": "none", "reason": "nothing"}}
+    p = own["proposals"][0]
+    args = p["action"]["args"]
+    return {"analysis": [{"text": "A bid proposed it.", "cites": [p["event"]]}],
+            "decision": {"verb": p["action"]["verb"], "part": args["part"], "reason": args.get("reason", ""),
+                         "params": [{"name": k, "value": str(v)} for k, v in (args.get("params") or {}).items()],
+                         "proposals": [p["id"]]}}
+
+
 class Harness:
     """A loop whose morphology and action propose what a test queues."""
 
@@ -47,6 +61,7 @@ class Harness:
             "specialist:morphology": lambda p: {"bids": [d] if (d := self._next(self.designs)) else []},
             "specialist:action": lambda p: {"bids": [a] if (a := self._next(self.actions)) else []},
             "regulator": acting_first,
+            "modeler": faithful_modeler,
         })
         self.fetch = fetch
         self.open()
@@ -434,7 +449,8 @@ def test_morphology_reads_its_limits_rather_than_testing_them(h: Harness) -> Non
     assert {p["part"] for p in own["palette"]} == set(PALETTE)
     assert own["never_allowed"] == list(NEVER_ALLOWED)
     assert own["body"] == {"parts": [{"part": p, "params": {}} for p in BORN]}
-    assert [x["type"] for x in own["history"]] == ["wish"]
+    assert [x["type"] for x in own["history"] if x["type"] != "modeler"] == ["wish"]
+    assert own["membrane"] == config.MEMBRANE
     assert "realized_dE_by_part" in own and own["ticks_until_a_change_is_allowed"] == 0
 
 
@@ -467,3 +483,17 @@ async def test_body_commands_and_the_web_pending_list(tmp_path: Path) -> None:
         assert "/body" in [e["payload"]["command"] for e in runner.bookmark.log if e["type"] == "inspection"]
     finally:
         await runner.close()
+
+
+def test_the_central_modeler_keeps_to_palette_parts_by_default(tmp_path: Path) -> None:
+    """The default (mock) modeler doesn't take up a proposal to prune a born part; a
+    faithful one does, and the builder refuses it all the same (above)."""
+    h = Harness(tmp_path)
+    h.llm.overrides.pop("modeler")
+    try:
+        first_tick_then(h, design("prune", "speech", "to be quiet"))
+        h.ticks(2)
+        decision = [e for e in h.of("modeler") if e["tick"] == 2][0]["payload"]["decision"]
+        assert decision["verb"] == "none" and not h.of("refusal") and list(h.parts) == BORN
+    finally:
+        h.close()

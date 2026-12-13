@@ -551,15 +551,59 @@ PROMPTS["utterance_audit_v5"] = VERIFIER["utterance_audit_v5"]
 _BID_FORMAT_V13 = _BID_FORMAT_V5.replace('("chat" for a heard message)', '("user_in" for a heard message)')
 assert _BID_FORMAT_V13 != _BID_FORMAT_V5
 
+# Version 14 (the designer's): a survival membrane surrounds the body, and a central
+# modeler receives morphology's proposals instead of their competing as bids.
+_MEMBRANE_WORDS = (
+    'A survival membrane surrounds the body. Its condition, given word for word in your input as "membrane", '
+    "holds every tick: the agent survives only while its body keeps, and keeps improving, its capacity to "
+    "interact with the world and to manage its own internal processes.")
+SPECIALISTS["morphology_v14"] = SPECIALISTS["morphology_v13"].replace(
+    "Your designs are acted on first in a tick, before any action and before anything is said; at most one "
+    "change is made per tick, and none while a request is waiting.",
+    "Your designs are proposals: they do not compete for attention but go to the central modeler, which reads "
+    "them with every past proposal and the whole architecture, and decides at most one change a tick, to a "
+    "palette part; its decisions are in your history (type \"modeler\"). A change it decides is made first in "
+    "a tick, before any action and before anything is said, and none while a request is waiting. "
+    + _MEMBRANE_WORDS + " Propose what you judge the body needs under that condition: to prune, to tune, or to grow.")
+assert SPECIALISTS["morphology_v14"] != SPECIALISTS["morphology_v13"]
+BARE = BARE | {"morphology_v14"}
+MODELER = {"modeler_v1": (
+    "You are the central modeler. You keep the body's capacity to interact with the world and to manage its "
+    "own internal processes, and you organize its maintenance and optimization. " + _MEMBRANE_WORDS + "\n\n"
+    'Your input ("own"): "membrane", the condition; "proposals", this tick\'s proposals from the specialist '
+    'morphology (each with its event id, bid id, what it proposes and why); "past_proposals", the earlier ones; '
+    '"past_decisions", your earlier decisions; "architecture", the whole body: the palette of parts (each part\'s '
+    'kind, reach, what it does and its parameters with their bounds; reach "born" marks the architecture it was '
+    'born with, which can\'t be pruned or tuned), what no part may ever do, the current body, realized dE per part '
+    "(how admitting percepts from each part changed the monitor's report's exactness), the recent history of "
+    "requests, approvals, declines, refusals, wishes and changes, any request still waiting, and how many ticks "
+    'until a change is allowed; and "recent_effects", the latest events of the body acting and sensing '
+    "(effector calls and their results, refusals, changes, readings, integrity events). Events have ids like "
+    '"e-412".\n\n'
+    'Write "analysis": the body\'s capacity to interact with the world and to manage its internal processes, '
+    "as it stands, in a few claims, each citing the events it rests on; it is checked against them. Then "
+    '"decision": at most one change, to a part from the palette that isn\'t born: {"verb": "grow" | "prune" | '
+    '"tune", "part": "...", "params": [{"name": "...", "value": "..."}], "reason": "one line", "proposals": '
+    '[the bid ids it answers]}, or {"verb": "none", "reason": "..."} to change nothing. Grow adds a part with '
+    "its parameters (any left out take their defaults); prune removes one; tune changes its parameters. A part "
+    "with reach \"outward\" waits for the designer's approval. You may take up a proposal as it stands, change "
+    "it, or decide otherwise; say why. Your decision is acted on first in the tick, through the machinery, "
+    "which checks it against the palette and the rules.")}
+PROMPTS["morphology_v14"] = SPECIALISTS["morphology_v14"]
+PROMPTS.update(MODELER)
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:
         raise KeyError(f"no prompt named {name!r}")
     version = name.rsplit("_", 1)[1]
+    if name in MODELER:  # no account; its own job and the membrane
+        return PROMPTS[name]
     if name in BARE:
         if name in ("speech_v5", "speech_v6", "speech_v7", "speech_v8", "speech_v9", "speech_v10"):
             return PROMPTS[name] + _BARE_BID_FORMAT_V5
-        if version == "v13":
+        if version in ("v13", "v14"):
             return PROMPTS[name] + _BID_FORMAT_V13
         if version in ("v7", "v8", "v9", "v10"):  # every specialist, without the account
             return PROMPTS[name] + _BID_FORMAT_V5

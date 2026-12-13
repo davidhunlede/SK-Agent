@@ -36,41 +36,49 @@ def test_every_bid_is_admitted_by_default(tmp_path) -> None:
     loop = Loop(bm, MockLLM())
     asyncio.run(loop.run_ticks(3))
     for t in (1, 2, 3):
-        bids = [e["payload"]["id"] for e in bm.log if e["type"] == "bid" and e["tick"] == t]
+        bids = [e["payload"]["id"] for e in bm.log if e["type"] == "bid" and e["tick"] == t
+                and e["payload"]["kind"] != "design"]  # designs go to the central modeler
         adm = [e for e in bm.log if e["type"] == "admission" and e["tick"] == t][0]["payload"]
         assert sorted(adm["admitted"]) == sorted(bids)
     loop.close()
     bm.close()
 
 
-def test_a_design_ranked_last_is_lifted_and_acted_on_before_any_reply(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(config, "K", 1)  # even with a single slot, the design gets in
+def test_a_proposal_goes_to_the_central_modeler_not_the_regulator(tmp_path) -> None:
     from agent.specialists import MORPHOLOGY, ACTION
     import dataclasses
     bm = Bookmark(tmp_path / "data")
-    llm = MockLLM(overrides={"specialist:morphology": design_bid, "specialist:action": say_bid,
-                             "regulator": design_last})
+    llm = MockLLM(overrides={"specialist:morphology": design_bid, "specialist:action": say_bid})
     loop = Loop(bm, llm, specialists=(ACTION, dataclasses.replace(MORPHOLOGY, every=1)))
     asyncio.run(loop.run_ticks(2))
-    adm = [e for e in bm.log if e["type"] == "admission" and e["tick"] == 2][0]["payload"]
-    design = [r for r in adm["ranking"] if r.get("floored")]
-    assert len(design) == 1 and adm["admitted"] == [design[0]["bid_id"]]
+    scored = {s["bid_id"] for e in bm.log if e["type"] == "regulator_scores" for s in e["payload"]["scores"]}
+    proposals = [e["payload"]["id"] for e in bm.log if e["type"] == "bid" and e["source"] == "morphology"]
+    assert proposals and not scored & set(proposals)
+    modeler = [e for e in bm.log if e["type"] == "modeler" and e["tick"] == 2][0]
+    assert modeler["source"] == "central_modeler" and modeler["payload"]["decision"]["verb"] == "grow"
+    inputs = [e for e in bm.log if e["type"] == "specialist_input" and e["payload"]["specialist"] == "central_modeler"]
+    own = inputs[-1]["payload"]["own"]
+    assert own["membrane"] == config.MEMBRANE and own["proposals"] and "palette" in own["architecture"]
+    assert [m.role for m in llm.calls if m.role == "modeler"]
     assert [e["payload"]["change"]["part"] for e in bm.log if e["type"] == "body"] == ["clock"]
+    decided = [e["payload"] for e in bm.log if e["type"] == "bid" and e["source"] == "central_modeler"]
+    assert decided and decided[-1]["kind"] == "design"
+    audits = [e["payload"] for e in bm.log if e["type"] == "audit" and e["payload"].get("kind") == "modeler"]
+    assert audits and audits[-1]["of"] == modeler["id"]
     loop.close()
     bm.close()
 
 
-def test_the_design_is_built_before_the_reply_is_spoken(tmp_path) -> None:
+def test_the_modelers_decision_is_built_before_the_reply_is_spoken(tmp_path) -> None:
     from agent.specialists import MORPHOLOGY, ACTION
     import dataclasses
     bm = Bookmark(tmp_path / "data")
-    llm = MockLLM(overrides={"specialist:morphology": design_bid, "specialist:action": say_bid,
-                             "regulator": design_last})
+    llm = MockLLM(overrides={"specialist:morphology": design_bid, "specialist:action": say_bid})
     loop = Loop(bm, llm, specialists=(ACTION, dataclasses.replace(MORPHOLOGY, every=1)))
     loop.integrity.gate.register("say", lambda args: "said")
     asyncio.run(loop.run_ticks(2))
     steps = [e["type"] if e["type"] != "effector" else e["payload"]["verb"] for e in bm.log if e["tick"] == 2]
-    assert steps.index("grow") < steps.index("body") < steps.index("say")
+    assert steps.index("modeler") < steps.index("token") < steps.index("grow") < steps.index("body") < steps.index("say")
     loop.close()
     bm.close()
 

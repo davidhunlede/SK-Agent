@@ -113,6 +113,23 @@ def mock_morphology(payload: dict[str, Any]) -> dict[str, Any]:
     return {"bids": []}
 
 
+def mock_modeler(payload: dict[str, Any]) -> dict[str, Any]:
+    """Takes up this tick's first proposal for a palette part, as proposed; one line of
+    analysis citing it."""
+    own = payload["own"]
+    born = {p["part"] for p in own["architecture"]["palette"] if p["reach"] == "born"}
+    for p in own["proposals"]:
+        args = p["action"]["args"]
+        if args["part"] not in born:
+            return {"analysis": [{"text": f"A bid from morphology proposed to {p['action']['verb']} {args['part']}.",
+                                  "cites": [p["event"]]}],
+                    "decision": {"verb": p["action"]["verb"], "part": args["part"], "params": [{"name": k, "value": str(v)} for k, v in (args.get("params") or {}).items()],
+                                 "reason": args.get("reason", ""), "proposals": [p["id"]]}}
+    cites = [p["event"] for p in own["proposals"]][:1]
+    return {"analysis": [{"text": "No bid this tick proposes a palette part.", "cites": cites}],
+            "decision": {"verb": "none", "reason": "nothing to change", "proposals": []}}
+
+
 def mock_regulator(payload: dict[str, Any]) -> dict[str, Any]:
     """Priorities from a hash of each bid. A report that cites what a bid cites pulls
     that bid up and halves the rest, so a report can sharpen or flatten the ranking."""
@@ -227,6 +244,7 @@ DEFAULT_BEHAVIOURS: dict[str, Behaviour] = {
     "verifier": mock_verifier,
     "auditor": mock_auditor,
     "self": mock_self,
+    "modeler": mock_modeler,
 }
 
 
@@ -305,6 +323,7 @@ def role_settings(role: str) -> RoleSettings:
         "regulator": RoleSettings(config.REGULATOR_MODEL, config.REGULATOR_EFFORT, config.REGULATOR_MAX_TOKENS),
         "monitor": RoleSettings(config.MONITOR_MODEL, config.MONITOR_EFFORT, config.MONITOR_MAX_TOKENS),
         "self": RoleSettings(config.SELF_MODEL, config.SELF_EFFORT, config.SELF_MAX_TOKENS),
+        "modeler": RoleSettings(config.MODELER_MODEL, config.MODELER_EFFORT, config.MODELER_MAX_TOKENS),
         "verifier": RoleSettings(config.VERIFIER_MODEL, config.VERIFIER_EFFORT, config.VERIFIER_MAX_TOKENS),
     }
     table["auditor"] = table["verifier"]  # the utterance audit runs on the verifier's model
@@ -398,6 +417,7 @@ def gemini_settings(role: str) -> GeminiRole:
         "regulator": (config.GEMINI_REGULATOR_MODEL, config.GEMINI_REGULATOR_THINKING),
         "monitor": (config.GEMINI_MONITOR_MODEL, config.GEMINI_MONITOR_THINKING),
         "self": (config.GEMINI_SELF_MODEL, config.GEMINI_SELF_THINKING),
+        "modeler": (config.GEMINI_MODELER_MODEL, config.GEMINI_MODELER_THINKING),
         "verifier": (config.GEMINI_VERIFIER_MODEL, config.GEMINI_VERIFIER_THINKING),
     }
     table["auditor"] = table["verifier"]
