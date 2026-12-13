@@ -213,6 +213,12 @@ async def test_each_role_gets_its_model_effort_schema_and_prompt() -> None:
     assert body["output_config"]["effort"] == "low"
 
     await llm.call("monitor", MONITOR_PROMPT, {"trace": []}, MonitorOut)
+    body = api.requests[-1]["body"]  # the whole body takes the processor's step
+    assert body["model"] == "claude-sonnet-5-5" and body["output_config"]["effort"] == "low"
+    assert body["max_tokens"] == int(config.MONITOR_MAX_TOKENS * 700 / config.SPECIALIST_MAX_TOKENS)
+
+    llm.tuning = None
+    await llm.call("monitor", MONITOR_PROMPT, {"trace": []}, MonitorOut)
     body = api.requests[-1]["body"]
     assert body["model"] == "claude-sonnet-5-5"
     assert "effort" not in body["output_config"]  # the model's default

@@ -67,8 +67,8 @@ PALETTE: dict[str, PartSpec] = {p.name: p for p in (
     PartSpec("user_in", "sense", "born", "Hears what is said to it in the chat, a place in the world"),
     PartSpec("speech", "act", "born", "Says things in the chat, a place in the world", verb="say"),
     PartSpec("processor", "act", "born",
-             "Sets how much the specialists think and how long their replies may be, from the next tick, "
-             "within bounds; acts on the internal process that self_meter senses", verb="set_thinking"),
+             "By its own rule, from the share of the day's budget left, sets how much the whole body thinks "
+             "and how long its replies may be, from the next tick; acts on the internal process that self_meter senses", verb="set_thinking"),
     PartSpec("social", "architecture", "born", "A specialist: keeps track of who is present"),
     PartSpec("perception", "architecture", "born", "A specialist: reads the senses, user_in included"),
     PartSpec("action", "architecture", "born", "A specialist: proposes uses of the effectors, speech included"),

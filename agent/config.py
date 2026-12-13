@@ -105,6 +105,11 @@ PROCESSOR_STEPS: tuple[tuple[float, tuple[str, int] | None], ...] = (
     (0.0, ("minimal", 512)),
 )
 PROCESSOR_MAX_TOKENS_BOUNDS: tuple[int, int] = (512, 8192)
+# Since the designer's change it acts on the whole body: every role takes the step's
+# thinking level, and its own reply limit scaled by the step's share of the specialists'
+# (e.g. 2048 of 4096 halves the monitor's 16000 to 8000), never below this floor, so a
+# report or a verdict is not cut off.
+PROCESSOR_MIN_TOKENS = 1024
 
 # The central modeler reads this many past proposals, and its own past decisions.
 MODELER_PAST_PROPOSALS = 30

@@ -64,7 +64,11 @@ def test_as_the_budget_runs_down_it_thinks_less_by_itself_through_the_gate(tmp_p
     assert all(not e["payload"]["allowed"] for e in tick1)  # if it tried at tick 1, the gate was shut
     action_calls = [c for c in llm.calls if c.role == "specialist:action"]
     assert [c.tuning for c in action_calls] == [None, None, {"level": "minimal", "max_tokens": 512}]
-    assert all(c.tuning is None for c in llm.calls if not c.role.startswith("specialist:"))
+    # The whole body takes the step from tick 3: every role, each with its own reply limit scaled.
+    monitor = [c for c in llm.calls if c.role == "monitor"]
+    assert monitor[0].tuning is None and monitor[-1].tuning == {"level": "minimal", "max_tokens": 2000}
+    # (no bid is made in this run, so the regulator isn't called; its scaling is tested below)
+    assert {c.role for c in llm.calls if c.tuning} == {"specialist:action", "monitor", "self", "verifier"}
     assert len(sets) == 1  # it acts only when the step changes
     loop.close()
     bm.close()
@@ -99,7 +103,19 @@ def test_it_hands_back_to_config_when_the_budget_resets_and_survives_a_restart(t
     bm.close()
 
 
+def test_every_role_scales_its_own_reply_limit_with_a_floor() -> None:
+    half = lambda: {"level": "low", "max_tokens": 2048}
+    least = lambda: {"level": "minimal", "max_tokens": 512}
+    assert tuned("specialist:action", half) == {"level": "low", "max_tokens": 2048}
+    assert tuned("monitor", half) == {"level": "low", "max_tokens": 8000}
+    assert tuned("modeler", half) == {"level": "low", "max_tokens": 8000}
+    assert tuned("regulator", half) == {"level": "low", "max_tokens": 4096}
+    assert tuned("verifier", least) == {"level": "minimal", "max_tokens": config.PROCESSOR_MIN_TOKENS}
+    assert tuned("auditor", least)["max_tokens"] == config.PROCESSOR_MIN_TOKENS
+    assert tuned("self", least) == {"level": "minimal", "max_tokens": 2000}
+
+
 def test_on_claude_the_setting_becomes_effort_and_max_tokens() -> None:
-    assert tuned("regulator", lambda: {"level": "low", "max_tokens": 600}) is None
+    assert tuned("regulator", None) is None
     assert tuned("specialist:action", lambda: None) is None
     assert CLAUDE_EFFORT_FOR["minimal"] == "low" and set(CLAUDE_EFFORT_FOR) == set(config.PROCESSOR_LEVELS)

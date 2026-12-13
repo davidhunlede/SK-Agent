@@ -323,9 +323,17 @@ CLAUDE_EFFORT_FOR = {"minimal": "low", "low": "low", "medium": "medium", "high":
 
 
 def tuned(role: str, tuning: "Tuning | None") -> "dict[str, Any] | None":
-    if tuning is None or not role.startswith("specialist:"):
+    """The processor's setting as it applies to one role: the whole body takes its thinking
+    level; the specialists take its reply length, every other role its own scaled by the
+    same share (never below PROCESSOR_MIN_TOKENS, never above its own)."""
+    t = tuning() if tuning is not None else None
+    if not t:
         return None
-    return tuning()
+    if role.startswith("specialist:"):
+        return dict(t)
+    base = role_settings(role).max_tokens
+    share = t["max_tokens"] / config.SPECIALIST_MAX_TOKENS
+    return {"level": t["level"], "max_tokens": min(base, max(config.PROCESSOR_MIN_TOKENS, int(base * share)))}
 
 
 ROLES = ("specialist:", "regulator", "monitor", "self", "verifier", "auditor")  # "specialist:" stands for every specialist
