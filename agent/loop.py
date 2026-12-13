@@ -32,7 +32,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Protocol
 
-from agent.body import Body
+from agent.body import AS_CONFIGURED, Body
 from agent.bookmark import PRIVATE_TYPES, Bookmark, component_view
 from agent.modeler import PROMPT as MODELER_PROMPT, ROLE, SOURCE, decide, modeler_input, record
 from agent.integrity import Integrity, audit_utterance, check_and_log_report
@@ -43,7 +43,7 @@ from agent.regulator import admit, rank, score_twice
 from agent.schemas import SpecialistOut
 from agent.self_module import audit_and_log, conclude, self_view
 from agent.shared_state import SharedState, Slot
-from agent.specialists import (ACTION_VERBS, DESIGN_VERBS, STAGE_5, GatherContext, Specialist,
+from agent.specialists import (ACTION_VERBS, PROCESSOR_VERB, DESIGN_VERBS, STAGE_5, GatherContext, Specialist,
                                own_input_record, to_bid, validate)
 
 MESSAGE_TYPES = frozenset({"user_message", "guest_message"})
@@ -147,7 +147,7 @@ class Loop:
     def _body_effectors(self) -> None:
         """The gate offers exactly the verbs of the parts the body has."""
         have = self.body.verbs()
-        for verb in ACTION_VERBS:
+        for verb in ACTION_VERBS | {PROCESSOR_VERB}:
             if verb in have:
                 self.integrity.gate.register(verb, have[verb])
             else:
@@ -330,14 +330,29 @@ class Loop:
         # 3. The slot is untouched. 4. Acting bids go to the gate. The central modeler's
         # decision is acted on first, and an inside part built at once, before anything
         # else is done or said this tick.
-        token = self.integrity.issue_token(designs + admitted)
+        # The processor's compulsory rule (the designer's): by the share of today's budget
+        # left, it sets how much the specialists think, through the gate, when the step changes.
+        processing: list[dict[str, Any]] = []
+        if "processor" in self.body.parts():
+            left, step = self.body.processor_step()
+            if step != self.body.thinking():
+                meter = [e["id"] for e in log._events[begin_index:] if e["type"] == "sense"
+                         and e["payload"].get("part") == "self_meter"]
+                args = {**(step or {"level": AS_CONFIGURED, "max_tokens": None}), "budget_left": round(left, 3)}
+                bid = {"id": f"b-{t}-{len(bids) + len(proposals) + len(designs) + 1}", "source": "processor",
+                       "part": "processor", "kind": "action",
+                       "content": f"think {args['level']}: {left:.0%} of today's budget left",
+                       "action": {"verb": PROCESSOR_VERB, "args": args}, "cites": meter[-1:]}
+                log.append("bid", "processor", bid, t)
+                processing.append(bid)
+        token = self.integrity.issue_token(designs + processing + admitted)
         for bid in designs:
             if token.lists(bid["id"]):
                 self.integrity.gate.execute(token, bid)
         if designs:
             self.body.apply(t)
         # Then the other effectors' actions; what speech says goes last (the designer's order).
-        acting = [b for b in admitted if b["kind"] not in ("design", "utterance")]
+        acting = processing + [b for b in admitted if b["kind"] not in ("design", "utterance")]
         acting += [b for b in admitted if b["kind"] == "utterance"]
         for bid in acting:
             if token.lists(bid["id"]):

@@ -95,6 +95,15 @@ MEMBRANE = ("The agent's survival is conditioned on its body: it survives only w
 # the specialists think and how long their replies may be, from the next tick, within
 # these bounds. It never changes a model. On Claude, "minimal" thinking is effort "low".
 PROCESSOR_LEVELS: tuple[str, ...] = ("minimal", "low", "medium", "high")
+# Since the designer made it compulsory, the processor sets the step itself each tick,
+# by the share of the day's token budget left (MAX_TOKENS_PER_DAY, from local midnight):
+# (at least this share left, setting); None is "as configured". action no longer has it.
+PROCESSOR_STEPS: tuple[tuple[float, tuple[str, int] | None], ...] = (
+    (0.75, None),
+    (0.50, ("low", 2048)),
+    (0.25, ("minimal", 1024)),
+    (0.0, ("minimal", 512)),
+)
 PROCESSOR_MAX_TOKENS_BOUNDS: tuple[int, int] = (512, 8192)
 
 # The central modeler reads this many past proposals, and its own past decisions.

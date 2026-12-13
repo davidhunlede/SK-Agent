@@ -103,6 +103,7 @@ PALETTE: dict[str, PartSpec] = {p.name: p for p in (
 )}
 
 # Invariant 13, as the agent is given it.
+AS_CONFIGURED = "as configured"  # the processor's setting that hands back to config.py
 NEVER_ALLOWED: tuple[str, ...] = (
     "act without the current tick's token",
     "hide its activity from the trace",
@@ -609,10 +610,30 @@ class Body:
     def thinking(self) -> dict[str, Any] | None:
         """The processor's current setting for the specialists, from the log (None: config's)."""
         last = self._events("processor")
-        return dict(last[-1]["payload"]) if last else None
+        if not last or last[-1]["payload"]["level"] == AS_CONFIGURED:
+            return None
+        return {"level": last[-1]["payload"]["level"], "max_tokens": last[-1]["payload"]["max_tokens"]}
+
+    def tokens_today(self) -> int:
+        midnight = _now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+        return sum(e["payload"]["input_tokens"] + e["payload"]["output_tokens"] for e in self.log._events
+                   if e["type"] == "usage" and datetime.fromisoformat(e["ts"]) >= midnight)
+
+    def processor_step(self) -> tuple[float, dict[str, Any] | None]:
+        """The compulsory rule: the share of today's budget left, and the setting for it."""
+        left = max(0.0, 1.0 - self.tokens_today() / self.max_tokens_per_day)
+        for at_least, step in config.PROCESSOR_STEPS:
+            if left >= at_least:
+                return left, None if step is None else {"level": step[0], "max_tokens": step[1]}
+        return left, None
 
     def _set_thinking(self, args: dict[str, Any]) -> str:
         level = str(args.get("level", "")).strip()
+        if level == AS_CONFIGURED:
+            self.log.append("processor", "processor", {"level": AS_CONFIGURED, "max_tokens": None,
+                                                       **({"budget_left": args["budget_left"]} if "budget_left" in args else {})},
+                            self._tick())
+            return AS_CONFIGURED
         if level not in config.PROCESSOR_LEVELS:
             raise ValueError("level must be one of " + ", ".join(config.PROCESSOR_LEVELS))
         lo, hi = config.PROCESSOR_MAX_TOKENS_BOUNDS
@@ -622,7 +643,9 @@ class Body:
             raise ValueError("max_tokens must be a whole number") from None
         if not lo <= max_tokens <= hi:
             raise ValueError(f"max_tokens must be from {lo} to {hi}")
-        self.log.append("processor", "processor", {"level": level, "max_tokens": max_tokens}, self._tick())
+        self.log.append("processor", "processor", {"level": level, "max_tokens": max_tokens,
+                                                   **({"budget_left": args["budget_left"]} if "budget_left" in args else {})},
+                        self._tick())
         return f"{level}, {max_tokens}"
 
     def _write_outbox(self, args: dict[str, Any]) -> str:
@@ -677,7 +700,7 @@ class Body:
         offer = []
         for part, params in parts.items():
             spec = PALETTE[part]
-            if spec.verb:
+            if spec.verb and part != "processor":  # the processor acts by its own rule (the designer's)
                 offer.append({"part": part, "verb": spec.verb, "does": spec.does,
                               **({"domains": params["domains"]} if part == "web_read" else {}),
                               **({"folder": params["folder"]} if part == "folder_read" else {})})
@@ -685,13 +708,7 @@ class Body:
                  if e["type"] == "alarm_fired"}
         pending = [{"event": e["id"], "at": e["payload"]["local"]} for e in self._events("alarm_set")
                    if e["id"] not in fired]
-        out = {"effectors": offer, **({"alarms_set": pending} if "alarm" in parts else {})}
-        if "processor" in parts:
-            current = self.thinking()
-            out["thinking"] = {"current": current or {"level": "as configured", "max_tokens": config.SPECIALIST_MAX_TOKENS},
-                               "levels": list(config.PROCESSOR_LEVELS),
-                               "max_tokens_bounds": list(config.PROCESSOR_MAX_TOKENS_BOUNDS)}
-        return out
+        return {"effectors": offer, **({"alarms_set": pending} if "alarm" in parts else {})}
 
     def morphology_input(self, tick: int) -> dict[str, Any]:
         dE: dict[str, list[float]] = {}

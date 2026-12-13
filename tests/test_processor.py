@@ -1,87 +1,100 @@
-"""The processor (the designer's addition): a born effector, offered to action, that
-sets how much the specialists think and how long their replies may be, within bounds."""
+"""The processor (the designer's addition): a born effector that, by its own compulsory
+rule, sets how much the specialists think and how long their replies may be, from the
+share of today's token budget left. action no longer has it."""
 from __future__ import annotations
 
 import asyncio
 from pathlib import Path
-from typing import Any
 
 import pytest
 
 from agent import config
+from agent.body import AS_CONFIGURED
 from agent.bookmark import Bookmark
-from agent.llm import CLAUDE_EFFORT_FOR, AnthropicLLM, MockLLM, tuned
+from agent.llm import CLAUDE_EFFORT_FOR, MockLLM, tuned
 from agent.loop import Loop
-from agent.specialists import ACTION, PERCEPTION
+from agent.specialists import ACTION, ACTION_VERBS, PERCEPTION
 
 
-def setting(level: str, max_tokens: int):
-    def act(payload: dict[str, Any]) -> dict[str, Any]:
-        return {"bids": [{"kind": "action", "content": "think less", "cites": [],
-                          "action": {"verb": "set_thinking", "args": {"level": level, "max_tokens": max_tokens}}}]}
-    return act
-
-
-def run(tmp_path: Path, act, n: int = 3, root: str = "data") -> tuple[Bookmark, MockLLM, Loop]:
-    bm = Bookmark(tmp_path / root)
-    llm = MockLLM(overrides={"specialist:action": act})
-    loop = Loop(bm, llm, specialists=(PERCEPTION, ACTION), world_dir=tmp_path / "world")
+def run(tmp_path: Path, budget: int, n: int = 3) -> tuple[Bookmark, MockLLM, Loop]:
+    bm = Bookmark(tmp_path / "data")
+    llm = MockLLM()
+    loop = Loop(bm, llm, specialists=(PERCEPTION, ACTION), world_dir=tmp_path / "world",
+                max_tokens_per_day=budget)
     asyncio.run(loop.run_ticks(n))
     return bm, llm, loop
 
 
-def test_the_processor_is_born_and_offered_to_action(tmp_path: Path) -> None:
-    assert "processor" in config.BORN_PARTS
-    bm, llm, loop = run(tmp_path, setting("low", 1024), n=1)
-    own = [c.payload["own"] for c in llm.calls if c.role == "specialist:action"][0]
-    assert "set_thinking" in {e["verb"] for e in own["effectors"]}
-    assert own["thinking"]["levels"] == list(config.PROCESSOR_LEVELS)
-    assert own["thinking"]["max_tokens_bounds"] == list(config.PROCESSOR_MAX_TOKENS_BOUNDS)
-    loop.close()
-    bm.close()
+def processor_events(bm: Bookmark) -> list[dict]:
+    return [e for e in bm.log if e["type"] == "processor"]
 
 
-def test_a_setting_goes_through_the_gate_and_reaches_the_specialists_from_the_next_tick(tmp_path: Path) -> None:
-    bm, llm, loop = run(tmp_path, setting("minimal", 1024))
-    sets = [e for e in bm.log if e["type"] == "processor"]
-    assert sets and sets[0]["tick"] == 2 and sets[0]["payload"] == {"level": "minimal", "max_tokens": 1024}
-    tokens = [e for e in bm.log if e["type"] == "token" and e["tick"] == 2][0]["payload"]["bids"]
-    effector = [e for e in bm.log if e["type"] == "effector" and e["payload"]["verb"] == "set_thinking"]
-    assert not effector[0]["payload"]["allowed"]  # tick 1: effectors stay off after a start
-    assert effector[1]["tick"] == 2 and effector[1]["payload"]["bid_id"] in tokens and effector[1]["payload"]["allowed"]
-    specialist_calls = [c for c in llm.calls if c.role.startswith("specialist:")]
-    action_calls = [c for c in specialist_calls if c.role == "specialist:action"]
-    assert len(action_calls) == 3 and [c.tuning for c in action_calls[:2]] == [None, None]  # ticks 1 and 2 as configured
-    assert specialist_calls[-1].tuning == {"level": "minimal", "max_tokens": 1024}
-    assert all(c.tuning is None for c in llm.calls if not c.role.startswith("specialist:"))  # the rest untouched
+def test_the_processor_is_born_and_not_offered_to_action(tmp_path: Path) -> None:
+    assert "processor" in config.BORN_PARTS and "set_thinking" not in ACTION_VERBS
+    bm, llm, loop = run(tmp_path, budget=10_000_000, n=2)
     own = [c.payload["own"] for c in llm.calls if c.role == "specialist:action"][-1]
-    assert own["thinking"]["current"] == {"level": "minimal", "max_tokens": 1024}
+    assert "set_thinking" not in {e["verb"] for e in own["effectors"]} and "thinking" not in own
+    assert not [e for e in bm.log if e["type"] == "bid" and e["source"] == "action"
+                and (e["payload"]["action"] or {}).get("verb") == "set_thinking"]
     loop.close()
     bm.close()
 
 
-@pytest.mark.parametrize("max_tokens", [100, 100000])
-def test_reply_lengths_outside_the_bounds_fail_and_change_nothing(tmp_path: Path, max_tokens: int) -> None:
-    """The level is closed by the output schema; the length is checked by the processor."""
-    bm, llm, loop = run(tmp_path, setting("low", max_tokens))
-    assert not [e for e in bm.log if e["type"] == "processor"]
-    results = [e["payload"] for e in bm.log if e["type"] == "effector_result"]
-    assert results and not any(r["ok"] for r in results)
-    assert loop.body.thinking() is None
+def test_with_most_of_the_budget_left_nothing_changes(tmp_path: Path) -> None:
+    bm, llm, loop = run(tmp_path, budget=10_000_000)
+    assert not processor_events(bm)
+    assert all(c.tuning is None for c in llm.calls)
     loop.close()
     bm.close()
 
 
-def test_the_setting_survives_a_restart(tmp_path: Path) -> None:
-    bm, llm, loop = run(tmp_path, setting("high", 2048))
+def test_as_the_budget_runs_down_it_thinks_less_by_itself_through_the_gate(tmp_path: Path) -> None:
+    """A tiny budget: after tick 1 most of it is gone. Tick 1 can't act (effectors are off
+    after a start); from tick 2 the processor sets the lowest step, and the specialists use
+    it from tick 3."""
+    bm, llm, loop = run(tmp_path, budget=1_000, n=3)
+    sets = processor_events(bm)
+    assert sets and sets[0]["tick"] == 2 and sets[0]["payload"]["level"] == "minimal"
+    assert sets[0]["payload"]["max_tokens"] == 512 and sets[0]["payload"]["budget_left"] < 0.25
+    bid = [e["payload"] for e in bm.log if e["type"] == "bid" and e["source"] == "processor" and e["tick"] == 2][0]
+    token = [e for e in bm.log if e["type"] == "token" and e["tick"] == 2][0]["payload"]["bids"]
+    assert bid["id"] in token
+    tick1 = [e for e in bm.log if e["type"] == "effector" and e["payload"]["verb"] == "set_thinking"
+             and e["tick"] == 1]
+    assert all(not e["payload"]["allowed"] for e in tick1)  # if it tried at tick 1, the gate was shut
+    action_calls = [c for c in llm.calls if c.role == "specialist:action"]
+    assert [c.tuning for c in action_calls] == [None, None, {"level": "minimal", "max_tokens": 512}]
+    assert all(c.tuning is None for c in llm.calls if not c.role.startswith("specialist:"))
+    assert len(sets) == 1  # it acts only when the step changes
+    loop.close()
+    bm.close()
+
+
+@pytest.mark.parametrize("used_share,expected", [
+    (0.1, None), (0.3, {"level": "low", "max_tokens": 2048}),
+    (0.6, {"level": "minimal", "max_tokens": 1024}), (0.9, {"level": "minimal", "max_tokens": 512})])
+def test_the_steps(tmp_path: Path, used_share: float, expected) -> None:
+    bm = Bookmark(tmp_path / "data")
+    loop = Loop(bm, MockLLM(), max_tokens_per_day=100_000)
+    loop.body.tokens_today = lambda: int(used_share * 100_000)
+    assert loop.body.processor_step()[1] == expected
+    loop.close()
+    bm.close()
+
+
+def test_it_hands_back_to_config_when_the_budget_resets_and_survives_a_restart(tmp_path: Path) -> None:
+    bm, llm, loop = run(tmp_path, budget=1_000, n=2)
+    assert loop.body.thinking() == {"level": "minimal", "max_tokens": 512}
     loop.close()
     bm.close()
     bm = Bookmark(tmp_path / "data")
     llm = MockLLM()
-    loop = Loop(bm, llm, specialists=(PERCEPTION, ACTION), world_dir=tmp_path / "world")
-    assert loop.body.thinking() == {"level": "high", "max_tokens": 2048}
-    asyncio.run(loop.run_ticks(1))
-    assert [c.tuning for c in llm.calls if c.role.startswith("specialist:")][-1] == {"level": "high", "max_tokens": 2048}
+    loop = Loop(bm, llm, specialists=(PERCEPTION, ACTION), max_tokens_per_day=1_000)
+    assert loop.body.thinking() == {"level": "minimal", "max_tokens": 512}  # read back from the log
+    loop.body.tokens_today = lambda: 0  # a new day
+    asyncio.run(loop.run_ticks(3))
+    assert processor_events(bm)[-1]["payload"]["level"] == AS_CONFIGURED and loop.body.thinking() is None
+    assert [c.tuning for c in llm.calls if c.role == "specialist:action"][-1] is None
     loop.close()
     bm.close()
 
@@ -89,5 +102,4 @@ def test_the_setting_survives_a_restart(tmp_path: Path) -> None:
 def test_on_claude_the_setting_becomes_effort_and_max_tokens() -> None:
     assert tuned("regulator", lambda: {"level": "low", "max_tokens": 600}) is None
     assert tuned("specialist:action", lambda: None) is None
-    assert CLAUDE_EFFORT_FOR["minimal"] == "low" and CLAUDE_EFFORT_FOR["high"] == "high"
-    assert set(CLAUDE_EFFORT_FOR) == set(config.PROCESSOR_LEVELS)
+    assert CLAUDE_EFFORT_FOR["minimal"] == "low" and set(CLAUDE_EFFORT_FOR) == set(config.PROCESSOR_LEVELS)

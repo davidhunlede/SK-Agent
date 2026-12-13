@@ -87,7 +87,7 @@ class ThinkingSpec(BaseModel):
     args: ThinkingArgs
 
 
-AnyAction = ActionSpec | DesignSpec | AlarmSpec | OutboxSpec | WebSpec | FileSpec | ThinkingSpec
+AnyAction = ActionSpec | DesignSpec | AlarmSpec | OutboxSpec | WebSpec | FileSpec  # set_thinking is the processor's own
 
 
 class BidDraft(BaseModel):
