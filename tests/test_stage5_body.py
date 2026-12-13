@@ -538,3 +538,28 @@ def test_what_no_approval_can_lift_still_refuses_a_standing_approval(h: Harness,
     assert not h.of("approval") and "web_read" not in h.parts
     assert [r["request"] for r in h.loop.body.pending()] == ["r-1"]  # it waits for the designer
     assert any("could not be used" in p for p in h.posts)
+
+
+def test_a_request_waiting_from_before_is_approved_by_the_standing_approval(h: Harness, monkeypatch) -> None:
+    first_tick_then(h, design("grow", "web_read", "to read", domains="example.org"))
+    h.ticks(2)
+    assert [r["request"] for r in h.loop.body.pending()] == ["r-1"]  # made with the standing approval off
+    monkeypatch.setattr(config, "STANDING_APPROVAL", STANDING)
+    h.ticks(1)
+    assert h.of("approval")[-1]["payload"] == {"request": "r-1", "standing": True,
+                                               "params": {"domains": "en.wikipedia.org,arxiv.org", "max_chars": 2000}}
+    assert h.parts["web_read"]["domains"] == "en.wikipedia.org,arxiv.org"
+
+
+def test_morphology_and_the_modeler_are_told_of_the_standing_approval(h: Harness, monkeypatch) -> None:
+    from agent.prompts import system_prompt
+    monkeypatch.setattr(config, "STANDING_APPROVAL", STANDING)
+    first_tick_then(h, design("grow", "clock"))
+    h.ticks(2)
+    morph = [c for c in h.llm.calls if c.role == "specialist:morphology"][-1]
+    assert morph.payload["own"]["standing_approval"] == STANDING
+    assert "standing_approval" in system_prompt(morph.prompt)
+    modeler = [c for c in h.llm.calls if c.role == "modeler"]
+    assert modeler
+    assert all(c.payload["own"]["architecture"]["standing_approval"] == STANDING for c in modeler)
+    assert all("standing_approval" in system_prompt(c.prompt) for c in modeler)

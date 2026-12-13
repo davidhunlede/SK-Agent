@@ -91,7 +91,7 @@ SOCIAL = Specialist("social", "social_v10", gather_social)
 PERCEPTION = Specialist("perception", "perception_v13", gather_perception,
                         wants=lambda ctx: bool(ctx.readings or ctx.heard))
 ACTION = Specialist("action", "action_v15", gather_action)  # speech is always there
-MORPHOLOGY = Specialist("morphology", "morphology_v14", gather_morphology, every=config.MORPHOLOGY_EVERY)
+MORPHOLOGY = Specialist("morphology", "morphology_v15", gather_morphology, every=config.MORPHOLOGY_EVERY)
 STAGE_2: tuple[Specialist, ...] = (SOCIAL,)
 STAGE_3: tuple[Specialist, ...] = (SOCIAL, PERCEPTION, ACTION)  # hearing and speaking
 STAGE_5: tuple[Specialist, ...] = (SOCIAL, PERCEPTION, ACTION, MORPHOLOGY)

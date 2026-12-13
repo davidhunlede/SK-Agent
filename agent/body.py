@@ -340,6 +340,14 @@ class Body:
                         f"Answer {how}." + (f" With {fill[0]} after the id, you name it yourself." if fill else ""))
         return rid
 
+    def approve_waiting(self, tick: int | None) -> None:
+        """A request made before the standing approval covered its part (or before an
+        update) is approved by it now, the same way."""
+        for r in self.pending():
+            standing = config.STANDING_APPROVAL.get(r["part"])
+            if standing is not None:
+                self._approve_standing(r["request"], PALETTE[r["part"]], r["verb"], r["params"], standing, tick)
+
     def _approve_standing(self, rid: str, spec: PartSpec, verb: str, params: dict[str, Any],
                           standing: dict[str, str], tick: int | None) -> str:
         """The designer's standing approval (config.STANDING_APPROVAL): approved at once,
@@ -756,6 +764,7 @@ class Body:
             "history": history[-12:],
             "waiting": [r["request"] for r in self._open()],
             "ticks_until_a_change_is_allowed": self.ticks_until_change(tick),
+            "standing_approval": {part: dict(values) for part, values in config.STANDING_APPROVAL.items()},
         }
 
 

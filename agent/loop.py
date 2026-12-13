@@ -216,6 +216,7 @@ class Loop:
         arrived = [component_view(e) for e in log._events[self._last_tick_begin + 1:begin_index]]
         self._last_tick_begin = begin_index
         log.append("trigger", "machinery", {"trigger": trigger}, t)
+        self.body.approve_waiting(t)  # the designer's standing approval, for requests made before it
 
         # The senses: this tick's readings, and what an action read last tick.
         readings = [component_view(e) for e in self.body.sense(t)]

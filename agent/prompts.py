@@ -607,6 +607,28 @@ PROMPTS["morphology_v14"] = SPECIALISTS["morphology_v14"]
 PROMPTS.update(MODELER)
 
 
+# The designer's standing approval of the outward parts: morphology and the central modeler
+# are told of it, in their input.
+_OUTWARD_OLD = 'A part with reach "outward" waits for the designer\'s approval.'
+_OUTWARD_NEW = ('A part with reach "outward" waits for the designer\'s approval, unless the designer has '
+                'approved it in advance: "standing_approval" in your input lists those parts, each with the '
+                'values the designer chose (the domains or the folder); a change to one of them is approved at '
+                'once with those values, in place of any you give, and built at the end of the tick.')
+SPECIALISTS["morphology_v15"] = SPECIALISTS["morphology_v14"].replace(_OUTWARD_OLD, _OUTWARD_NEW).replace(
+    'and how many ticks until a change is allowed ("ticks_until_a_change_is_allowed").',
+    'how many ticks until a change is allowed ("ticks_until_a_change_is_allowed"), and the outward parts the '
+    'designer has approved in advance ("standing_approval").')
+MODELER["modeler_v2"] = MODELER["modeler_v1"].replace(_OUTWARD_OLD, _OUTWARD_NEW).replace(
+    "any request still waiting, and how many ticks until a change is allowed;",
+    "any request still waiting, how many ticks until a change is allowed, and the outward parts the designer "
+    "has approved in advance (\"standing_approval\");")
+for _n, _o, _d in (("morphology_v15", "morphology_v14", SPECIALISTS), ("modeler_v2", "modeler_v1", MODELER)):
+    assert _d[_n].count("standing_approval") == 2, _n
+BARE = BARE | {"morphology_v15"}
+PROMPTS["morphology_v15"] = SPECIALISTS["morphology_v15"]
+PROMPTS["modeler_v2"] = MODELER["modeler_v2"]
+
+
 # The awareness module (the designer's): a born part that sorts the body into born and grown
 # senses and effectors and plans, in steps, how to use them; only action receives the plan.
 AWARENESS = {"awareness_v1": (
@@ -649,7 +671,7 @@ def system_prompt(name: str) -> str:
     if name in BARE:
         if name in ("speech_v5", "speech_v6", "speech_v7", "speech_v8", "speech_v9", "speech_v10"):
             return PROMPTS[name] + _BARE_BID_FORMAT_V5
-        if version in ("v13", "v14", "v15"):  # action_v14 and action_v15 too
+        if version in ("v13", "v14", "v15"):  # action_v14, action_v15 and morphology_v15 too
             return PROMPTS[name] + _BID_FORMAT_V13
         if version in ("v7", "v8", "v9", "v10"):  # every specialist, without the account
             return PROMPTS[name] + _BID_FORMAT_V5
