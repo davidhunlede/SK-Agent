@@ -198,6 +198,22 @@ async def test_the_processors_setting_reaches_every_gemini_call() -> None:
     assert reg["generation_config"]["max_output_tokens"] == int(config.REGULATOR_MAX_TOKENS * 700 / config.SPECIALIST_MAX_TOKENS)
 
 
+async def test_a_model_without_minimal_thinks_at_low_on_the_lowest_step() -> None:
+    """gemini-3.8-flash refuses "minimal" (a 400), so the processor's lowest step runs it at
+    "low"; the light model keeps "minimal"."""
+    from agent.monitor import PROMPT as MONITOR_PROMPT
+    from agent.schemas import MonitorOut
+    api = FakeGemini()
+    llm = GeminiLLM(client=client_for(api))
+    llm.tuning = lambda: {"level": "minimal", "max_tokens": 512}
+    await llm.call("monitor", MONITOR_PROMPT, {"trace": []}, MonitorOut)
+    await llm.call("specialist:social", "social_v2", {"broadcast": {"items": [], "slot": None}, "own": {"present": ["user"], "recent": []}}, SpecialistOut)
+    mon, spec = (r["body"] for r in api.requests)
+    assert mon["model"] in config.GEMINI_MODELS_WITHOUT_MINIMAL
+    assert mon["generation_config"]["thinking_level"] == "low"
+    assert spec["generation_config"]["thinking_level"] == "minimal"
+
+
 def test_the_monitor_and_self_module_run_on_the_stronger_model() -> None:
     """The designer's choice: the monitor and the self module on the stronger model, the
     central modeler on the light one, with the specialists."""

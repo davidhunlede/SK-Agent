@@ -499,7 +499,10 @@ class GeminiLLM:
         settings = gemini_settings(role)
         t = tuned(role, getattr(self, "tuning", None))
         if t:
-            settings = GeminiRole(settings.model, t["level"], t["max_tokens"])
+            level = t["level"]
+            if level == "minimal" and settings.model in config.GEMINI_MODELS_WITHOUT_MINIMAL:
+                level = "low"  # the processor's lowest step, at this model's lowest level
+            settings = GeminiRole(settings.model, level, t["max_tokens"])
         generation: dict[str, Any] = {"max_output_tokens": settings.max_tokens}
         if settings.thinking is not None:
             generation["thinking_level"] = settings.thinking

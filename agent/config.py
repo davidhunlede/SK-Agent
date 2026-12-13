@@ -159,6 +159,8 @@ GEMINI_VERIFIER_MODEL = "gemini-3.5-flash-lite"
 GEMINI_MONITOR_MODEL = "gemini-3.8-flash"
 GEMINI_SELF_MODEL = GEMINI_MONITOR_MODEL
 GEMINI_MODELER_MODEL = GEMINI_SPECIALIST_MODEL
+# Models with no "minimal" thinking level: the processor's "minimal" step runs them at "low".
+GEMINI_MODELS_WITHOUT_MINIMAL: frozenset[str] = frozenset({"gemini-3.8-flash", "gemini-4-hydrogen"})
 # Thinking level per role ("minimal", "low", "medium", "high"); None = the model's default.
 GEMINI_SPECIALIST_THINKING: str | None = "low"
 # The monitor, self module and central modeler think at "low": a whole tick's trace is long.
