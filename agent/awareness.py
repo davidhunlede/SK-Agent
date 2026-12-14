@@ -24,10 +24,12 @@ from agent.bookmark import EventLog
 from agent.llm import LLM, LLMResult
 from agent.schemas import AwarenessOut
 
-PROMPT = "awareness_v1"
+PROMPT = "awareness_v2"
 ROLE = "awareness"  # runs on the specialists' model and takes their tuning
 SOURCE = "awareness_module"
 TYPE = "awareness"
+OWN_RULE = ("every tick, before anything else acts, from the share of today's token budget left; "
+            "no other part uses or proposes it")
 
 
 def body_view(parts: dict[str, dict[str, Any]]) -> dict[str, Any]:
@@ -42,6 +44,8 @@ def body_view(parts: dict[str, dict[str, Any]]) -> dict[str, Any]:
         use = {"sense": "senses", "act": "effectors"}.get(spec.kind, "architecture")
         entry = {"part": part, "does": spec.does, **({"verb": spec.verb} if spec.verb else {}),
                  **({"params": params} if params else {})}
+        if part == "processor":  # the designer's: it acts by its own rule, never by a plan or by action
+            entry["acts_by_its_own_rule"] = OWN_RULE
         out[origin].setdefault(use, []).append(entry)
     return out
 

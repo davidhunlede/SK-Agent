@@ -649,6 +649,14 @@ AWARENESS = {"awareness_v1": (
     "is checked against the body and the events you were given, and the result logged.")}
 PROMPTS.update(AWARENESS)
 
+AWARENESS["awareness_v2"] = AWARENESS["awareness_v1"].replace(
+    "Use only parts that are in the body, each as what it is;",
+    "An effector marked \"acts_by_its_own_rule\" (the processor) acts by itself, by that rule: no other "
+    "part, action included, can use it, so plan no step that uses it; you may take what it does into "
+    "account. Use only parts that are in the body, each as what it is;")
+assert AWARENESS["awareness_v2"] != AWARENESS["awareness_v1"]
+PROMPTS["awareness_v2"] = AWARENESS["awareness_v2"]
+
 SPECIALISTS["action_v15"] = SPECIALISTS["action_v13"].replace(
     "Use the thoughts in \"self\" every tick to communicate accurately.",
     "Use the thoughts in \"self\" every tick to communicate accurately.\n\n"

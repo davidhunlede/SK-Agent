@@ -100,3 +100,11 @@ def test_its_plan_is_audited_never_blocked(tmp_path: Path) -> None:
     action = [c for c in llm.calls if c.role == "specialist:action"][-1]
     assert action.payload["own"]["plan"] == plans(bm)[0]["payload"]["steps"]  # still delivered
     loop.close(); bm.close()
+
+
+def test_it_is_told_the_processor_acts_by_its_own_rule() -> None:
+    view = body_view({p: {} for p in config.BORN_PARTS})
+    proc = next(e for e in view["born"]["effectors"] if e["part"] == "processor")
+    speech = next(e for e in view["born"]["effectors"] if e["part"] == "speech")
+    assert "budget" in proc["acts_by_its_own_rule"] and "acts_by_its_own_rule" not in speech
+    assert "plan no step that uses it" in system_prompt(PROMPT) and PROMPT == "awareness_v2"
