@@ -37,10 +37,9 @@ ROLE = "consciousness"  # runs on the specialists' model and takes their tuning
 SOURCE = "consciousness_module"
 TYPE = "consciousness"
 
-NEED = ("The agent's need: an exact account of itself. Every tick its self-monitor reads everything the agent "
-        "did (what each part received and proposed, what was taken up, what was carried out) and reports it; "
-        "the report is exact when it helps decide what the agent attends to. What the agent does is what that "
-        "account is built from.")
+NEED = ("The agent's need: to know itself. What it knows of itself is built from what it does: every tick its "
+        "self-monitor reads everything the agent did (what each part received and proposed, what was taken up, "
+        "what was carried out) and reports it, and its self module concludes itself from the same.")
 WANT = ("The agent's want: to know the world, in proportion to its need. The world is the agent's environment: "
         "everything outside its own loop that reaches it, which is its designer, the guests the designer lets in, "
         "and whatever the parts of its body sense or read. Its knowledge of the world is its input: the messages "

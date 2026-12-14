@@ -64,7 +64,7 @@ def test_it_is_born_and_runs_once_a_tick_on_the_light_settings(tmp_path: Path) -
 def test_it_is_told_the_need_and_want_in_words_never_the_measures(tmp_path: Path) -> None:
     bm, llm, loop = run(tmp_path)
     own = [c.payload["own"] for c in llm.calls if c.role == ROLE][-1]
-    assert "exact" in own["need"] and "world" in own["want"]
+    assert "know itself" in own["need"] and "world" in own["want"]
     sent = json.dumps(own)
     for measure in ('"E"', "dE", "world_proportion", "exactness", '"report"', "claims"):
         assert measure not in sent

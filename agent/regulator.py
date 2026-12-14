@@ -14,7 +14,7 @@ from agent import config
 from agent.llm import LLM, Usage
 from agent.schemas import RegulatorOut, Score
 
-PROMPT = "regulator_v7"
+PROMPT = "regulator_v8"
 
 
 @dataclass(frozen=True)

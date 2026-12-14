@@ -347,6 +347,13 @@ Your input is the bids, the self-monitor's current report ("report"), which may 
 - predicted_dE: how much you expect taking it up to change the report's exactness next time (negative if it would reduce it; usually small, between -0.1 and 0.1). This is about the report only, not the world.
 - why: one short line.
 """
+# The designer broadened the need from an exact self-report to knowing itself (words only:
+# exactness E is still what is measured, as one sign of how well the agent knows itself).
+REGULATOR["regulator_v8"] = REGULATOR["regulator_v7"].replace(
+    "- the need: your estimate of how much taking it up will help build the exactness of the self-monitor's report. A report is exact to the extent that it helps you order the bids.\n",
+    '- the need, to know itself: your estimate of how much taking it up will help the agent know itself. What the agent knows of itself is built from what it does and takes up: every tick its self-monitor reads all of it and reports it, and its self module concludes itself from the same. One sign of how well it knows itself is how exact that report is, to the extent that it helps you order the bids.\n')
+assert REGULATOR["regulator_v8"] != REGULATOR["regulator_v7"]
+ARCHITECTURES.setdefault("v8", "")
 MONITOR["monitor_v7"] = MONITOR["monitor_v6"].replace(
     "Your report goes into the reserved slot of the shared state, where every specialist and the regulator will see it next tick.",
     "Your report is shown to every specialist and to the regulator next tick, in a slot of its own; the regulator orders the bids with it in view. Events have ids like \"e-412\"; bids have ids like \"b-7-2\".")
