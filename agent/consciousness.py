@@ -32,7 +32,7 @@ from agent.bookmark import EventLog
 from agent.llm import LLM, LLMResult
 from agent.schemas import ConsciousnessOut
 
-PROMPT = "consciousness_v1"
+PROMPT = "consciousness_v2"
 ROLE = "consciousness"  # runs on the specialists' model and takes their tuning
 SOURCE = "consciousness_module"
 TYPE = "consciousness"
@@ -53,6 +53,7 @@ def consciousness_input(log: EventLog, items: list[dict[str, Any]], thoughts: li
     return {
         "need": NEED,
         "want": WANT,
+        "interest": config.INTEREST,
         "focus": items,
         "self": thoughts,
         "plan": plan,

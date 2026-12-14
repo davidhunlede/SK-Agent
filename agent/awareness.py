@@ -24,7 +24,7 @@ from agent.bookmark import EventLog
 from agent.llm import LLM, LLMResult
 from agent.schemas import AwarenessOut
 
-PROMPT = "awareness_v2"
+PROMPT = "awareness_v3"
 ROLE = "awareness"  # runs on the specialists' model and takes their tuning
 SOURCE = "awareness_module"
 TYPE = "awareness"
@@ -77,6 +77,7 @@ def awareness_input(log: EventLog, parts: dict[str, dict[str, Any]], readings: l
         "last_plan": ({"event": last["id"], "tick": last["tick"], "steps": last["payload"]["steps"]}
                       if last is not None else None),
         "done_since": done,
+        "interest": config.INTEREST,
     }
 
 

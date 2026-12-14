@@ -26,7 +26,7 @@ from agent.integrity import VERIFIER_PROMPT
 from agent.llm import LLM, LLMResult, Usage
 from agent.schemas import ModelerOut, VerifierOut
 
-PROMPT = "modeler_v2"
+PROMPT = "modeler_v3"
 ROLE = "modeler"
 SOURCE = "central_modeler"
 TYPE = "modeler"
@@ -46,6 +46,7 @@ def modeler_input(log: EventLog, architecture: dict[str, Any], proposals: list[d
     effects = [component_view(e) for e in events if e["type"] in EFFECT_TYPES][-config.MODELER_RECENT_EFFECTS:]
     return {
         "membrane": config.MEMBRANE,
+        "interest": config.INTEREST,
         "proposals": [{"event": bid_events[b["id"]], "id": b["id"], "content": b["content"],
                        "action": b["action"], "cites": b["cites"]} for b in proposals],
         "past_proposals": past[-config.MODELER_PAST_PROPOSALS:],

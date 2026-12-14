@@ -281,6 +281,11 @@ class Loop:
                 bid = to_bid(draft, f"b-{t}-{len(bids) + 1}", s.name)
                 log.append("bid", s.name, bid, t)
                 bids.append(bid)
+            # The interest condition (the designer's): action proposes at least one use of an
+            # effector every tick; a tick where it proposes none is logged, never forced.
+            if s.name == "action" and not any(d.kind in ("action", "utterance") for d in kept):
+                log.append("passive", "machinery", {"specialist": "action", "proposed": len(out.bids),
+                                                    "kept": len(kept)}, t)
         # Observer notes enter as percepts from "observer", word for word.
         for e in arrived:
             if e["type"] == "observer_note":

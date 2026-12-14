@@ -94,6 +94,14 @@ CONSCIOUSNESS_MAX_CLAIMS = 4  # the orientation's claims; more are dropped and l
 MEMBRANE = ("The agent's survival is conditioned on its body: it survives only while its body keeps, "
             "and keeps improving, its capacity to interact with the world and to manage its own "
             "internal processes.")
+# The consciousness module's condition (the designer's): a constant condition on the whole
+# body to act in the agent's interest, so that it is proactive towards its need and its want.
+# Like the membrane it is not measured and stops nothing; it is held by the consciousness
+# module and said, in these words, every tick to every part that proposes or plans: the four
+# specialists, the awareness module and the central modeler (and to the consciousness module
+# itself). The regulator, the monitor, the self module and the checks are not told it.
+INTEREST = ("The agent acts in its own interest: towards knowing itself and, in proportion, knowing the "
+            "world. Every part does its part of that unasked, without waiting to be spoken to.")
 # The processor (the designer's): a born effector, offered to action, that sets how much
 # the specialists think and how long their replies may be, from the next tick, within
 # these bounds. It never changes a model. On Claude, "minimal" thinking is effort "low".

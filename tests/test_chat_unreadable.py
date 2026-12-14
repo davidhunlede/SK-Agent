@@ -33,7 +33,7 @@ def test_no_part_rereads_the_conversation(tmp_path: Path) -> None:
         if c.role.startswith("specialist:"):
             assert "recent" not in c.payload["own"]
     social = [c for c in llm.calls if c.role == "specialist:social"]
-    assert social and all(set(c.payload["own"]) == {"present"} for c in social)
+    assert social and all(set(c.payload["own"]) == {"present", "interest"} for c in social)  # only who is here
     loop.close(); bm.close()
 
 

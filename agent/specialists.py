@@ -65,7 +65,7 @@ class Specialist:
 
 
 def gather_social(ctx: GatherContext) -> dict[str, Any]:
-    return {"present": list(ctx.present)}  # the chat is unreadable to the agent
+    return {"present": list(ctx.present), "interest": config.INTEREST}  # the chat is unreadable to the agent
 
 
 def gather_perception(ctx: GatherContext) -> dict[str, Any]:
@@ -73,7 +73,7 @@ def gather_perception(ctx: GatherContext) -> dict[str, Any]:
     heard = [{"event": m["event"], "part": "user_in", "reading": {"from": m["from"], "text": m["text"]}}
              for m in ctx.heard]
     return {"readings": heard + [{"event": e["id"], "part": e["payload"]["part"], "reading": e["payload"]["reading"]}
-                                 for e in ctx.readings]}
+                                 for e in ctx.readings], "interest": config.INTEREST}
 
 
 def gather_action(ctx: GatherContext) -> dict[str, Any]:
@@ -82,18 +82,19 @@ def gather_action(ctx: GatherContext) -> dict[str, Any]:
     may_address = ["user"] + (["guest"] if len(ctx.present) > 1 else [])
     return {**dict(ctx.effectors or {}), "may_address": may_address, "present": list(ctx.present),
             "heard": list(ctx.heard), "self": list(ctx.self_thoughts), "plan": list(ctx.plan),
-            "orientation": list(ctx.orientation)}
+            "orientation": list(ctx.orientation), "interest": config.INTEREST}
 
 
 def gather_morphology(ctx: GatherContext) -> dict[str, Any]:
-    return {"membrane": config.MEMBRANE, **(ctx.morphology or {})} if ctx.morphology else {}
+    return ({"membrane": config.MEMBRANE, "interest": config.INTEREST, **(ctx.morphology or {})}
+            if ctx.morphology else {})
 
 
-SOCIAL = Specialist("social", "social_v10", gather_social)
-PERCEPTION = Specialist("perception", "perception_v13", gather_perception,
+SOCIAL = Specialist("social", "social_v11", gather_social)
+PERCEPTION = Specialist("perception", "perception_v14", gather_perception,
                         wants=lambda ctx: bool(ctx.readings or ctx.heard))
-ACTION = Specialist("action", "action_v16", gather_action)  # speech is always there
-MORPHOLOGY = Specialist("morphology", "morphology_v15", gather_morphology, every=config.MORPHOLOGY_EVERY)
+ACTION = Specialist("action", "action_v17", gather_action)  # speech is always there
+MORPHOLOGY = Specialist("morphology", "morphology_v16", gather_morphology, every=config.MORPHOLOGY_EVERY)
 STAGE_2: tuple[Specialist, ...] = (SOCIAL,)
 STAGE_3: tuple[Specialist, ...] = (SOCIAL, PERCEPTION, ACTION)  # hearing and speaking
 STAGE_5: tuple[Specialist, ...] = (SOCIAL, PERCEPTION, ACTION, MORPHOLOGY)

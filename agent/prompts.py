@@ -709,6 +709,36 @@ assert SPECIALISTS["action_v16"] != SPECIALISTS["action_v15"]
 BARE = BARE | {"action_v16"}
 PROMPTS["action_v16"] = SPECIALISTS["action_v16"]
 
+# Version 17 for action and the next version of every part that proposes or plans (the
+# designer's): the consciousness module holds a constant condition on the whole body, to act
+# in the agent's interest, given word for word in each one's input as "interest"; and action
+# proposes at least one use of an effector every tick.
+_INTEREST_WORDS = (
+    'The consciousness module holds a constant condition on the whole body, given word for word in your input '
+    'as "interest": the agent acts in its own interest, towards knowing itself and, in proportion, knowing the '
+    "world, and every part does its part of that unasked, without waiting to be spoken to. It holds every tick, "
+    "and it holds for what you do.")
+SPECIALISTS["social_v11"] = SPECIALISTS["social_v10"] + "\n\n" + _INTEREST_WORDS
+SPECIALISTS["perception_v14"] = SPECIALISTS["perception_v13"] + "\n\n" + _INTEREST_WORDS
+SPECIALISTS["morphology_v16"] = SPECIALISTS["morphology_v15"] + "\n\n" + _INTEREST_WORDS
+SPECIALISTS["action_v17"] = (SPECIALISTS["action_v16"] + "\n\n" + _INTEREST_WORDS + " So propose at least one "
+                             "use of an effector every tick, whether or not anything was said to the agent: one "
+                             "that serves its need, its want, or both. A tick where you propose none is logged "
+                             "as passive.")
+AWARENESS["awareness_v3"] = AWARENESS["awareness_v2"] + "\n\n" + _INTEREST_WORDS
+MODELER["modeler_v3"] = MODELER["modeler_v2"] + "\n\n" + _INTEREST_WORDS
+CONSCIOUSNESS["consciousness_v2"] = CONSCIOUSNESS["consciousness_v1"] + (
+    "\n\nYou hold a constant condition on the whole body, given word for word in your input as \"interest\": the "
+    "agent acts in its own interest, towards knowing itself and, in proportion, knowing the world, and every part "
+    "does its part of that unasked, without waiting to be spoken to. Every part that proposes or plans is given it "
+    "every tick. Judge and orient by it.")
+_NEW = ("social_v11", "perception_v14", "morphology_v16", "action_v17")
+BARE = BARE | set(_NEW)
+PROMPTS.update({k: SPECIALISTS[k] for k in _NEW})
+PROMPTS.update({"awareness_v3": AWARENESS["awareness_v3"], "modeler_v3": MODELER["modeler_v3"],
+                "consciousness_v2": CONSCIOUSNESS["consciousness_v2"]})
+_FORMAT_OF = {"social_v11": "v5", "perception_v14": "v13", "morphology_v16": "v13", "action_v17": "v13"}
+
 
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
@@ -717,6 +747,8 @@ def system_prompt(name: str) -> str:
     version = name.rsplit("_", 1)[1]
     if name in MODELER or name in AWARENESS or name in CONSCIOUSNESS:  # no account; its own job
         return PROMPTS[name]
+    if name in _FORMAT_OF:  # the interest versions keep their predecessor's bid format
+        return PROMPTS[name] + (_BID_FORMAT_V13 if _FORMAT_OF[name] == "v13" else _BID_FORMAT_V5)
     if name in BARE:
         if name in ("speech_v5", "speech_v6", "speech_v7", "speech_v8", "speech_v9", "speech_v10"):
             return PROMPTS[name] + _BARE_BID_FORMAT_V5
