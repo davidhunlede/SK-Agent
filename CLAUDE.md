@@ -20,6 +20,8 @@ Each tick:
 7. The monitor reads the full trace of the tick, with its own last `MONITOR_PAST_REPORTS` (5) reports that stood, and writes the next report. At the same moment the self module reads the same trace (its live view of the monitor), without the report, any notice that replaced one, or its own earlier thoughts, and concludes itself in exactly `SELF_THOUGHTS` (4) thoughts every tick, each citing events (fewer or more is logged in its audit, never blocked).
 8. The integrity layer verifies the report and audits the thoughts, the plan and the orientation (logged, never blocked), appends the tick to the event log, applies any body change approved since and saves the bookmark.
 
+By my choice a tick is four rounds of model calls, each waiting on the one before: the specialists and the awareness module; the regulator's two scorings, the consciousness module and the central modeler; the monitor and the self module, with the audits that block nothing (of the central modeler's analysis and of what the agent said); then the report check and the audit of the self module's thoughts. Audit verdicts are machinery-only, so running them later changes no part's input.
+
 By my choice the chat is unreadable to the agent: no part rereads the conversation. `perception` (as a reading of the `user_in` sense) and `action` hear each new message once, the tick it arrives (so the agent can answer); `social` gets only who is present; the monitor and the self module read a trace with the chat taken out, what the agent says included (invariant 4). The chat is still logged, for the machinery, the audit and me.
 
 ## Map from design to code
