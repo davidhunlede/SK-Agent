@@ -79,6 +79,9 @@ PALETTE: dict[str, PartSpec] = {p.name: p for p in (
              "Reads each tick's trace and writes a report that only the regulator reads"),
     PartSpec("self_module", "architecture", "born",
              "Reads the monitor's trace and concludes itself in 4 thoughts, which action receives"),
+    PartSpec("consciousness_module", "architecture", "born",
+             "Orients action towards the agent's need and want: an orientation only action receives, and a "
+             "verdict on each of action's proposals; one that serves neither is not carried out"),
     PartSpec("awareness_module", "architecture", "born",
              "Sorts the body into born and grown senses and effectors and plans, in steps, how to use them; "
              "only action receives the plan"),

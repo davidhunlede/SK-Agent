@@ -669,17 +669,51 @@ BARE = BARE | {"action_v15"}
 PROMPTS["action_v15"] = SPECIALISTS["action_v15"]
 
 
+# The consciousness module (the designer's): it orients action towards the need and the
+# want, in words only, and its verdicts are a condition on action's proposals.
+CONSCIOUSNESS = {"consciousness_v1": (
+    "You are the consciousness module. You orient the agent's actions towards its need and its want, and you "
+    "judge whether what it proposes to do serves them.\n\n"
+    'Your input ("own"): "need" and "want", what the agent needs and wants, in words; "focus", the items in '
+    "focus now; \"self\", the thoughts the self module concluded; \"plan\", the awareness module's plan for "
+    "the body's parts; these three are what the specialist action had in front of it when it made this tick's "
+    'proposals. "last_orientation", your orientation of last time (or null). "proposals", what action proposes '
+    "to do this tick, each with its event id and bid id: an action for one of the body's effectors, or an "
+    "utterance, of which you see only whom it is for and what it cites, never its words. Events have ids like "
+    '"e-412"; bids have ids like "b-7-2".\n\n'
+    'Write "verdicts": for each proposal, whether it serves the need, the want, both, or neither ("serves"), and '
+    'why in one line ("why"). A proposal that serves neither is not carried out; it is logged, and the agent can '
+    "see it. The reply to a message heard this tick is always carried out, whatever you judge. Then write "
+    '"orientation": at most 4 claims, each citing the events it rests on (only from your input), of what the '
+    "agent's actions should be turned towards next, for its need and its want. Only action receives it, next "
+    "tick. It may carry on, change or drop your last orientation. Your orientation is checked against the "
+    "events you were given, and the result logged.")}
+PROMPTS.update(CONSCIOUSNESS)
+
+SPECIALISTS["action_v16"] = SPECIALISTS["action_v15"].replace(
+    "Let it inform what you propose; the effectors you can use are still only those listed in \"effectors\".",
+    "Let it inform what you propose; the effectors you can use are still only those listed in \"effectors\".\n\n"
+    "\"orientation\" in your input is the consciousness module's orientation of last tick (it may be empty): "
+    "what your actions should be turned towards, for the agent's need and its want, each claim with the events "
+    "it cites. It is a condition on what you propose: the consciousness module judges each of your proposals, "
+    "and one it judges to serve neither the need nor the want is not carried out (the reply to a message heard "
+    "this tick always is).")
+assert SPECIALISTS["action_v16"] != SPECIALISTS["action_v15"]
+BARE = BARE | {"action_v16"}
+PROMPTS["action_v16"] = SPECIALISTS["action_v16"]
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:
         raise KeyError(f"no prompt named {name!r}")
     version = name.rsplit("_", 1)[1]
-    if name in MODELER or name in AWARENESS:  # no account; its own job
+    if name in MODELER or name in AWARENESS or name in CONSCIOUSNESS:  # no account; its own job
         return PROMPTS[name]
     if name in BARE:
         if name in ("speech_v5", "speech_v6", "speech_v7", "speech_v8", "speech_v9", "speech_v10"):
             return PROMPTS[name] + _BARE_BID_FORMAT_V5
-        if version in ("v13", "v14", "v15"):  # action_v14, action_v15 and morphology_v15 too
+        if version in ("v13", "v14", "v15", "v16"):  # action_v14 to _v16 and morphology_v15 too
             return PROMPTS[name] + _BID_FORMAT_V13
         if version in ("v7", "v8", "v9", "v10"):  # every specialist, without the account
             return PROMPTS[name] + _BID_FORMAT_V5

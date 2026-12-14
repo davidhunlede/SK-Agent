@@ -245,12 +245,21 @@ def mock_awareness(payload: dict[str, Any]) -> dict[str, Any]:
     return {"steps": steps}
 
 
+def mock_consciousness(payload: dict[str, Any]) -> dict[str, Any]:
+    """Deterministic: every proposal serves both; one claim citing the first proposal, if any."""
+    own = payload["own"]
+    first = own["proposals"][:1]
+    return {"orientation": [{"text": "act on what was heard and sensed", "cites": [first[0]["event"]]}] if first else [],
+            "verdicts": [{"bid_id": p["id"], "serves": "both", "why": "mock"} for p in own["proposals"]]}
+
+
 DEFAULT_BEHAVIOURS: dict[str, Behaviour] = {
     "specialist:social": mock_social,
     "specialist:perception": mock_perception,
     "specialist:action": mock_action,
     "specialist:morphology": mock_morphology,
     "awareness": mock_awareness,
+    "consciousness": mock_consciousness,
     "regulator": mock_regulator,
     "monitor": mock_monitor,
     "verifier": mock_verifier,
@@ -341,7 +350,7 @@ def tuned(role: str, tuning: "Tuning | None") -> "dict[str, Any] | None":
     t = tuning() if tuning is not None else None
     if not t:
         return None
-    if role.startswith("specialist:") or role == "awareness":
+    if role.startswith("specialist:") or role in ("awareness", "consciousness"):
         return dict(t)
     base = role_settings(role).max_tokens
     share = t["max_tokens"] / config.SPECIALIST_MAX_TOKENS
@@ -352,7 +361,7 @@ ROLES = ("specialist:", "regulator", "monitor", "self", "verifier", "auditor")  
 
 
 def role_settings(role: str) -> RoleSettings:
-    if role.startswith("specialist:") or role == "awareness":
+    if role.startswith("specialist:") or role in ("awareness", "consciousness"):
         return RoleSettings(config.SPECIALIST_MODEL, config.SPECIALIST_EFFORT, config.SPECIALIST_MAX_TOKENS)
     table = {
         "regulator": RoleSettings(config.REGULATOR_MODEL, config.REGULATOR_EFFORT, config.REGULATOR_MAX_TOKENS),
@@ -449,7 +458,7 @@ class GeminiRole:
 
 def gemini_settings(role: str) -> GeminiRole:
     base = role_settings(role)  # max output tokens are shared with the Claude settings
-    if role.startswith("specialist:") or role == "awareness":
+    if role.startswith("specialist:") or role in ("awareness", "consciousness"):
         return GeminiRole(config.GEMINI_SPECIALIST_MODEL, config.GEMINI_SPECIALIST_THINKING, base.max_tokens)
     table = {
         "regulator": (config.GEMINI_REGULATOR_MODEL, config.GEMINI_REGULATOR_THINKING),

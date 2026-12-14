@@ -1,0 +1,120 @@
+"""The consciousness module (the designer's addition), a born part of the architecture.
+
+It orients the agent's actions towards its need and its want, told in words only (never
+the measures: exactness, its changes and the world proportion stay with the machinery).
+Each tick, after the specialists have bid and alongside the regulator, it reads the items
+in focus, the self module's thoughts and the awareness module's plan (what action had in
+front of it), its own last orientation, and action's proposals this tick as the trace
+shows them (an utterance: whom it is for and what it cites, never its words: the chat
+stays unreadable).
+
+It writes two things:
+- an orientation: claims, each citing events, of what the agent's actions should be
+  turned towards; it sits in a slot of its own, never competing, and only action
+  receives it, next tick. Only its latest orientation is kept (invariant 6).
+- a verdict on each of action's proposals this tick: it serves the need, the want, both,
+  or neither. This is a condition on action, enforced by the machinery (the designer's
+  rule beside integrity, invariant 8): a proposal judged "neither" is still admitted, but
+  not carried out; it is logged as held, and the agent can see it. The reply the chat
+  floor lifts (the best reply to a message heard this tick) is always carried out. A
+  proposal with no verdict is carried out, and that is logged.
+
+The orientation is audited by the machinery (it cites only events it was given), logged,
+never blocked. It runs on the specialists' model and settings.
+"""
+from __future__ import annotations
+
+import copy
+from typing import Any
+
+from agent import config
+from agent.bookmark import EventLog
+from agent.llm import LLM, LLMResult
+from agent.schemas import ConsciousnessOut
+
+PROMPT = "consciousness_v1"
+ROLE = "consciousness"  # runs on the specialists' model and takes their tuning
+SOURCE = "consciousness_module"
+TYPE = "consciousness"
+
+NEED = ("The agent's need: an exact account of itself. Every tick its self-monitor reads everything the agent "
+        "did (what each part received and proposed, what was taken up, what was carried out) and reports it; "
+        "the report is exact when it helps decide what the agent attends to. What the agent does is what that "
+        "account is built from.")
+WANT = ("The agent's want: to know the world, in proportion to its need. The world is the agent's environment: "
+        "everything outside its own loop that reaches it, which is its designer, the guests the designer lets in, "
+        "and whatever the parts of its body sense or read. Its knowledge of the world is its input: the messages "
+        "it hears, its senses' readings, what it has read, and the designer's answers to its requests.")
+
+
+def consciousness_input(log: EventLog, items: list[dict[str, Any]], thoughts: list[dict[str, Any]],
+                        plan: list[dict[str, Any]], proposals: list[tuple[str, dict[str, Any]]]) -> dict[str, Any]:
+    """proposals: (bid event id, bid) for action's bids this tick, muted as the trace shows them."""
+    last = next((e for e in reversed(log._events) if e["type"] == TYPE), None)
+    return {
+        "need": NEED,
+        "want": WANT,
+        "focus": items,
+        "self": thoughts,
+        "plan": plan,
+        "last_orientation": ({"event": last["id"], "tick": last["tick"], "orientation": last["payload"]["orientation"]}
+                             if last is not None else None),
+        "proposals": [{"event": ev, **bid} for ev, bid in proposals],
+    }
+
+
+async def orient(llm: LLM, payload: dict[str, Any]) -> LLMResult:
+    return await llm.call(ROLE, PROMPT, {"own": payload}, ConsciousnessOut)
+
+
+def given_events(payload: dict[str, Any]) -> set[str]:
+    """Every event id the module was given, to check its citations against."""
+    ids: set[str] = set()
+    for p in payload["proposals"]:
+        ids.add(p["event"])
+        ids.update(p.get("cites") or [])
+    for x in payload["self"] + payload["plan"]:
+        ids.update(x.get("cites") or [])
+    for b in payload["focus"]:
+        ids.update(b.get("cites") or [])
+    if payload["last_orientation"]:
+        ids.add(payload["last_orientation"]["event"])
+    return ids
+
+
+def record(log: EventLog, out: ConsciousnessOut, payload: dict[str, Any], exempt: set[str],
+           tick: int) -> tuple[str, tuple[dict[str, Any], ...], dict[str, str]]:
+    """Log the orientation and the verdicts, then the audit (logged, never blocked).
+    Returns the event id, the orientation, and the bids held back (id -> why)."""
+    orientation = [c.model_dump() for c in out.orientation[: config.CONSCIOUSNESS_MAX_CLAIMS]]
+    asked = {p["id"] for p in payload["proposals"]}
+    verdicts = [v.model_dump() for v in out.verdicts if v.bid_id in asked]
+    ev = log.append(TYPE, SOURCE, {"orientation": orientation, "verdicts": verdicts}, tick)
+    held: dict[str, str] = {}
+    for v in verdicts:
+        if v["serves"] == "neither" and v["bid_id"] not in exempt:
+            held[v["bid_id"]] = v["why"]
+    judged = {v["bid_id"] for v in verdicts}
+    for bid_id in sorted(asked - judged):
+        log.append("held", "machinery", {"bid_id": bid_id, "held": False,
+                                         "why": "no verdict from the consciousness module: carried out"}, tick)
+    for bid_id, why in held.items():
+        log.append("held", SOURCE, {"bid_id": bid_id, "held": True, "verdict": ev["id"],
+                                    "why": f"serves neither the need nor the want: {why}"}, tick)
+    for v in verdicts:
+        if v["serves"] == "neither" and v["bid_id"] in exempt:
+            log.append("held", "machinery", {"bid_id": v["bid_id"], "held": False, "verdict": ev["id"],
+                                             "why": "the reply to a message heard this tick is always carried out"}, tick)
+    given = given_events(payload)
+    problems = []
+    if len(out.orientation) > config.CONSCIOUSNESS_MAX_CLAIMS:
+        problems.append(f"{len(out.orientation)} claims, more than {config.CONSCIOUSNESS_MAX_CLAIMS}; the rest were dropped")
+    for i, c in enumerate(orientation, 1):
+        stray = [x for x in c["cites"] if x not in given]
+        if stray:
+            problems.append(f"claim {i} cites events it wasn't given: {', '.join(stray)}")
+        if not c["cites"]:
+            problems.append(f"claim {i} cites no event")
+    log.append("audit", "machinery", {"of": ev["id"], "kind": "consciousness", "supported": not problems,
+                                      "problems": problems}, tick)
+    return ev["id"], tuple(copy.deepcopy(orientation)), held

@@ -245,6 +245,7 @@ async def test_inspection_commands_answer_and_stay_machinery_only(data_dir: Path
         state = (await cmd.handle("/state")).text
         assert "Shared state after tick 2" in state
         assert "awareness module's slot, for action only: e-" in state and "speech (effector)" in state
+        assert "consciousness module's slot, for action only: e-" in state
         assert "E_t over 2 ticks" in (await cmd.handle("/score")).text
         log = (await cmd.handle("/log 3")).text
         assert len(log.splitlines()) == 3

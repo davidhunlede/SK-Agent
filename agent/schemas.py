@@ -138,6 +138,19 @@ class PlanStep(BaseModel):
     cites: list[str] = Field(default_factory=list)
 
 
+class ProposalVerdict(BaseModel):
+    bid_id: str
+    serves: Literal["need", "want", "both", "neither"]
+    why: str
+
+
+class ConsciousnessOut(BaseModel):
+    """The consciousness module: an orientation for action, and a verdict on each of
+    action's proposals this tick."""
+    orientation: list[Claim]
+    verdicts: list[ProposalVerdict]
+
+
 class AwarenessOut(BaseModel):
     """The awareness module: a plan, in steps, coordinating the body's parts by their use."""
     steps: list[PlanStep]

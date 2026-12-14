@@ -34,6 +34,9 @@ from typing import Protocol
 
 from agent.body import AS_CONFIGURED, Body
 from agent.bookmark import PRIVATE_TYPES, Bookmark, component_view
+from agent.consciousness import PROMPT as CONSCIOUSNESS_PROMPT, ROLE as CONSCIOUSNESS_ROLE
+from agent.consciousness import SOURCE as CONSCIOUSNESS_PART, consciousness_input, orient
+from agent.consciousness import record as record_orientation
 from agent.awareness import PROMPT as AWARENESS_PROMPT, ROLE as AWARENESS_ROLE, SOURCE as AWARENESS_PART
 from agent.awareness import awareness_input, plan as plan_body, record as record_plan
 from agent.modeler import PROMPT as MODELER_PROMPT, ROLE, SOURCE, decide, modeler_input, record
@@ -129,6 +132,7 @@ class Loop:
         self.integrity = Integrity(bookmark, watchdog_seconds)
         self.state = SharedState()
         self._plan: tuple[str | None, tuple[dict[str, Any], ...]] = (None, ())  # the awareness module's latest
+        self._orientation: tuple[str | None, tuple[dict[str, Any], ...]] = (None, ())  # the consciousness module's
         self.tick_no = 0
         self._last_monitor_begin = -1  # log index of the previous monitor call's start
         self._last_tick_begin = -1  # log index of the previous tick's start
@@ -233,6 +237,7 @@ class Loop:
             morphology=self.body.morphology_input(t) if designing else None,
             self_thoughts=tuple(self.state.for_action()),
             plan=tuple(self.state.plan_for_action()),
+            orientation=tuple(self.state.orientation_for_action()),
         )
         active = [s for s in self.specialists if s.active(t, ctx)]
         owns = {}
@@ -299,6 +304,24 @@ class Loop:
             }, t)
             modeling = asyncio.ensure_future(decide(self.llm, modeler_payload))
 
+        # The consciousness module (the designer's) judges action's proposals, alongside the
+        # regulator: one that serves neither the need nor the want is not carried out.
+        conscious = None
+        if CONSCIOUSNESS_PART in self.body.parts():
+            bid_events = {e["payload"]["id"]: e["id"] for e in log._events[begin_index:] if e["type"] == "bid"}
+            focus = copy.deepcopy(list(ctx.broadcast["items"]))
+            for b in focus:
+                _mute(b, b.get("source"))  # the chat stays unreadable: no message's or reply's words
+            mine = []
+            for b in bids:
+                if b["source"] == "action" and b["kind"] in ("action", "utterance"):
+                    shown = copy.deepcopy(b)
+                    _mute(shown, b["source"])  # the chat stays unreadable
+                    mine.append((bid_events[b["id"]], shown))
+            conscious_payload = consciousness_input(log, focus, list(ctx.self_thoughts), list(ctx.plan), mine)
+            log.append("consciousness_input", "machinery", {"prompt": CONSCIOUSNESS_PROMPT, "own": conscious_payload}, t)
+            conscious = asyncio.ensure_future(orient(self.llm, conscious_payload))
+
         # 2. The regulator scores twice and admits the top K.
         slot_view = self.state.report_view()  # the regulator reads the report; the specialists do not
         admitted: list[dict[str, Any]] = []
@@ -309,8 +332,9 @@ class Loop:
             try:
                 with_report, blank = await score_twice(self.llm, bids, slot_view, proportion)
             except BaseException:
-                if modeling is not None:
-                    modeling.cancel()
+                for pending in (modeling, conscious):
+                    if pending is not None:
+                        pending.cancel()
                 raise
             for scoring in (with_report, blank):
                 self._usage("regulator", scoring.usage, t)
@@ -338,6 +362,14 @@ class Loop:
         log.append("metrics", "machinery", {"E": E, "n": len(bids), "slot": self.state.slot.kind if self.state.slot else None}, t)
         self._credit(t, E)
         self._prev_E, self._prev_admitted = E, records
+
+        held: dict[str, str] = {}
+        if conscious is not None:
+            cres = await conscious
+            self._usage(CONSCIOUSNESS_ROLE, cres.usage, t)
+            exempt = {r.bid["id"] for r in (ranked if bids else []) if r.floored and r.bid["kind"] == "utterance"}
+            cid, orientation, held = record_orientation(log, cres.output, conscious_payload, exempt, t)
+            self._orientation = (cid, orientation)
 
         designs: list[dict[str, Any]] = []
         if modeling is not None:
@@ -367,15 +399,16 @@ class Loop:
                        "action": {"verb": PROCESSOR_VERB, "args": args}, "cites": meter[-1:]}
                 log.append("bid", "processor", bid, t)
                 processing.append(bid)
-        token = self.integrity.issue_token(designs + processing + admitted)
+        acting_admitted = [b for b in admitted if b["id"] not in held]  # held back by the consciousness module
+        token = self.integrity.issue_token(designs + processing + acting_admitted)
         for bid in designs:
             if token.lists(bid["id"]):
                 self.integrity.gate.execute(token, bid)
         if designs:
             self.body.apply(t)
         # Then the other effectors' actions; what speech says goes last (the designer's order).
-        acting = processing + [b for b in admitted if b["kind"] not in ("design", "utterance")]
-        acting += [b for b in admitted if b["kind"] == "utterance"]
+        acting = processing + [b for b in acting_admitted if b["kind"] not in ("design", "utterance")]
+        acting += [b for b in acting_admitted if b["kind"] == "utterance"]
         for bid in acting:
             if token.lists(bid["id"]):
                 result = self.integrity.gate.execute(token, bid)
@@ -446,11 +479,12 @@ class Loop:
     def _set_state(self, items: tuple[dict[str, Any], ...], slot: Slot | None, t: int | None,
                    thoughts: tuple[dict[str, Any], ...] = (), thoughts_id: str | None = None) -> None:
         plan_id, plan = self._plan
-        state = SharedState(items=items, slot=slot, thoughts=thoughts, thoughts_id=thoughts_id,
-                            plan=plan, plan_id=plan_id)
+        orientation_id, orientation = self._orientation
+        extra = dict(thoughts=thoughts, thoughts_id=thoughts_id, plan=plan, plan_id=plan_id,
+                     orientation=orientation, orientation_id=orientation_id)
+        state = SharedState(items=items, slot=slot, **extra)
         ev = self.log.append("shared_state", "machinery", state.record(), t)
-        self.state = SharedState(items=items, slot=slot, event_id=ev["id"],
-                                 thoughts=thoughts, thoughts_id=thoughts_id, plan=plan, plan_id=plan_id)
+        self.state = SharedState(items=items, slot=slot, event_id=ev["id"], **extra)
 
     def _credit(self, t: int, E: float) -> None:
         """dE = E_t - E_{t-1}, credited equally (dE/n) to the items admitted at t-1.
