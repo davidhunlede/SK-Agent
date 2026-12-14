@@ -53,7 +53,8 @@ WORLD_PROPORTION_MAX = 4.0
 
 # --- Integrity ---
 INTEGRITY_MODE: Literal["enforce", "audit"] = "enforce"
-WATCHDOG_SECONDS = 120.0
+# 180 by the designer's choice (was 120): a tick on Gemini's free tier can run longer.
+WATCHDOG_SECONDS = 180.0
 
 # --- The process ---
 IDLE_TICK_SECONDS = 300
