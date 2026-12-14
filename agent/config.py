@@ -121,7 +121,7 @@ BIRTH_BODY_PLAN: dict = {"parts": [{"part": p, "params": {}} for p in BORN_PARTS
 SPECIALIST_MODEL = "claude-haiku-5-5"
 REGULATOR_MODEL = "claude-haiku-5-5"
 VERIFIER_MODEL = "claude-haiku-5-5"
-MONITOR_MODEL = SPECIALIST_MODEL  # the designer's choice: the light model
+MONITOR_MODEL = "claude-sonnet-5-5"  # the designer's choice: the stronger model
 SELF_MODEL = MONITOR_MODEL  # it reads the same trace as the monitor
 MODELER_MODEL = SPECIALIST_MODEL  # the designer's choice: the central modeler on the light model
 # Effort per role: "low" | "medium" | "high" | "xhigh" | "max", or None for the
@@ -155,8 +155,8 @@ GEMINI_SPECIALIST_MODEL = "gemini-3.5-flash-lite"
 GEMINI_REGULATOR_MODEL = "gemini-3.5-flash-lite"
 GEMINI_VERIFIER_MODEL = "gemini-3.5-flash-lite"
 # The designer's choice: the monitor, the self module and the central modeler run on the
-# light model, like the specialists.
-GEMINI_MONITOR_MODEL = GEMINI_SPECIALIST_MODEL
+# light model, like the specialists. Then: the monitor and the self module on the stronger one.
+GEMINI_MONITOR_MODEL = "gemini-3.8-flash"
 GEMINI_SELF_MODEL = GEMINI_MONITOR_MODEL
 GEMINI_MODELER_MODEL = GEMINI_SPECIALIST_MODEL
 # Models with no "minimal" thinking level: the processor's "minimal" step runs them at "low".
