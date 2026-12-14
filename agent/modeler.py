@@ -64,15 +64,12 @@ class Decision:
     event_id: str
     bid: dict[str, Any] | None  # the design bid it makes, or None
     usage: Usage | None
-    analysis: tuple[dict[str, Any], ...] = ()  # to audit, later in the tick
 
 
 async def record(log: EventLog, llm: LLM, out: ModelerOut, payload: dict[str, Any],
-                 bid_id: str, tick: int, audit: bool = True) -> Decision:
+                 bid_id: str, tick: int) -> Decision:
     """Log the analysis and decision, make the decision a design bid, and audit the
-    analysis against its cited events (logged, never blocked). With audit=False the
-    audit is left to `audit_analysis`, so the loop can run it later, alongside the
-    monitor (the designer's change: the tick waits for no audit before it acts)."""
+    analysis against its cited events (logged, never blocked)."""
     analysis = [c.model_dump() for c in out.analysis]
     d = out.decision
     ev = log.append(TYPE, SOURCE, {"analysis": analysis, "decision": d.model_dump(),
@@ -86,16 +83,6 @@ async def record(log: EventLog, llm: LLM, out: ModelerOut, payload: dict[str, An
                                                    "params": {p.name: p.value for p in d.params}}},
                "cites": cites}
         log.append("bid", SOURCE, bid, tick)
-    if not audit:
-        return Decision(ev["id"], bid, None, tuple(analysis))
-    usage = await audit_analysis(log, llm, analysis, ev["id"], tick)
-    return Decision(ev["id"], bid, usage)
-
-
-async def audit_analysis(log: EventLog, llm: LLM, analysis: list[dict[str, Any]] | tuple[dict[str, Any], ...],
-                         event_id: str, tick: int | None) -> Usage | None:
-    """Check the central modeler's analysis against its cited events; log the verdict."""
-    analysis = list(analysis)
     usage = None
     problems = [f"claim {i + 1} cites no event" for i, c in enumerate(analysis) if not c["cites"]]
     unsupported: list[int] = []
@@ -110,7 +97,7 @@ async def audit_analysis(log: EventLog, llm: LLM, analysis: list[dict[str, Any]]
         unsupported = sorted({v.index for v in verdict.claims if not v.supported}
                              | {i for i in range(len(analysis)) if i not in judged})
     log.append("audit", "machinery", {
-        "of": event_id, "kind": "modeler", "supported": not problems and not unsupported,
+        "of": ev["id"], "kind": "modeler", "supported": not problems and not unsupported,
         "unsupported_claims": [i + 1 for i in unsupported], "problems": problems,
     }, tick)
-    return usage
+    return Decision(ev["id"], bid, usage)

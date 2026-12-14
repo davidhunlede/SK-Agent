@@ -39,7 +39,7 @@ from agent.consciousness import SOURCE as CONSCIOUSNESS_PART, consciousness_inpu
 from agent.consciousness import record as record_orientation
 from agent.awareness import PROMPT as AWARENESS_PROMPT, ROLE as AWARENESS_ROLE, SOURCE as AWARENESS_PART
 from agent.awareness import awareness_input, plan as plan_body, record as record_plan
-from agent.modeler import PROMPT as MODELER_PROMPT, ROLE, SOURCE, audit_analysis, decide, modeler_input, record
+from agent.modeler import PROMPT as MODELER_PROMPT, ROLE, SOURCE, decide, modeler_input, record
 from agent.integrity import Integrity, audit_utterance, check_and_log_report
 from agent.llm import LLM, Usage, describe_models
 from agent.metrics import exactness, learn_weights, learn_world_proportion
@@ -372,16 +372,12 @@ class Loop:
             self._orientation = (cid, orientation)
 
         designs: list[dict[str, Any]] = []
-        # Audits that block nothing run later, alongside the monitor and the self module
-        # (the designer's change): the tick does not wait on them before it acts.
-        later: list[tuple[str, Any]] = []
         if modeling is not None:
             res = await modeling
             self._usage(ROLE, res.usage, t)
-            decision = await record(log, self.llm, res.output, modeler_payload,
-                                    f"b-{t}-{len(bids) + len(proposals) + 1}", t, audit=False)
-            if decision.analysis:
-                later.append(("verifier", audit_analysis(log, self.llm, decision.analysis, decision.event_id, t)))
+            decision = await record(log, self.llm, res.output, modeler_payload, f"b-{t}-{len(bids) + len(proposals) + 1}", t)
+            if decision.usage:
+                self._usage("verifier", decision.usage, t)
             if decision.bid is not None:
                 designs.append(decision.bid)
 
@@ -417,8 +413,9 @@ class Loop:
             if token.lists(bid["id"]):
                 result = self.integrity.gate.execute(token, bid)
                 if result.allowed and bid["kind"] == "utterance":
-                    later.append(("verifier", audit_utterance(log, self.llm, bid,
-                                                              bid["action"]["args"].get("text", ""), t)))
+                    usage = await audit_utterance(log, self.llm, bid, bid["action"]["args"].get("text", ""), t)
+                    if usage:
+                        self._usage("verifier", usage, t)
 
         # 6. The monitor reads everything since its previous call began.
         begin = log.append("monitor_begin", "machinery", {"purpose": "tick"}, t)
@@ -426,7 +423,7 @@ class Loop:
         trace = self._window(self._last_monitor_begin + 1, begin_index)
         self._last_monitor_begin = begin_index
         # 7. Verify and audit, record the new shared state (5), complete the tick.
-        await self._monitor_and_self(trace, t, tuple(admitted), later)
+        await self._monitor_and_self(trace, t, tuple(admitted))
         self.body.apply(t)
         self.integrity.complete_tick()
 
@@ -461,30 +458,20 @@ class Loop:
         return [component_view(e) for e in events if e["type"] not in PRIVATE_TYPES]
 
     async def _monitor_and_self(self, trace: list[dict[str, Any]], t: int | None,
-                                items: tuple[dict[str, Any], ...],
-                                later: list[tuple[str, Any]] | None = None) -> None:
+                                items: tuple[dict[str, Any], ...]) -> None:
         """The monitor writes its report and, at the same moment, the self module reads
         the same trace (its live view) and concludes. The report is verified (enforced
-        or audited per INTEGRITY_MODE); the thoughts are audited, never blocked.
-
-        Two rounds of model calls (the designer's change): the monitor, the self module and
-        the tick's audits that block nothing (`later`: the central modeler's analysis, what
-        the agent said) together; then the report check and the thoughts' audit together.
-        The trace was cut before, so the monitor sees those audits in the next tick's trace."""
+        or audited per INTEGRITY_MODE); the thoughts are audited, never blocked."""
         trace = without_chat(trace)
         seen = self_view(trace)
-        later = later or []
-        res, sres, *audited = await asyncio.gather(write_report(self.llm, trace, self._past_reports()),
-                                                   conclude(self.llm, trace), *(a for _, a in later))
+        res, sres = await asyncio.gather(write_report(self.llm, trace, self._past_reports()),
+                                         conclude(self.llm, trace))
         self._usage("monitor", res.usage, t)
         self._usage("self", sres.usage, t)
-        for (role, _), usage in zip(later, audited):
-            if usage:
-                self._usage(role, usage, t)
-        check, thoughts = await asyncio.gather(check_and_log_report(self.log, self.llm, res.output, t, self.mode),
-                                               audit_and_log(self.log, self.llm, sres.output, seen, t))
+        check = await check_and_log_report(self.log, self.llm, res.output, t, self.mode)
         if check.usage:
             self._usage("verifier", check.usage, t)
+        thoughts = await audit_and_log(self.log, self.llm, sres.output, seen, t)
         if thoughts.usage:
             self._usage("verifier", thoughts.usage, t)
         self._set_state(items, check.slot, t, thoughts.thoughts, thoughts.event_id)
