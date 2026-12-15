@@ -510,6 +510,9 @@ class Body:
             if not params:
                 raise Refused("bounds", "tune needs at least one parameter")
             new = coerce_params(spec, params, have[part])
+            if new == have[part]:
+                same = ", ".join(f"{k}={v}" for k, v in sorted(new.items()))
+                raise Refused("plan", f"{part} already has {same}; the tune would change nothing")
         if verb != "prune":
             self.check_never_allowed(part, new)
         return spec, new

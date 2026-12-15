@@ -204,6 +204,11 @@ GEMINI_RATE_RETRY_SECONDS = 15.0
 GEMINI_RATE_WAIT_SECONDS = 30.0
 # Fewer idle ticks on Gemini, to stay under the free limits (5 min on Claude).
 GEMINI_IDLE_TICK_SECONDS = 1800
+# The daily token budget on Gemini, in place of MAX_TOKENS_PER_DAY: the free tier
+# costs nothing, so the guard is set higher (Google's own daily limit still applies).
+# A tick uses about 130,000 tokens, so this is about 75 ticks a day. The processor's
+# steps follow the share of this budget left.
+GEMINI_MAX_TOKENS_PER_DAY = 10_000_000
 
 # --- Chat ---
 WEB_HOST = "127.0.0.1"  # never other interfaces

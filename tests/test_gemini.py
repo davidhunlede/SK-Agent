@@ -298,3 +298,17 @@ def test_pacing_is_on_and_its_waits_fit_inside_the_watchdog() -> None:
         assert 90 + fresh.GEMINI_RATE_WAIT_SECONDS < fresh.WATCHDOG_SECONDS
     finally:
         importlib.reload(fresh)
+
+
+def test_on_gemini_the_daily_budget_is_its_own(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: dict[str, Any] = {}
+
+    async def fake_amain(args: Any, llm: Any) -> None:
+        seen["max"] = args.max_tokens_per_day
+
+    import agent.__main__ as entry
+    (tmp_path / ".env").write_text("GEMINI_API_KEY=g-test\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(entry, "amain", fake_amain)
+    assert main(["--models", "gemini", "--data", str(tmp_path / "data")]) == 0
+    assert seen["max"] == config.GEMINI_MAX_TOKENS_PER_DAY > config.MAX_TOKENS_PER_DAY

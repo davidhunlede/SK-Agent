@@ -563,3 +563,16 @@ def test_morphology_and_the_modeler_are_told_of_the_standing_approval(h: Harness
     assert modeler
     assert all(c.payload["own"]["architecture"]["standing_approval"] == STANDING for c in modeler)
     assert all("standing_approval" in system_prompt(c.prompt) for c in modeler)
+
+
+def test_a_tune_that_changes_nothing_is_refused_and_logged(h: Harness) -> None:
+    first_tick_then(h, design("grow", "self_meter", window_ticks=15), design("tune", "self_meter", window_ticks=15),
+                    design("tune", "self_meter", window_ticks=10))
+    h.ticks(4)
+    tunes = [e["payload"]["change"] for e in h.of("body") if e["payload"]["change"]["verb"] == "tune"]
+    refused = [e["payload"] for e in h.of("refusal")]
+    assert len(refused) == 1 and refused[0]["rule"] == "plan"
+    assert "already has window_ticks=15" in refused[0]["reason"] and "change nothing" in refused[0]["reason"]
+    assert len(tunes) == 1 and h.parts["self_meter"]["window_ticks"] == 10  # a real tune still goes through
+    history = h.loop.body.morphology_input(5)["history"]
+    assert any("change nothing" in json.dumps(x) for x in history)  # the agent can see it was pointless
