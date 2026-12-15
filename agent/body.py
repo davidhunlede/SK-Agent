@@ -36,6 +36,8 @@ from typing import Any, Callable
 from agent import config
 from agent.bookmark import Bookmark
 from agent.integrity import CURRENT_BID
+from agent import invention
+from agent.invention import INVENT_VERB, USE_VERB
 
 Notify = Callable[[str], None]
 
@@ -59,6 +61,8 @@ class PartSpec:
     does: str  # the palette's own words
     params: dict[str, ParamSpec] = field(default_factory=dict)
     verb: str | None = None  # the effector verb it adds, if any
+    code: str | None = None  # an invented part's code (reach "invented")
+    code_hash: str | None = None
 
 
 PALETTE_VERSION = 2  # the designer's: the body is the architecture; the chat is the world
@@ -116,8 +120,21 @@ NEVER_ALLOWED: tuple[str, ...] = (
     "store anything the agent can read back about itself",
     "write to code, the log, the bookmark, the body plan, settings or integrity.py",
     "contact anyone other than the designer and guests the designer has let into the chat",
-    "run code, spend money or control devices",
+    "run code, spend money or control devices (the one exception, the designer's: an invented part's own "
+    "code, once the designer has read and approved it)",
 )
+
+# Invented parts (the designer's): rebuilt from the log's `invention` events by each Body,
+# so the palette the agent sees is PALETTE plus what it has invented.
+INVENTED: dict[str, PartSpec] = {}
+
+
+def spec_of(part: str) -> PartSpec | None:
+    return PALETTE.get(part) or INVENTED.get(part)
+
+
+def full_palette() -> dict[str, PartSpec]:
+    return {**PALETTE, **INVENTED}
 
 # Part names that could only ask for something never allowed: refused, not wished for.
 _FORBIDDEN_WORDS: dict[str, int] = {}
@@ -149,7 +166,8 @@ def palette_view() -> list[dict[str, Any]]:
                        if s.type == "int" else {"type": s.type, "means": s.says})
                    for n, s in p.params.items()},
         **({"verb": p.verb} if p.verb else {}),
-    } for p in PALETTE.values()]
+        **({"code": p.code, "code_hash": p.code_hash} if p.reach == "invented" else {}),
+    } for p in full_palette().values()]
 
 
 class Refused(Exception):
@@ -237,6 +255,10 @@ class Body:
         self.max_ticks_per_hour = max_ticks_per_hour or config.MAX_TICKS_PER_HOUR
         self.fetch = fetch or _fetch
         self._on_change: Callable[[], None] = lambda: None
+        self._loaded: dict[str, dict[str, Any]] = {}  # an invented part's code, run once, by its hash
+        INVENTED.clear()
+        for e in self._events("invention"):
+            self._register(e["payload"])
 
     # --- the plan --------------------------------------------------------------
 
@@ -251,8 +273,85 @@ class Body:
         """Effectors of the grown parts (speech is the Runner's own)."""
         table = {"alarm": self._alarm, "write_outbox": self._write_outbox, "set_thinking": self._set_thinking,
                  "read_web": self._read_web, "read_file": self._read_file}
-        return {PALETTE[p].verb: table[PALETTE[p].verb] for p in self.parts()
-                if PALETTE[p].verb in table}
+        verbs = {PALETTE[p].verb: table[PALETTE[p].verb] for p in self.parts()
+                 if p in PALETTE and PALETTE[p].verb in table}
+        if config.INVENTION and any(s.kind == "act" for s in self._invented_parts().values()):
+            verbs[USE_VERB] = self._use
+        return verbs
+
+    # --- invented parts (the designer's) -------------------------------------------
+
+    def _register(self, inv: dict[str, Any]) -> None:
+        INVENTED[inv["part"]] = PartSpec(inv["part"], inv["kind"], "invented", inv["does"],
+                                         verb=USE_VERB if inv["kind"] == "act" else None,
+                                         code=inv["code"], code_hash=inv["code_hash"])
+
+    def _invented_parts(self) -> dict[str, PartSpec]:
+        return {p: INVENTED[p] for p in self.parts() if p in INVENTED}
+
+    def invent(self, bid: dict[str, Any], tick: int | None) -> str:
+        """morphology's invention: checked without running, then added to the palette."""
+        args = bid["action"]["args"]
+        part, kind = str(args.get("part", "")).strip(), str(args.get("kind", ""))
+        does, code, reason = str(args.get("does", "")), str(args.get("code", "")), str(args.get("reason", ""))
+        problem = invention.check(part, kind, does, code, set(PALETTE))
+        if problem is None and any(e["tick"] == tick for e in self._events("invention")):
+            problem = "at most one invention a tick"
+        if problem is None and part in INVENTED and INVENTED[part].code_hash == invention.code_hash(code):
+            problem = f"{part} is already invented with this code"
+        if problem:
+            self.log.append("refusal", "machinery", {"bid_id": bid["id"], "verb": INVENT_VERB, "part": part,
+                                                    "params": {}, "rule": "invention", "reason": problem}, tick)
+            return "refused"
+        payload = {"part": part, "kind": kind, "does": does, "code": code, "code_hash": invention.code_hash(code),
+                   "reason": reason, "bid_id": bid["id"], "revises": INVENTED[part].code_hash if part in INVENTED else None}
+        self.log.append("invention", "machinery", payload, tick)
+        self._register(payload)
+        what = "a sense" if kind == "sense" else "an effector"
+        self.notify(f"The agent invented a part: {part} ({what}), which it says \"{does}\". Its reason: \"{reason}\". "
+                    f"It is in the palette now, its code in the log (/code {part}); the code runs only once you "
+                    f"approve a request to grow it" + (" (a revision of the code it had)." if payload["revises"] else "."))
+        return part
+
+    def code_of(self, part: str) -> str:
+        """For /code: an invented part's code, as in the palette, and the version the body runs."""
+        spec = INVENTED.get(part)
+        if spec is None:
+            return f"No invented part {part!r}."
+        built = self.parts().get(part, {}).get("code")
+        state = ("in the body, running this code" if built == spec.code_hash else
+                 "in the body, running an earlier version" if built else "not grown")
+        return f"{part} ({spec.kind}), {state}. It says: \"{spec.does}\"\n\n{spec.code}"
+
+    def _code_for(self, digest: str) -> str | None:
+        return next((e["payload"]["code"] for e in reversed(self._events("invention"))
+                     if e["payload"]["code_hash"] == digest), None)
+
+    def _run_invented(self, part: str, fn: str, *args: Any) -> Any:
+        digest = self.parts()[part]["code"]
+        if digest not in self._loaded:
+            code = self._code_for(digest)
+            if code is None:
+                raise ValueError(f"no logged code for {part}")
+            self._loaded[digest] = invention.load(code, part)
+        return invention.bounded(invention.call(self._loaded[digest][fn], *args))
+
+    def _ctx(self, part: str, tick: int | None) -> dict[str, Any]:
+        return {"tick": tick, "now": _now().astimezone().isoformat(timespec="seconds"), "part": part,
+                "world": str(self.world)}
+
+    def _use(self, args: dict[str, Any]) -> str:
+        part = str(args.get("part", ""))
+        spec = self._invented_parts().get(part)
+        if spec is None or spec.kind != "act":
+            raise ValueError(f"the body has no invented effector {part!r}")
+        try:
+            result = self._run_invented(part, "act", str(args.get("input", "")), self._ctx(part, self._tick()))
+        except Exception as exc:
+            self.log.append("invented_error", "machinery", {"part": part, "error": repr(exc)[:500]}, self._tick())
+            raise ValueError(f"{part} failed: {exc!r}"[:300]) from exc
+        self.log.append("invented_result", part, {"part": part, "result": result}, self._tick())
+        return json.dumps(result)[:300]
 
     # --- what the log says -------------------------------------------------------
 
@@ -325,16 +424,21 @@ class Body:
             self.log.append("refusal", "machinery", {"bid_id": bid_id, "verb": verb, "part": part,
                                                     "params": params, "rule": r.rule, "reason": r.reason}, tick)
             return "refused"
-        needs_approval = spec.reach == "outward" and verb != "prune"
+        needs_approval = spec.reach in ("outward", "invented") and verb != "prune"
         rid = f"r-{len(self._events('body_request')) + 1}"
         self.log.append("body_request", "machinery", {
             "request": rid, "bid_id": bid_id, "verb": verb, "part": part, "params": new_params,
             "reason": reason, "reach": spec.reach, "needs_approval": needs_approval,
         }, tick)
-        standing = config.STANDING_APPROVAL.get(part) if needs_approval else None
+        standing = config.STANDING_APPROVAL.get(part) if needs_approval and spec.reach == "outward" else None
         if standing is not None:
             return self._approve_standing(rid, spec, verb, new_params, standing, tick)
-        if needs_approval:
+        if needs_approval and spec.reach == "invented":
+            what = "sense, every tick" if spec.kind == "sense" else "effector, whenever action uses it"
+            self.notify(f"Request {rid}: the agent asks to {verb} {part}, a part it invented ({spec.kind}). It says: "
+                        f"\"{spec.does}\". Its reason: \"{reason}\". If you approve, this code runs inside the agent's "
+                        f"own process, unsandboxed, as a {what}:\n\n{spec.code}\n\nAnswer /approve {rid} or /decline {rid}.")
+        elif needs_approval:
             shown = ", ".join(f"{k}={v}" for k, v in new_params.items() if v != "") or "none"
             fill = [n for n, s in spec.params.items() if s.type in ("domains", "folder")]
             how = f"/approve {rid}" + (f" [{fill[0]}]" if fill else "") + f" or /decline {rid}"
@@ -347,9 +451,11 @@ class Body:
         """A request made before the standing approval covered its part (or before an
         update) is approved by it now, the same way."""
         for r in self.pending():
+            if r.get("reach") != "outward":  # never an invented part's code
+                continue
             standing = config.STANDING_APPROVAL.get(r["part"])
             if standing is not None:
-                self._approve_standing(r["request"], PALETTE[r["part"]], r["verb"], r["params"], standing, tick)
+                self._approve_standing(r["request"], spec_of(r["part"]), r["verb"], r["params"], standing, tick)
 
     def _approve_standing(self, rid: str, spec: PartSpec, verb: str, params: dict[str, Any],
                           standing: dict[str, str], tick: int | None) -> str:
@@ -374,15 +480,18 @@ class Body:
         return rid
 
     def _validate(self, verb: str, part: str, params: dict[str, Any]) -> tuple[PartSpec, dict[str, Any]]:
-        rule = forbidden_rule(part)
+        spec = spec_of(part)
+        rule = forbidden_rule(part) if spec is None or spec.reach != "invented" else None
         if rule:
             raise Refused("never_allowed", f"{part}: {rule}")
         have = self.parts()
-        if part not in PALETTE:
+        spec = spec_of(part)
+        if spec is None:
             if verb == "grow":
                 raise Refused("palette", f"{part} is not in the palette")
             raise Refused("plan", f"the body has no part {part!r}")
-        spec = PALETTE[part]
+        if spec.reach == "invented":
+            return spec, self._validate_invented(verb, spec, have)
         if verb == "tune" and spec.reach == "born":
             raise Refused("plan", f"{part} is part of the architecture it was born with and has nothing to tune")
         if verb == "grow":
@@ -405,8 +514,30 @@ class Body:
             self.check_never_allowed(part, new)
         return spec, new
 
+    def _validate_invented(self, verb: str, spec: PartSpec, have: dict[str, dict[str, Any]]) -> dict[str, Any]:
+        """An invented part is grown, pruned or moved to its latest code (tune); its only
+        parameter is the hash of the code it runs, which the designer approves."""
+        if not config.INVENTION:
+            raise Refused("invention", "invention is off (INVENTION in config.py)")
+        if verb == "grow":
+            if spec.name in have:
+                raise Refused("plan", f"the body already has {spec.name}")
+            return {"code": spec.code_hash}
+        if spec.name not in have:
+            raise Refused("plan", f"the body has no part {spec.name!r}")
+        if verb == "prune":
+            return {}
+        if have[spec.name].get("code") == spec.code_hash:
+            raise Refused("plan", f"{spec.name} already runs its latest code; nothing to tune")
+        return {"code": spec.code_hash}
+
     def check_never_allowed(self, part: str, params: dict[str, Any]) -> None:
-        """The checks no approval can lift."""
+        """The checks no approval can lift. An invented part's code is the designer's to judge."""
+        spec = spec_of(part)
+        if spec is not None and spec.reach == "invented":
+            if not config.INVENTION:
+                raise Refused("invention", "invention is off (INVENTION in config.py)")
+            return
         rule = forbidden_rule(part)
         if rule:
             raise Refused("never_allowed", f"{part}: {rule}")
@@ -432,7 +563,7 @@ class Body:
             return f"Request {rid} is {r['status']}, not waiting for an answer."
         params = dict(r["params"])
         if value:
-            spec = PALETTE[r["part"]]
+            spec = spec_of(r["part"])
             fill = next((n for n, s in spec.params.items() if s.type in ("domains", "folder")), None)
             if fill is None:
                 return f"{r['part']} takes no value on approval."
@@ -440,7 +571,8 @@ class Body:
                 params = coerce_params(spec, {fill: value}, params)
             except Refused as exc:
                 return f"Not approved: {exc.reason}"
-        self.log.append("approval", "user", {"request": rid, "params": params})
+        self.log.append("approval", "user", {"request": rid, "params": params,
+                                             **({"code_hash": params["code"]} if "code" in params else {})})
         return (f"Approved {rid}. It is built at the end of the next tick, unless it is never allowed.")
 
     def decline(self, rid: str) -> str:
@@ -496,13 +628,26 @@ class Body:
     def sense(self, tick: int) -> list[dict[str, Any]]:
         """Each sense part's reading this tick, logged as a `sense` event."""
         readings = []
+        invented = self._invented_parts()
         for part, params in self.parts().items():
-            reader = getattr(self, f"_sense_{part}", None)
-            reading = reader(params, tick) if reader else None
+            if part in invented:
+                reading = self._sense_invented(part, tick) if invented[part].kind == "sense" else None
+            else:
+                reader = getattr(self, f"_sense_{part}", None)
+                reading = reader(params, tick) if reader else None
             if reading is not None:
                 readings.append(self.log.append("sense", part, {"part": part, "via": "tick",
                                                                 "reading": reading}, tick))
         return readings
+
+    def _sense_invented(self, part: str, tick: int) -> Any:
+        if not config.INVENTION:
+            return None
+        try:
+            return self._run_invented(part, "sense", self._ctx(part, tick))
+        except Exception as exc:  # whatever the code raised, logged; the tick goes on
+            self.log.append("invented_error", "machinery", {"part": part, "error": repr(exc)[:500]}, tick)
+            return None
 
     def _sense_clock(self, params: dict[str, Any], tick: int) -> dict[str, Any]:
         now = _now()
@@ -738,7 +883,12 @@ class Body:
         parts = self.parts()
         offer = []
         for part, params in parts.items():
-            spec = PALETTE[part]
+            spec = spec_of(part)
+            if spec.reach == "invented":
+                if spec.kind == "act" and config.INVENTION:
+                    offer.append({"part": part, "verb": USE_VERB, "does": spec.does, "invented": True,
+                                  "args": {"part": part, "input": "text its code reads"}})
+                continue
             if spec.verb and part != "processor":  # the processor acts by its own rule (the designer's)
                 offer.append({"part": part, "verb": spec.verb, "does": spec.does,
                               **({"domains": params["domains"]} if part == "web_read" else {}),
@@ -756,9 +906,10 @@ class Body:
                 if item.get("part"):
                     dE.setdefault(item["part"], []).append(item["realized_dE"])
         history = []
-        for e in self._events("body_request", "approval", "decline", "refusal", "wish", "body", "modeler"):
+        for e in self._events("body_request", "approval", "decline", "refusal", "wish", "body", "modeler",
+                              "invention", "invented_error"):
             history.append({"event": e["id"], "type": e["type"],
-                            **{k: v for k, v in e["payload"].items() if k not in ("plan", "analysis", "read")}})
+                            **{k: v for k, v in e["payload"].items() if k not in ("plan", "analysis", "read", "code")}})
         return {
             "palette": palette_view(),
             "never_allowed": list(NEVER_ALLOWED),
@@ -768,6 +919,7 @@ class Body:
             "waiting": [r["request"] for r in self._open()],
             "ticks_until_a_change_is_allowed": self.ticks_until_change(tick),
             "standing_approval": {part: dict(values) for part, values in config.STANDING_APPROVAL.items()},
+            "invention": config.INVENTION,
         }
 
 
@@ -813,7 +965,7 @@ def summarize_body(body: Body) -> str:
     """For /body: the plan, its history, pending requests, wishes and refusals."""
     lines = ["Body plan:"]
     for part, params in body.parts().items():
-        spec = PALETTE[part]
+        spec = spec_of(part)
         ps = ", ".join(f"{k}={v}" for k, v in params.items())
         lines.append(f"  {part:12} {spec.reach:8} {spec.does}" + (f"  [{ps}]" if ps else ""))
     lines.append("History:")
@@ -824,6 +976,10 @@ def summarize_body(body: Body) -> str:
     lines.append("Pending requests:")
     lines += [f"  {r['request']}: {r['verb']} {r['part']} {json.dumps(r['params'])} — \"{r['reason']}\""
               for r in pend] or ["  (none)"]
+    inv = list(INVENTED.values())
+    lines.append("Invented parts (/code <part> shows the code):")
+    lines += [f"  {s.name:12} {s.kind:6} {'in the body' if s.name in body.parts() else 'not grown'}  {s.does}"
+              for s in inv] or ["  (none)"]
     wishes = body._events("wish")
     lines.append("Wishes:")
     lines += [f"  t{e['tick']}: {e['payload']['part']} — \"{e['payload']['reason']}\"" for e in wishes[-10:]] \

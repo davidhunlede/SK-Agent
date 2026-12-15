@@ -87,7 +87,33 @@ class ThinkingSpec(BaseModel):
     args: ThinkingArgs
 
 
-AnyAction = ActionSpec | DesignSpec | AlarmSpec | OutboxSpec | WebSpec | FileSpec  # set_thinking is the processor's own
+class InventArgs(BaseModel):
+    part: str
+    kind: Literal["sense", "act"]
+    does: str
+    code: str  # Python: a sense defines sense(ctx), an effector act(input, ctx)
+    reason: str
+
+
+class InventSpec(BaseModel):
+    """morphology invents a part (the designer's): added to the palette; its code runs only once approved."""
+    verb: Literal["invent"]
+    args: InventArgs
+
+
+class UseArgs(BaseModel):
+    part: str
+    input: str
+
+
+class UseSpec(BaseModel):
+    """Using an invented effector."""
+    verb: Literal["use"]
+    args: UseArgs
+
+
+AnyAction = (ActionSpec | DesignSpec | InventSpec | AlarmSpec | OutboxSpec | WebSpec | FileSpec
+             | UseSpec)  # set_thinking is the processor's own
 
 
 class BidDraft(BaseModel):

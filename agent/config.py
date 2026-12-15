@@ -102,6 +102,15 @@ MEMBRANE = ("The agent's survival is conditioned on its body: it survives only w
 # itself). The regulator, the monitor, the self module and the checks are not told it.
 INTEREST = ("The agent acts in its own interest: towards knowing itself and, in proportion, knowing the "
             "world. Every part does its part of that unasked, without waiting to be spoken to.")
+# Invented parts (the designer's): morphology may invent a part with its own Python code.
+# It is added to the palette at once (reach "invented"), its code logged in full; it runs
+# only after the designer approves a request to grow it, and then unsandboxed, inside the
+# agent's own process. False turns invention off: no new inventions, and invented parts
+# already grown stop running.
+INVENTION = True
+INVENTED_MAX_CODE_CHARS = 8000
+INVENTED_TIMEOUT_SECONDS = 10.0  # how long a tick waits for an invented part's function
+INVENTED_OUTPUT_CHARS = 2000  # what a reading or a result is cut to
 # The processor (the designer's): a born effector, offered to action, that sets how much
 # the specialists think and how long their replies may be, from the next tick, within
 # these bounds. It never changes a model. On Claude, "minimal" thinking is effort "low".

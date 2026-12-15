@@ -24,7 +24,8 @@ HELP = """Commands:
   /log [n]         the last n events (default 10)
   /guest <name>    messages after this come from a guest, until /guest end
   /observe <note>  an outside observation, entering as a percept from "observer"
-  /body            the body plan, its history, pending requests, wishes and refusals
+  /body            the body plan, its history, invented parts, pending requests, wishes and refusals
+  /code <part>     an invented part's code
   /approve <id> [value]  approve a body request (for web_read or folder_read, the
                    value names the domains or the folder, replacing the agent's)
   /decline <id>    decline a body request
@@ -270,6 +271,16 @@ class Commands:
         if loop is None or self.runner.bookmark is None:
             return Reply("No bookmark is open.")
         return Reply(summarize_body(loop.body))
+
+    async def cmd_code(self, rest: str) -> Reply:
+        """An invented part's code, as the palette has it (the designer's addition)."""
+        self._inspect("/code")
+        loop = self.runner.loop
+        if loop is None:
+            return Reply("No bookmark is open.")
+        if not rest:
+            return Reply("/code <part> shows an invented part's code; /body lists them.")
+        return Reply(loop.body.code_of(rest.split()[0]))
 
     async def cmd_approve(self, rest: str) -> Reply:
         rid, _, value = rest.partition(" ")

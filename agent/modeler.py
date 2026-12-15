@@ -26,7 +26,7 @@ from agent.integrity import VERIFIER_PROMPT
 from agent.llm import LLM, LLMResult, Usage
 from agent.schemas import ModelerOut, VerifierOut
 
-PROMPT = "modeler_v3"
+PROMPT = "modeler_v4"
 ROLE = "modeler"
 SOURCE = "central_modeler"
 TYPE = "modeler"

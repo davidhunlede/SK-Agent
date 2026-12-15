@@ -30,7 +30,7 @@ from agent.schemas import BidDraft
 
 ACTING_KINDS = frozenset({"action", "utterance", "design"})
 DESIGN_VERBS = frozenset({"grow", "prune", "tune"})
-ACTION_VERBS = frozenset({"alarm", "write_outbox", "read_web", "read_file"})
+ACTION_VERBS = frozenset({"alarm", "write_outbox", "read_web", "read_file", "use"})  # use: an invented effector
 PROCESSOR_VERB = "set_thinking"  # the processor's own, by its rule; not offered to action
 
 
@@ -93,8 +93,8 @@ def gather_morphology(ctx: GatherContext) -> dict[str, Any]:
 SOCIAL = Specialist("social", "social_v11", gather_social)
 PERCEPTION = Specialist("perception", "perception_v14", gather_perception,
                         wants=lambda ctx: bool(ctx.readings or ctx.heard))
-ACTION = Specialist("action", "action_v17", gather_action)  # speech is always there
-MORPHOLOGY = Specialist("morphology", "morphology_v16", gather_morphology, every=config.MORPHOLOGY_EVERY)
+ACTION = Specialist("action", "action_v18", gather_action)  # speech is always there
+MORPHOLOGY = Specialist("morphology", "morphology_v17", gather_morphology, every=config.MORPHOLOGY_EVERY)
 STAGE_2: tuple[Specialist, ...] = (SOCIAL,)
 STAGE_3: tuple[Specialist, ...] = (SOCIAL, PERCEPTION, ACTION)  # hearing and speaking
 STAGE_5: tuple[Specialist, ...] = (SOCIAL, PERCEPTION, ACTION, MORPHOLOGY)
@@ -117,8 +117,8 @@ def validate(drafts: list[BidDraft]) -> tuple[list[BidDraft], list[dict[str, Any
             problem = f"{d.kind} bid with an action"
         elif d.kind == "utterance" and d.action is not None and d.action.verb != "say":
             problem = "utterance verb must be say"
-        elif d.kind == "design" and d.action is not None and d.action.verb not in DESIGN_VERBS:
-            problem = "design verb must be grow, prune or tune"
+        elif d.kind == "design" and d.action is not None and d.action.verb not in DESIGN_VERBS | {"invent"}:
+            problem = "design verb must be grow, prune, tune or invent"
         elif d.kind == "action" and d.action is not None and d.action.verb not in ACTION_VERBS:
             problem = "action verb must be one of " + ", ".join(sorted(ACTION_VERBS))
         elif len(kept) >= config.MAX_BIDS_PER_SPECIALIST:

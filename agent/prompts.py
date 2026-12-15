@@ -739,6 +739,38 @@ PROMPTS.update({"awareness_v3": AWARENESS["awareness_v3"], "modeler_v3": MODELER
                 "consciousness_v2": CONSCIOUSNESS["consciousness_v2"]})
 _FORMAT_OF = {"social_v11": "v5", "perception_v14": "v13", "morphology_v16": "v13", "action_v17": "v13"}
 
+# Invented parts (the designer's): morphology may invent a part with its own code; the
+# central modeler may grow it; its code runs only once the designer approves it.
+_INVENT_WORDS = (
+    "You may also invent a part the palette doesn't have. Propose it as a design bid with the verb \"invent\": "
+    '{"verb": "invent", "args": {"part": "a_name", "kind": "sense" | "act", "does": "what it does, in one line", '
+    '"code": "...", "reason": "one line"}}. The name is 2 to 32 lowercase letters, digits or underscores. The code is '
+    "Python. A sense defines sense(ctx), called every tick: what it returns is its reading, which perception reads "
+    "like any sense's. An effector defines act(input, ctx), called when action uses it with a text input: what it "
+    "returns is the result. ctx is a dict with the tick, the local time (\"now\"), the part's name and the world "
+    "folder (\"world\"). The machinery checks that the code parses and defines that function, without running it, "
+    "and adds the part to the palette (reach \"invented\", with its code); the central modeler can then decide to "
+    "grow it. Its code runs only after the designer has read it and approved the request to grow it; then it runs "
+    "inside the agent's own process, every tick for a sense, or when action uses it. To change an invented part's "
+    "code, invent it again under the same name: the new code replaces it in the palette, and the body moves to it "
+    "only when the central modeler tunes the part and the designer approves the new code. At most one invention a "
+    "tick; whether invention is on is in your input (\"invention\"). Refusals are in your history (rule "
+    "\"invention\"), and so are errors its code raised (\"invented_error\").")
+SPECIALISTS["morphology_v17"] = SPECIALISTS["morphology_v16"] + "\n\n" + _INVENT_WORDS
+MODELER["modeler_v4"] = MODELER["modeler_v3"] + (
+    "\n\nmorphology may invent parts the palette doesn't have, each with its own Python code. An invented part is in "
+    "the palette with reach \"invented\", what it does and its code. You may decide to grow it like any part; to "
+    "move a grown invented part to code morphology has since revised, decide to tune it, with no parameters. "
+    "Either way it waits for the designer, who reads its code and approves or declines; once approved, its code "
+    "runs inside the agent's own process.")
+SPECIALISTS["action_v18"] = SPECIALISTS["action_v17"] + (
+    "\n\nAn invented part's effector is offered in \"effectors\" with the verb \"use\": "
+    '{"verb": "use", "args": {"part": "its name", "input": "text"}}. Its code reads the input and returns a result.')
+BARE = BARE | {"morphology_v17", "action_v18"}
+PROMPTS.update({"morphology_v17": SPECIALISTS["morphology_v17"], "action_v18": SPECIALISTS["action_v18"],
+                "modeler_v4": MODELER["modeler_v4"]})
+_FORMAT_OF.update({"morphology_v17": "v13", "action_v18": "v13"})
+
 
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""

@@ -19,7 +19,7 @@ from __future__ import annotations
 from typing import Any
 
 from agent import config
-from agent.body import PALETTE
+from agent.body import spec_of
 from agent.bookmark import EventLog
 from agent.llm import LLM, LLMResult
 from agent.schemas import AwarenessOut
@@ -39,7 +39,7 @@ def body_view(parts: dict[str, dict[str, Any]]) -> dict[str, Any]:
         "grown": {"senses": [], "effectors": []},
     }
     for part, params in parts.items():
-        spec = PALETTE[part]
+        spec = spec_of(part)
         origin = "born" if spec.reach == "born" else "grown"
         use = {"sense": "senses", "act": "effectors"}.get(spec.kind, "architecture")
         entry = {"part": part, "does": spec.does, **({"verb": spec.verb} if spec.verb else {}),
@@ -55,7 +55,7 @@ def _a(use: str | None) -> str:
 
 
 def use_of(part: str) -> str | None:
-    spec = PALETTE.get(part)
+    spec = spec_of(part)
     if spec is None:
         return None
     return {"sense": "sense", "act": "effector"}.get(spec.kind, "architecture")

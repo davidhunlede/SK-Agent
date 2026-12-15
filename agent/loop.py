@@ -298,6 +298,11 @@ class Loop:
         # modeler (the designer's addition), which decides at most one change, run alongside
         # the regulator's scoring.
         proposals = [b for b in bids if b["kind"] == "design"]
+        # Inventions (the designer's): the machinery checks each and adds it to the palette
+        # now, so the central modeler sees the palette change this tick.
+        for b in proposals:
+            if b["action"] and b["action"]["verb"] == "invent":
+                self.body.invent(b, t)
         bids = [b for b in bids if b["kind"] != "design"]
         modeling = None
         if proposals:
