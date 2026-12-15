@@ -13,7 +13,7 @@ from agent import config
 from agent.bookmark import PRIVATE_TYPES, REPORT_TYPES, Bookmark, component_view
 from agent.integrity import word_count
 from agent.llm import MockLLM
-from agent.loop import without_chat, Loop
+from agent.loop import INPUT_TYPES, shortened, without_chat, Loop
 from agent.specialists import STAGE_2, Specialist
 
 from .conftest import Recorder
@@ -136,10 +136,15 @@ def test_monitor_sees_everything_since_its_last_call_except_itself(run):
     previous = -1
     for t, (call, begin) in enumerate(zip(monitor_calls, begins), start=1):
         # everything since its last call, with the chat unreadable (the designer's choice)
-        expected = without_chat([component_view(e) for e in run.events[previous + 1:begin]
-                                 if e["type"] not in PRIVATE_TYPES])
+        # and, by the designer's choice, the inputs listed by name (the shorter trace)
+        expected = shortened(without_chat([component_view(e) for e in run.events[previous + 1:begin]
+                                           if e["type"] not in PRIVATE_TYPES]))
         trace = call.payload["trace"]
         assert trace == expected
+        for e in trace:
+            if e["type"] in INPUT_TYPES:
+                full = next(x for x in run.events if x["id"] == e["id"])["payload"]["own"]
+                assert "own" not in e["payload"] and e["payload"]["input"] == sorted(full)
         types = [e["type"] for e in trace]
         for needed in ("specialist_input", "specialist_output", "bid", "admission", "token"):
             assert needed in types, (t, needed)
@@ -252,3 +257,22 @@ def test_exactness_and_credit_logged_every_tick(run):
         for item in credit["items"]:
             assert item["realized_dE"] == pytest.approx(credit["dE"] / len(admitted))
             assert "predicted_dE" in item and "source" in item and "part" in item
+
+
+def test_the_shorter_trace_keeps_outputs_whole_and_the_log_keeps_inputs_whole(tmp_path: Path) -> None:
+    trace = [{"id": "e-1", "tick": 1, "type": "specialist_input", "source": "machinery",
+              "payload": {"specialist": "morphology", "prompt": "p", "broadcast": None,
+                          "own": {"palette": [1, 2], "plan": {"x": 1}}}},
+             {"id": "e-2", "tick": 1, "type": "specialist_output", "source": "morphology",
+              "payload": {"bids": [{"content": "grow clock"}]}}]
+    short = shortened(trace)
+    assert short[0]["payload"] == {"specialist": "morphology", "prompt": "p", "broadcast": None,
+                                   "input": ["palette", "plan"]}
+    assert short[1] == trace[1] and "own" in trace[0]["payload"]  # outputs whole; the original untouched
+
+
+def test_with_short_trace_off_the_monitor_reads_inputs_in_full(monkeypatch) -> None:
+    monkeypatch.setattr(config, "SHORT_TRACE", False)
+    trace = [{"id": "e-1", "tick": 1, "type": "awareness_input", "source": "machinery",
+              "payload": {"prompt": "p", "own": {"body": {}}}}]
+    assert shortened(trace) == trace

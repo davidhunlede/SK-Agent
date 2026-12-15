@@ -108,6 +108,26 @@ def without_chat(trace: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+INPUT_TYPES = ("specialist_input", "awareness_input", "consciousness_input")
+
+
+def shortened(trace: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The designer's shorter trace (SHORT_TRACE): each input event keeps who it was for,
+    its prompt and broadcast, and lists what it was given by name, not the contents.
+    Outputs, bids and every other event stay in full. The log keeps the inputs whole."""
+    if not config.SHORT_TRACE:
+        return trace
+    out = []
+    for e in trace:
+        if e["type"] in INPUT_TYPES:
+            e = copy.deepcopy(e)
+            p = e["payload"]
+            own = p.pop("own", None)
+            p["input"] = sorted(own) if isinstance(own, dict) else []
+        out.append(e)
+    return out
+
+
 class Loop:
     def __init__(
         self,
@@ -472,7 +492,7 @@ class Loop:
         """The monitor writes its report and, at the same moment, the self module reads
         the same trace (its live view) and concludes. The report is verified (enforced
         or audited per INTEGRITY_MODE); the thoughts are audited, never blocked."""
-        trace = without_chat(trace)
+        trace = shortened(without_chat(trace))
         seen = self_view(trace)
         res, sres = await asyncio.gather(write_report(self.llm, trace, self._past_reports()),
                                          conclude(self.llm, trace))

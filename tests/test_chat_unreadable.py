@@ -57,10 +57,10 @@ def test_the_monitor_and_the_self_module_cannot_read_the_chat(tmp_path: Path) ->
         if c.role in ("monitor", "self"):
             assert not [e for e in c.payload["trace"] if e["type"] in CHAT_TYPES]
             for e in c.payload["trace"]:
-                if e["type"] == "specialist_input":
-                    assert "heard" not in e["payload"]["own"]
-                    assert all("reading" not in r for r in e["payload"]["own"].get("readings", [])
-                               if r.get("part") == "user_in")
+                if e["type"] == "specialist_input":  # shortened (names only) or, without it, chat-free
+                    own = e["payload"].get("own", {})
+                    assert "heard" not in own
+                    assert all("reading" not in r for r in own.get("readings", []) if r.get("part") == "user_in")
     loop.close(); bm.close()
 
 

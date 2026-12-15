@@ -69,6 +69,10 @@ BODY_CHANGE_MIN_TICKS = 1  # was 20; the designer dropped the limit
 DESIGN_PRIORITY_FLOOR: float | None = 1.0
 # The monitor sees its own last few reports, read from the log each tick.
 MONITOR_PAST_REPORTS = 5
+# The shorter trace (the designer's choice): the monitor and the self module read each
+# specialist's and module's input listed by name, not copied in full; outputs, bids and
+# everything else stay whole, and the log keeps the inputs whole. False: the full trace.
+SHORT_TRACE = True
 # The self module (the designer's addition): it reads the full trace the monitor is
 # reading, at the same moment, never the report, and concludes about itself in a few
 # thoughts. They sit in a slot of their own; only speech receives them; the monitor

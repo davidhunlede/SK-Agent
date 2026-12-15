@@ -771,6 +771,19 @@ PROMPTS.update({"morphology_v17": SPECIALISTS["morphology_v17"], "action_v18": S
                 "modeler_v4": MODELER["modeler_v4"]})
 _FORMAT_OF.update({"morphology_v17": "v13", "action_v18": "v13"})
 
+# The shorter trace (the designer's choice): inputs are listed by name, not copied in full.
+_SHORT_TRACE_WORDS = (
+    " The inputs are shortened: for each specialist and module the trace says what it was given, "
+    "by name (\"input\"), not the contents; its output and its bids are there in full.")
+MONITOR["monitor_v14"] = MONITOR["monitor_v13"].replace(
+    "admitted, and integrity events.", "admitted, and integrity events." + _SHORT_TRACE_WORDS)
+SELF_PROMPTS["self_v15"] = SELF_PROMPTS["self_v14"].replace(
+    "which event it cites). You are not given", "which event it cites)." + _SHORT_TRACE_WORDS + " You are not given")
+for _n, _d, _o in (("monitor_v14", MONITOR, "monitor_v13"), ("self_v15", SELF_PROMPTS, "self_v14")):
+    assert _d[_n] != _d[_o], _n
+PROMPTS["monitor_v14"] = MONITOR["monitor_v14"]
+PROMPTS["self_v15"] = SELF_PROMPTS["self_v15"]
+
 
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
