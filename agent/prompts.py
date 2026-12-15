@@ -799,6 +799,23 @@ BARE = BARE | {"action_v19", "perception_v15"}
 PROMPTS.update({"action_v19": SPECIALISTS["action_v19"], "perception_v15": SPECIALISTS["perception_v15"]})
 _FORMAT_OF.update({"action_v19": "v13", "perception_v15": _FORMAT_OF.get("perception_v14", "v13")})
 
+# The environment map (the designer's): the reachable world and the body's abilities, for the
+# awareness and consciousness modules. Facts, not rules.
+_ENVIRONMENT_WORDS = (
+    '"environment" in your input is a map the machinery builds each tick. "world" is what the body can reach: '
+    'who is in the chat ("chat"), the folders under world/ with the files in each and which part reaches '
+    'it ("folders"; "(not grown)" if that part is not in the body yet, null if none does), and the web domains '
+    '("web"). "abilities" is what the body can do: its senses, its effectors with how their recent uses went '
+    '("recent_uses": carried out, not allowed, failed), the parts it could grow and whose approval each would '
+    'need ("could_grow"), and whether it can invent parts. "beyond_reach" is what no part of the body may ever '
+    "do. The map is not an event: cite events, never the map.")
+AWARENESS["awareness_v4"] = AWARENESS["awareness_v3"] + "\n\n" + _ENVIRONMENT_WORDS + (
+    " Plan with the whole map: steps still use only parts in the body, but a step may aim at what the map shows "
+    "they can reach, such as a file by name.")
+CONSCIOUSNESS["consciousness_v3"] = CONSCIOUSNESS["consciousness_v2"] + "\n\n" + _ENVIRONMENT_WORDS + (
+    " Orient by the whole map: what the body can reach and do, including abilities it is not using.")
+PROMPTS.update({"awareness_v4": AWARENESS["awareness_v4"], "consciousness_v3": CONSCIOUSNESS["consciousness_v3"]})
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

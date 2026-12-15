@@ -271,8 +271,9 @@ class Loop:
         # senses this tick; its plan goes to action next tick.
         aware = None
         if AWARENESS_PART in self.body.parts():
+            env = self.body.environment_map(self.present()) if config.ENVIRONMENT_MAP else None
             aware_payload = awareness_input(log, self.body.parts(), readings,
-                                            [e["id"] for e in arrived if e["type"] in MESSAGE_TYPES], t)
+                                            [e["id"] for e in arrived if e["type"] in MESSAGE_TYPES], t, env)
             log.append("awareness_input", "machinery", {"prompt": AWARENESS_PROMPT, "own": aware_payload}, t)
             aware = asyncio.ensure_future(plan_body(self.llm, aware_payload))
         try:
@@ -348,7 +349,9 @@ class Loop:
                     shown = copy.deepcopy(b)
                     _mute(shown, b["source"])  # the chat stays unreadable
                     mine.append((bid_events[b["id"]], shown))
-            conscious_payload = consciousness_input(log, focus, list(ctx.self_thoughts), list(ctx.plan), mine)
+            conscious_payload = consciousness_input(
+                log, focus, list(ctx.self_thoughts), list(ctx.plan), mine,
+                self.body.environment_map(self.present()) if config.ENVIRONMENT_MAP else None)
             log.append("consciousness_input", "machinery", {"prompt": CONSCIOUSNESS_PROMPT, "own": conscious_payload}, t)
             conscious = asyncio.ensure_future(orient(self.llm, conscious_payload))
 

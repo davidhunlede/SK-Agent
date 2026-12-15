@@ -32,7 +32,7 @@ from agent.bookmark import EventLog
 from agent.llm import LLM, LLMResult
 from agent.schemas import ConsciousnessOut
 
-PROMPT = "consciousness_v2"
+PROMPT = "consciousness_v3"
 ROLE = "consciousness"  # runs on the specialists' model and takes their tuning
 SOURCE = "consciousness_module"
 TYPE = "consciousness"
@@ -47,7 +47,8 @@ WANT = ("The agent's want: to know the world, in proportion to its need. The wor
 
 
 def consciousness_input(log: EventLog, items: list[dict[str, Any]], thoughts: list[dict[str, Any]],
-                        plan: list[dict[str, Any]], proposals: list[tuple[str, dict[str, Any]]]) -> dict[str, Any]:
+                        plan: list[dict[str, Any]], proposals: list[tuple[str, dict[str, Any]]],
+                        environment: dict[str, Any] | None = None) -> dict[str, Any]:
     """proposals: (bid event id, bid) for action's bids this tick, muted as the trace shows them."""
     last = next((e for e in reversed(log._events) if e["type"] == TYPE), None)
     return {
@@ -60,6 +61,7 @@ def consciousness_input(log: EventLog, items: list[dict[str, Any]], thoughts: li
         "last_orientation": ({"event": last["id"], "tick": last["tick"], "orientation": last["payload"]["orientation"]}
                              if last is not None else None),
         "proposals": [{"event": ev, **bid} for ev, bid in proposals],
+        **({"environment": environment} if environment is not None else {}),
     }
 
 

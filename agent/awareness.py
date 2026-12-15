@@ -24,7 +24,7 @@ from agent.bookmark import EventLog
 from agent.llm import LLM, LLMResult
 from agent.schemas import AwarenessOut
 
-PROMPT = "awareness_v3"
+PROMPT = "awareness_v4"
 ROLE = "awareness"  # runs on the specialists' model and takes their tuning
 SOURCE = "awareness_module"
 TYPE = "awareness"
@@ -62,7 +62,7 @@ def use_of(part: str) -> str | None:
 
 
 def awareness_input(log: EventLog, parts: dict[str, dict[str, Any]], readings: list[dict[str, Any]],
-                    messages: list[str], tick: int) -> dict[str, Any]:
+                    messages: list[str], tick: int, environment: dict[str, Any] | None = None) -> dict[str, Any]:
     events = log._events
     last = next((e for e in reversed(events) if e["type"] == TYPE), None)
     since = events.index(last) + 1 if last is not None else 0
@@ -78,6 +78,7 @@ def awareness_input(log: EventLog, parts: dict[str, dict[str, Any]], readings: l
                       if last is not None else None),
         "done_since": done,
         "interest": config.INTEREST,
+        **({"environment": environment} if environment is not None else {}),
     }
 
 

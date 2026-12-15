@@ -931,6 +931,85 @@ class Body:
                    if e["id"] not in fired]
         return {"effectors": offer, **({"alarms_set": pending} if "alarm" in parts else {})}
 
+    def environment_map(self, present: tuple[str, ...] | list[str]) -> dict[str, Any]:
+        """The designer's environment map: the world the body can reach, and its abilities
+        (what it can do now, how that went lately, and what it could grow). Facts the machinery
+        rebuilds each tick; no rules, no chat text, no resource data (that is self_meter's)."""
+        parts = self.parts()
+        folder_read = Path(parts["folder_read"]["folder"]).resolve() if parts.get("folder_read", {}).get("folder") else None
+        reached = {"inbox": ("inbox", "sense: reads what is put here"),
+                   "outbox": ("outbox", "effector: writes files here"),
+                   config.NOTES_DIR: ("writer", "effector: its note is saved here")}
+        folders = []
+        if self.world.is_dir():
+            for d in sorted(p for p in self.world.iterdir() if p.is_dir() and not p.name.startswith(".")):
+                files = sorted(str(f.relative_to(d)) for f in d.rglob("*")
+                               if f.is_file() and not any(x.startswith(".") for x in f.relative_to(d).parts))
+                part, how = reached.get(d.name, (None, None))
+                if folder_read is not None and d.resolve() == folder_read:
+                    part, how = "folder_read", "sense: reads files here by path"
+                entry = {"folder": f"world/{d.name}", "files": files[:config.ENVIRONMENT_FILES_PER_FOLDER],
+                         **({"more_files": len(files) - config.ENVIRONMENT_FILES_PER_FOLDER}
+                            if len(files) > config.ENVIRONMENT_FILES_PER_FOLDER else {})}
+                if part:
+                    entry["reached_by"] = part if part in parts else f"{part} (not grown)"
+                    entry["how"] = how
+                else:
+                    entry["reached_by"] = None
+                folders.append(entry)
+        if "web_read" in parts:
+            web = {"domains": [d for d in parts["web_read"]["domains"].split(",") if d], "reached_by": "web_read"}
+        else:
+            standing = config.STANDING_APPROVAL.get("web_read", {}).get("domains", "")
+            web = {"domains": [d for d in standing.split(",") if d], "reached_by": "web_read (not grown)"}
+        # Each ability's record: how its recent uses went (carried out, refused, failed).
+        recent = self._events("effector", "effector_result")[-config.ENVIRONMENT_USE_WINDOW:]
+        results = {e["payload"]["bid_id"]: e["payload"].get("ok") for e in recent if e["type"] == "effector_result"}
+        record: dict[str, dict[str, int]] = {}
+        for e in recent:
+            if e["type"] != "effector":
+                continue
+            r = record.setdefault(e["payload"]["verb"], {"carried_out": 0, "not_allowed": 0, "failed": 0})
+            if not e["payload"]["allowed"]:
+                r["not_allowed"] += 1
+            elif results.get(e["payload"]["bid_id"]) is False:
+                r["failed"] += 1
+            else:
+                r["carried_out"] += 1
+        senses, effectors = [], []
+        for part in parts:
+            spec = spec_of(part)
+            if spec is None or spec.kind not in ("sense", "act"):
+                continue
+            entry = {"part": part, "does": spec.does, "born": spec.reach == "born"}
+            if spec.kind == "sense":
+                senses.append(entry)
+            else:
+                verb = USE_VERB if spec.reach == "invented" else spec.verb
+                entry["verb"] = verb
+                if part == "processor":
+                    entry["acts_by_its_own_rule"] = True
+                if verb in record:
+                    entry["recent_uses"] = record[verb]
+                effectors.append(entry)
+        speech = next((x for x in effectors if x["part"] == "speech"), None)
+        if speech is not None and "say" in record:
+            speech["recent_uses"] = record["say"]
+        could_grow = []
+        for name, spec in full_palette().items():
+            if name in parts or spec.reach == "born":
+                continue
+            approval = ("standing" if name in config.STANDING_APPROVAL else "the designer's") if spec.reach in (
+                "outward", "invented") else "none needed"
+            could_grow.append({"part": name, "kind": spec.kind, "reach": spec.reach, "does": spec.does,
+                               "approval": approval})
+        return {
+            "world": {"chat": {"present": list(present)}, "folders": folders, "web": web},
+            "abilities": {"senses": senses, "effectors": effectors, "could_grow": could_grow,
+                          "can_invent_parts": config.INVENTION},
+            "beyond_reach": list(NEVER_ALLOWED),
+        }
+
     def morphology_input(self, tick: int) -> dict[str, Any]:
         dE: dict[str, list[float]] = {}
         for e in self._events("credit"):

@@ -93,6 +93,11 @@ BORN_PARTS: tuple[str, ...] = (
 REMOVED_PARTS: tuple[str, ...] = ("clock",)
 WRITER_MAX_CHARS = 2000  # each section of the writer's note ("self" and "world")
 NOTES_DIR = "notes"  # under world/: the note as a file, for the designer
+# The environment map (the designer's): the reachable world and the body's abilities, built by
+# the machinery each tick for the awareness and consciousness modules. Never the rules.
+ENVIRONMENT_MAP = True
+ENVIRONMENT_FILES_PER_FOLDER = 50  # file names listed per folder under world/
+ENVIRONMENT_USE_WINDOW = 200  # recent effector events counted for each ability's record
 AWARENESS_MAX_STEPS = 6  # the plan's steps; more are dropped and logged
 CONSCIOUSNESS_MAX_CLAIMS = 4  # the orientation's claims; more are dropped and logged
 
