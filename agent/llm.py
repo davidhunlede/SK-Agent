@@ -8,11 +8,13 @@ a static system prompt by name, a JSON payload and an output schema.
 """
 from __future__ import annotations
 
+import asyncio
 import copy
 import hashlib
 import json
 import re
 import time
+from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Protocol, TypeVar
@@ -442,7 +444,39 @@ def describe_models(llm: Any) -> dict[str, Any]:
 # --- The Gemini API -------------------------------------------------------------
 
 class RateLimited(LLMError):
-    """The provider refused a call for a usage limit. The tick fails and the agent pauses."""
+    """The provider refused a call for a usage limit, even after waiting. The tick fails
+    and the agent pauses."""
+
+
+class Pacer:
+    """Keeps Gemini calls within a per-minute allowance: a call that would go over it
+    waits until the oldest call in the last minute is a minute old. Machinery only;
+    a call's logged latency starts after its wait."""
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic,
+                 sleep: Callable[[float], Any] = asyncio.sleep) -> None:
+        self.clock, self.sleep = clock, sleep
+        self.starts: deque[float] = deque()
+        self._lock: asyncio.Lock | None = None
+
+    async def wait(self, per_minute: int | None) -> float:
+        """Waits for a free place in the minute's allowance and takes it; returns the seconds waited."""
+        if not per_minute:
+            return 0.0
+        if self._lock is None:
+            self._lock = asyncio.Lock()
+        waited = 0.0
+        async with self._lock:  # one at a time, so the calls of a round keep their order
+            while True:
+                now = self.clock()
+                while self.starts and now - self.starts[0] >= 60.0:
+                    self.starts.popleft()
+                if len(self.starts) < per_minute:
+                    self.starts.append(now)
+                    return waited
+                delay = 60.0 - (now - self.starts[0]) + 0.05
+                await self.sleep(delay)
+                waited += delay
 
 
 class Overloaded(LLMError):
@@ -495,6 +529,7 @@ class GeminiLLM:
                 ),
             )
         self.client = client
+        self.pacer = Pacer()
 
     def describe(self) -> dict[str, Any]:
         return {"provider": "gemini",
@@ -515,30 +550,55 @@ class GeminiLLM:
         generation: dict[str, Any] = {"max_output_tokens": settings.max_tokens}
         if settings.thinking is not None:
             generation["thinking_level"] = settings.thinking
-        start = time.monotonic()
-        try:
-            response = await self.client.aio.interactions.create(
-                model=settings.model,
-                system_instruction=system_prompt(prompt),
-                input=render_payload(payload),
-                response_format={"type": "text", "mime_type": "application/json",
-                                 "schema": schema.model_json_schema()},
-                generation_config=generation,
-                store=False,
-            )
-        except Exception as exc:
-            code = getattr(exc, "status_code", None)
-            if code == 429:
-                raise RateLimited(
-                    "Gemini refused the call: a usage limit was reached (on the free tier, "
-                    "per minute or per day; daily limits reset at midnight Pacific time)"
-                ) from exc
-            if code == 503:
-                raise Overloaded(
-                    f"Google says {settings.model} is overloaded right now, even after "
-                    f"{config.GEMINI_ATTEMPTS} tries. This is usually temporary"
-                ) from exc
-            raise
+        refused_wait = 0.0  # seconds waited after Google refused this call for its limit
+        while True:
+            await self.pacer.wait(config.GEMINI_CALLS_PER_MINUTE)
+            start = time.monotonic()
+            try:
+                response = await self.client.aio.interactions.create(
+                    model=settings.model,
+                    system_instruction=system_prompt(prompt),
+                    input=render_payload(payload),
+                    response_format={"type": "text", "mime_type": "application/json",
+                                     "schema": schema.model_json_schema()},
+                    generation_config=generation,
+                    store=False,
+                )
+                break
+            except Exception as exc:
+                if getattr(exc, "status_code", None) != 429:
+                    failure = self._failed(exc, settings)
+                    if failure is exc:
+                        raise
+                    raise failure from exc
+                # Over the per-minute limit after all (it may be lower than the pacing
+                # allows): wait for it to free up, within GEMINI_RATE_WAIT_SECONDS.
+                left = config.GEMINI_RATE_WAIT_SECONDS - refused_wait
+                if left <= 0:
+                    raise RateLimited(
+                        "Gemini refused the call: a usage limit was reached"
+                        + (f", still after waiting {refused_wait:.0f} seconds, so probably the daily limit"
+                           if refused_wait else "")
+                        + " (on the free tier, per minute or per day; daily limits reset at "
+                        "midnight Pacific time)"
+                    ) from exc
+                delay = min(config.GEMINI_RATE_RETRY_SECONDS, left)
+                await self.pacer.sleep(delay)
+                refused_wait += delay
+        return self._result(role, schema, response, start)
+
+    @staticmethod
+    def _failed(exc: Exception, settings: GeminiRole) -> Exception:
+        if getattr(exc, "status_code", None) == 503:
+            return Overloaded(
+                f"Google says {settings.model} is overloaded right now, even after "
+                f"{config.GEMINI_ATTEMPTS} tries. This is usually temporary")
+        return exc
+
+    @staticmethod
+    def _result(role: str, schema: type[T], response: Any, start: float) -> LLMResult:
+        from pydantic import ValidationError
+
         latency_ms = int((time.monotonic() - start) * 1000)
         u = getattr(response, "usage", None)
         usage = Usage(

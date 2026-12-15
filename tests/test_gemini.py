@@ -19,7 +19,7 @@ from agent import config
 from agent.__main__ import main
 from agent.bookmark import PRIVATE_TYPES
 from agent.chat import ChatHub, Commands
-from agent.llm import (DEFAULT_BEHAVIOURS, GeminiLLM, LLMError, MissingAPIKey, RateLimited,
+from agent.llm import (DEFAULT_BEHAVIOURS, GeminiLLM, LLMError, MissingAPIKey, Pacer, RateLimited,
                        load_api_key)
 from agent.loop import Runner
 from agent.prompts import PROMPTS
@@ -59,6 +59,25 @@ class FakeGemini:
             "usage": {"total_input_tokens": self.tokens, "total_output_tokens": self.tokens // 4,
                       "total_thought_tokens": self.tokens // 10},
         })
+
+
+@pytest.fixture(autouse=True)
+def no_real_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests run many calls at once; pacing is tested on its own, on a virtual clock."""
+    monkeypatch.setattr(config, "GEMINI_CALLS_PER_MINUTE", None)
+    monkeypatch.setattr(config, "GEMINI_RATE_WAIT_SECONDS", 0.0)
+
+
+class VirtualTime:
+    def __init__(self) -> None:
+        self.now, self.slept = 0.0, []
+
+    def clock(self) -> float:
+        return self.now
+
+    async def sleep(self, seconds: float) -> None:
+        self.slept.append(seconds)
+        self.now += seconds
 
 
 def client_for(api: FakeGemini, key: str = "g-test") -> genai.Client:
@@ -219,3 +238,63 @@ def test_every_role_runs_on_the_light_model() -> None:
     """The designer's choice: the monitor, the self module and the central modeler too."""
     assert (config.GEMINI_MONITOR_MODEL == config.GEMINI_SELF_MODEL == config.GEMINI_MODELER_MODEL
             == config.GEMINI_SPECIALIST_MODEL == "gemini-3.5-flash-lite")
+
+
+async def test_calls_are_paced_within_the_minutes_allowance() -> None:
+    vt = VirtualTime()
+    pacer = Pacer(vt.clock, vt.sleep)
+    for _ in range(10):
+        assert await pacer.wait(10) == 0.0  # the first ten start at once
+    vt.now = 20.0
+    waited = await pacer.wait(10)  # the eleventh waits until the first is a minute old
+    assert 40.0 <= waited <= 40.1 and vt.now >= 60.0
+    assert await pacer.wait(None) == 0.0  # None: no pacing
+
+
+class RefusingFirst(FakeGemini):
+    def __init__(self, refusals: int) -> None:
+        super().__init__()
+        self.refusals = refusals
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if self.refusals:
+            self.refusals -= 1
+            self.requests.append({"body": json.loads(request.content)})
+            return httpx.Response(429, json={"error": {"code": 429, "status": "RESOURCE_EXHAUSTED",
+                                                       "message": "quota"}})
+        return super().__call__(request)
+
+
+async def test_a_refused_call_waits_for_the_limit_and_tries_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(config, "GEMINI_CALLS_PER_MINUTE", 10)
+    monkeypatch.setattr(config, "GEMINI_RATE_WAIT_SECONDS", 30.0)
+    api, vt = RefusingFirst(refusals=1), VirtualTime()
+    llm = GeminiLLM(client=client_for(api))
+    llm.pacer = Pacer(vt.clock, vt.sleep)
+    res = await llm.call("regulator", "regulator_v2", {"bids": [], "report": None}, RegulatorOut)
+    assert isinstance(res.output, RegulatorOut) and len(api.requests) == 2
+    assert vt.slept == [config.GEMINI_RATE_RETRY_SECONDS]
+
+
+async def test_a_limit_that_does_not_free_up_still_pauses_and_says_probably_daily(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(config, "GEMINI_RATE_WAIT_SECONDS", 30.0)
+    vt = VirtualTime()
+    llm = GeminiLLM(client=client_for(FakeGemini(code=429)))
+    llm.pacer = Pacer(vt.clock, vt.sleep)
+    with pytest.raises(RateLimited, match="after waiting 30 seconds, so probably the daily limit"):
+        await llm.call("regulator", "regulator_v2", {"bids": []}, RegulatorOut)
+    assert sum(vt.slept) == 30.0
+
+
+def test_pacing_is_on_and_its_waits_fit_inside_the_watchdog() -> None:
+    import importlib
+
+    import agent.config as fresh
+    fresh = importlib.reload(fresh)  # the module's own values, not this file's fixture
+    try:
+        assert fresh.GEMINI_CALLS_PER_MINUTE == 10
+        # back-to-back ticks of 15 calls at 10 a minute take about 90 s, plus the refusal wait
+        assert 90 + fresh.GEMINI_RATE_WAIT_SECONDS < fresh.WATCHDOG_SECONDS
+    finally:
+        importlib.reload(fresh)

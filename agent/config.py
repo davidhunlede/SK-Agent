@@ -192,6 +192,16 @@ GEMINI_MODELER_THINKING: str | None = GEMINI_MONITOR_THINKING
 GEMINI_TIMEOUT_SECONDS = 90.0
 # Tries per call when Google's servers are overloaded or failing (with backoff).
 GEMINI_ATTEMPTS = 4
+# Pacing: at most this many Gemini calls start in any minute; a call that would go
+# over waits (None: no pacing). Set it to your key's requests-per-minute limit,
+# which Google's AI Studio shows. A tick makes 15 calls, so at 10 a minute
+# back-to-back ticks take about 90 seconds each.
+GEMINI_CALLS_PER_MINUTE: int | None = 10
+# If Google still refuses a call for its limit, wait and try again, every
+# GEMINI_RATE_RETRY_SECONDS, for at most GEMINI_RATE_WAIT_SECONDS before the
+# agent pauses (a daily limit won't free up). Kept well inside the watchdog.
+GEMINI_RATE_RETRY_SECONDS = 15.0
+GEMINI_RATE_WAIT_SECONDS = 30.0
 # Fewer idle ticks on Gemini, to stay under the free limits (5 min on Claude).
 GEMINI_IDLE_TICK_SECONDS = 1800
 
