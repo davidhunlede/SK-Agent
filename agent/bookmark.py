@@ -351,13 +351,23 @@ class Bookmark:
         grew, as a logged change."""
         plan = self._replay()[1]
         have = [p["part"] for p in plan.get("parts", [])]
-        if all(b in have for b in config.BORN_PARTS) and "chat" not in have:
+        removed = [p for p in have if p in config.REMOVED_PARTS]
+        added = [b for b in config.BORN_PARTS if b not in have]
+        if not added and not removed and "chat" not in have:
             return
-        grown = [p for p in plan.get("parts", []) if p["part"] not in config.BORN_PARTS and p["part"] != "chat"]
+        grown = [p for p in plan.get("parts", []) if p["part"] not in config.BORN_PARTS
+                 and p["part"] != "chat" and p["part"] not in config.REMOVED_PARTS]
         new = {"parts": copy.deepcopy(config.BIRTH_BODY_PLAN["parts"]) + grown}
+        reasons = []
+        if "chat" in have:
+            reasons.append("the designer made the architecture the body; the chat is part of the world")
+        elif added:
+            reasons.append(f"the designer added {', '.join(added)} to the architecture it is born with")
+        if removed:
+            reasons.append(f"the designer took {', '.join(removed)} off the palette, so it is pruned")
         self.log.append("body", "machinery", {"plan": new, "change": {
-            "verb": "align", "part": "architecture",
-            "reason": "the designer made the architecture the body; the chat is part of the world"}}, None)
+            "verb": "align", "part": "architecture", "by": "designer", "added": added, "removed": removed,
+            "reason": "; ".join(reasons)}}, None)
 
     # --- state, derived from the log ---
 

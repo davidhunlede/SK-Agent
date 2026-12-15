@@ -785,6 +785,20 @@ PROMPTS["monitor_v14"] = MONITOR["monitor_v14"]
 PROMPTS["self_v15"] = SELF_PROMPTS["self_v15"]
 
 
+# The writer (the designer's): one note about itself and about the world, reread and corrected.
+SPECIALISTS["action_v19"] = SPECIALISTS["action_v18"] + (
+    "\n\nThe writer is an effector the body was born with: "
+    '{"verb": "write_note", "args": {"self": "...", "world": "..."}} rewrites its note, in its own words: '
+    '"self", what it has learned about itself; "world", what it has learned about the world. Give one '
+    "section or both; one you leave out stays as it was. Perception reads the note back every tick, so "
+    "write it to correct what it no longer finds true and to keep what it does.")
+SPECIALISTS["perception_v15"] = SPECIALISTS["perception_v14"] + (
+    '\n\nA reading from part "writer" is the agent\'s own note, as it last wrote it: what it said '
+    "about itself and about the world. It is the agent's own words, not news from the world.")
+BARE = BARE | {"action_v19", "perception_v15"}
+PROMPTS.update({"action_v19": SPECIALISTS["action_v19"], "perception_v15": SPECIALISTS["perception_v15"]})
+_FORMAT_OF.update({"action_v19": "v13", "perception_v15": _FORMAT_OF.get("perception_v14", "v13")})
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

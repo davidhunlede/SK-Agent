@@ -30,12 +30,12 @@ def plans(bm: Bookmark) -> list[dict]:
 
 def test_it_is_born_and_sorts_the_body(tmp_path: Path) -> None:
     assert "awareness_module" in config.BORN_PARTS
-    view = body_view({p: {} for p in config.BORN_PARTS} | {"clock": {}, "outbox": {"max_chars": 2000}})
+    view = body_view({p: {} for p in config.BORN_PARTS} | {"self_meter": {}, "outbox": {"max_chars": 2000}})
     names = lambda d: {x["part"] for x in d}  # noqa: E731
     assert names(view["born"]["senses"]) == {"user_in"}
-    assert names(view["born"]["effectors"]) == {"speech", "processor"}
+    assert names(view["born"]["effectors"]) == {"speech", "processor", "writer"}
     assert {"awareness_module", "action", "monitor", "self_module"} <= names(view["born"]["architecture"])
-    assert names(view["grown"]["senses"]) == {"clock"} and names(view["grown"]["effectors"]) == {"outbox"}
+    assert names(view["grown"]["senses"]) == {"self_meter"} and names(view["grown"]["effectors"]) == {"outbox"}
     assert view["grown"]["effectors"][0]["params"] == {"max_chars": 2000}
 
 

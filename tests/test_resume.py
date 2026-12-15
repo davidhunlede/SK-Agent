@@ -33,8 +33,8 @@ def live_a_little(data_dir: Path) -> None:
     weights = bm.weights
     weights["social"] = 1.4
     bm.record_weights(weights, tick=3)
-    bm.record_body_plan({"parts": [*config.BIRTH_BODY_PLAN["parts"], {"part": "clock", "params": {}}]},
-                        {"verb": "grow", "part": "clock"}, tick=3)
+    bm.record_body_plan({"parts": [*config.BIRTH_BODY_PLAN["parts"], {"part": "self_meter", "params": {}}]},
+                        {"verb": "grow", "part": "self_meter"}, tick=3)
     integ.issue_token([])
     assert integ.complete_tick()
     integ.close()
@@ -58,7 +58,7 @@ def test_resume_restores_state_without_any_report(data_dir):
     state = bm.resume_state()
     assert state.last_tick == 3 and state.last_tick_complete
     assert state.weights["social"] == 1.4
-    assert [p["part"] for p in state.body_plan["parts"]] == [*config.BORN_PARTS, "clock"]
+    assert [p["part"] for p in state.body_plan["parts"]] == [*config.BORN_PARTS, "self_meter"]
     assert state.head_id == bm.log.head_id
     # No report anywhere in what the new run starts from...
     assert not contains(asdict(state), MARKER)
@@ -99,7 +99,7 @@ def test_edited_bookmark_file_restored_from_log(data_dir, name, edit):
     assert restored == [{"kind": "bookmark_file_restored", "file": name, "reason": "disagreed with the log",
                          "detail": f"{name} disagreed with the log; rewritten from the log"}]
     assert bm.weights["social"] == 1.4
-    assert [p["part"] for p in bm.body_plan["parts"]] == [*config.BORN_PARTS, "clock"]
+    assert [p["part"] for p in bm.body_plan["parts"]] == [*config.BORN_PARTS, "self_meter"]
     assert json.loads(path.read_text()) != data
     bm.close()
 
@@ -130,11 +130,11 @@ def test_a_bookmark_born_with_chat_gets_the_architecture_as_its_body(data_dir):
     """From before the architecture was the body: chat is replaced by the born parts,
     what it grew is kept, and the change is a logged event, so the chain still verifies."""
     bm = Bookmark(data_dir)
-    bm.record_body_plan({"parts": [{"part": "chat", "params": {}}, {"part": "clock", "params": {}}]},
-                        {"verb": "grow", "part": "clock", "reason": "old"}, 3)
+    bm.record_body_plan({"parts": [{"part": "chat", "params": {}}, {"part": "self_meter", "params": {}}]},
+                        {"verb": "grow", "part": "self_meter", "reason": "old"}, 3)
     bm.close()
     bm = Bookmark(data_dir)
-    assert [p["part"] for p in bm.body_plan["parts"]] == [*config.BORN_PARTS, "clock"]
+    assert [p["part"] for p in bm.body_plan["parts"]] == [*config.BORN_PARTS, "self_meter"]
     align = [e for e in bm.log if e["type"] == "body"][-1]
     assert align["payload"]["change"]["verb"] == "align" and align["tick"] is None
     n = len(bm.log)

@@ -65,7 +65,7 @@ class PartSpec:
     code_hash: str | None = None
 
 
-PALETTE_VERSION = 2  # the designer's: the body is the architecture; the chat is the world
+PALETTE_VERSION = 3  # the designer's: clock off the palette, the writer born
 PALETTE: dict[str, PartSpec] = {p.name: p for p in (
     # Born with it: its architecture. None can be grown again, pruned or tuned.
     PartSpec("user_in", "sense", "born", "Hears what is said to it in the chat, a place in the world"),
@@ -91,9 +91,11 @@ PALETTE: dict[str, PartSpec] = {p.name: p for p in (
              "only action receives the plan"),
     PartSpec("central_modeler", "architecture", "born",
              "Receives morphology's proposals, analyzes the body's capacity, and grows, prunes or tunes its palette parts"),
-    # Grown from the palette.
-    PartSpec("clock", "sense", "inside",
-             "Time of day, time since my last message, time since its last tick"),
+    PartSpec("writer", "act", "born",
+             "Writes one note in its own words, a section about itself and one about the world, saved in "
+             "`world/notes/`; each tick perception reads back its latest note, and each write corrects it",
+             verb="write_note"),
+    # Grown from the palette. (clock was taken off by the designer: REMOVED_PARTS in config.py.)
     PartSpec("self_meter", "sense", "inside", "Its own token use, call latency, ticks today and budget left",
              {"window_ticks": ParamSpec("int", 10, 1, 100, "ticks averaged over")}),
     PartSpec("chat_rhythm", "sense", "inside", "When I write and how long my messages are",
@@ -117,7 +119,8 @@ AS_CONFIGURED = "as configured"  # the processor's setting that hands back to co
 NEVER_ALLOWED: tuple[str, ...] = (
     "act without the current tick's token",
     "hide its activity from the trace",
-    "store anything the agent can read back about itself",
+    "store anything the agent can read back about itself (the one exception, the designer's: the writer's "
+    "single note, which it rereads and corrects every tick)",
     "write to code, the log, the bookmark, the body plan, settings or integrity.py",
     "contact anyone other than the designer and guests the designer has let into the chat",
     "run code, spend money or control devices (the one exception, the designer's: an invented part's own "
@@ -250,6 +253,7 @@ class Body:
         self.world = Path(world_dir) if world_dir is not None else bookmark.dir.parent / config.WORLD_DIR
         self.inbox = self.world / "inbox"
         self.outbox = self.world / "outbox"
+        self.notes = self.world / config.NOTES_DIR
         self.notify: Notify = notify or (lambda text: None)
         self.max_tokens_per_day = max_tokens_per_day or config.MAX_TOKENS_PER_DAY
         self.max_ticks_per_hour = max_ticks_per_hour or config.MAX_TICKS_PER_HOUR
@@ -272,7 +276,7 @@ class Body:
     def verbs(self) -> dict[str, Callable[[dict[str, Any]], Any]]:
         """Effectors of the grown parts (speech is the Runner's own)."""
         table = {"alarm": self._alarm, "write_outbox": self._write_outbox, "set_thinking": self._set_thinking,
-                 "read_web": self._read_web, "read_file": self._read_file}
+                 "read_web": self._read_web, "read_file": self._read_file, "write_note": self._write_note}
         verbs = {PALETTE[p].verb: table[PALETTE[p].verb] for p in self.parts()
                  if p in PALETTE and PALETTE[p].verb in table}
         if config.INVENTION and any(s.kind == "act" for s in self._invented_parts().values()):
@@ -652,15 +656,17 @@ class Body:
             self.log.append("invented_error", "machinery", {"part": part, "error": repr(exc)[:500]}, tick)
             return None
 
-    def _sense_clock(self, params: dict[str, Any], tick: int) -> dict[str, Any]:
-        now = _now()
-        local = now.astimezone()
-        last_msg = next((e for e in reversed(self.log._events) if e["type"] == "user_message"), None)
-        begins = [e for e in self.log._events if e["type"] == "tick_begin"]
-        prev = begins[-2] if len(begins) >= 2 else None
-        ago = lambda e: None if e is None else int((now - datetime.fromisoformat(e["ts"])).total_seconds())
-        return {"local_time": local.strftime("%Y-%m-%d %H:%M"), "weekday": local.strftime("%A"),
-                "seconds_since_designer_wrote": ago(last_msg), "seconds_since_last_tick": ago(prev)}
+    def note(self) -> dict[str, Any] | None:
+        """The writer's latest note, read back from the log (so it survives a restart)."""
+        e = next((e for e in reversed(self.log._events) if e["type"] == "note"), None)
+        return None if e is None else {"event": e["id"], "tick": e["tick"],
+                                       "self": e["payload"]["self"], "world": e["payload"]["world"]}
+
+    def _sense_writer(self, params: dict[str, Any], tick: int) -> dict[str, Any] | None:
+        note = self.note()
+        if note is None:  # nothing to read back yet; action is offered the writer all the same
+            return None
+        return {"self": note["self"], "world": note["world"], "written": note["event"]}
 
     def _sense_self_meter(self, params: dict[str, Any], tick: int) -> dict[str, Any]:
         now = _now()
@@ -851,6 +857,26 @@ class Body:
         self.log.append("outbox_write", "outbox", {"file": path.name, "chars": len(text)}, self._tick())
         return path.name
 
+    def _write_note(self, args: dict[str, Any]) -> str:
+        """Correct the note: a section given replaces that section; one left out stays."""
+        given = {k: str(args[k]).strip() for k in ("self", "world") if args.get(k) is not None}
+        given = {k: v for k, v in given.items() if v}
+        if not given:
+            raise ValueError('give "self", "world" or both')
+        for k, v in given.items():
+            if len(v) > config.WRITER_MAX_CHARS:
+                raise ValueError(f"{k} longer than {config.WRITER_MAX_CHARS} characters")
+        last = self.note() or {"self": "", "world": ""}
+        note = {"self": given.get("self", last["self"]), "world": given.get("world", last["world"])}
+        if note == {"self": last["self"], "world": last["world"]}:
+            raise ValueError("the note already says this")
+        e = self.log.append("note", "writer", {**note, "changed": sorted(given)}, self._tick())
+        self.notes.mkdir(parents=True, exist_ok=True)
+        (self.notes / "note.md").write_text(
+            f"# The agent's note ({e['id']}, tick {e['tick']})\n\n## About itself\n\n{note['self']}\n\n"
+            f"## About the world\n\n{note['world']}\n", encoding="utf-8")
+        return f"note {e['id']}: rewrote {' and '.join(sorted(given))}"
+
     def _read_web(self, args: dict[str, Any]) -> str:
         params = self.parts()["web_read"]
         url = str(args.get("url", "")).strip()
@@ -894,6 +920,9 @@ class Body:
                 continue
             if spec.verb and part != "processor":  # the processor acts by its own rule (the designer's)
                 offer.append({"part": part, "verb": spec.verb, "does": spec.does,
+                              **({"args": {"self": f"about itself, up to {config.WRITER_MAX_CHARS} characters",
+                                           "world": f"about the world, up to {config.WRITER_MAX_CHARS} characters"}}
+                                 if part == "writer" else {}),
                               **({"domains": params["domains"]} if part == "web_read" else {}),
                               **({"folder": params["folder"]} if part == "folder_read" else {})})
         fired = {e["payload"]["alarm"] for e in self._events("alarm_set", "alarm_fired")

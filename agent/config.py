@@ -87,7 +87,12 @@ AUDIT_WORLD_EVENTS = 40
 BORN_PARTS: tuple[str, ...] = (
     "user_in", "speech", "processor", "social", "perception", "action", "morphology",
     "regulator", "monitor", "self_module", "central_modeler", "awareness_module", "consciousness_module",
+    "writer",  # the designer's: one note about itself and the world, reread and corrected every tick
 )
+# Parts the designer took off the palette; a body that grew one has it pruned on open, logged.
+REMOVED_PARTS: tuple[str, ...] = ("clock",)
+WRITER_MAX_CHARS = 2000  # each section of the writer's note ("self" and "world")
+NOTES_DIR = "notes"  # under world/: the note as a file, for the designer
 AWARENESS_MAX_STEPS = 6  # the plan's steps; more are dropped and logged
 CONSCIOUSNESS_MAX_CLAIMS = 4  # the orientation's claims; more are dropped and logged
 

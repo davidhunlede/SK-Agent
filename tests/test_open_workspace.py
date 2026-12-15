@@ -13,8 +13,8 @@ from agent.prompts import system_prompt
 
 
 def design_bid(payload: dict[str, Any]) -> dict[str, Any]:
-    return {"bids": [{"kind": "design", "content": "grow clock", "cites": [],
-                      "action": {"verb": "grow", "args": {"part": "clock", "params": [], "reason": "time"}}}]}
+    return {"bids": [{"kind": "design", "content": "grow self_meter", "cites": [],
+                      "action": {"verb": "grow", "args": {"part": "self_meter", "params": [], "reason": "time"}}}]}
 
 
 def say_bid(payload: dict[str, Any]) -> dict[str, Any]:
@@ -60,7 +60,7 @@ def test_a_proposal_goes_to_the_central_modeler_not_the_regulator(tmp_path) -> N
     own = inputs[-1]["payload"]["own"]
     assert own["membrane"] == config.MEMBRANE and own["proposals"] and "palette" in own["architecture"]
     assert [m.role for m in llm.calls if m.role == "modeler"]
-    assert [e["payload"]["change"]["part"] for e in bm.log if e["type"] == "body"] == ["clock"]
+    assert [e["payload"]["change"]["part"] for e in bm.log if e["type"] == "body"] == ["self_meter"]
     decided = [e["payload"] for e in bm.log if e["type"] == "bid" and e["source"] == "central_modeler"]
     assert decided and decided[-1]["kind"] == "design"
     audits = [e["payload"] for e in bm.log if e["type"] == "audit" and e["payload"].get("kind") == "modeler"]

@@ -112,8 +112,19 @@ class UseSpec(BaseModel):
     args: UseArgs
 
 
+class NoteArgs(BaseModel):
+    self: str | None = None  # what it has learned about itself
+    world: str | None = None  # what it has learned about the world
+
+
+class NoteSpec(BaseModel):
+    """The writer (the designer's): rewrites its note; a section left out stays."""
+    verb: Literal["write_note"]
+    args: NoteArgs
+
+
 AnyAction = (ActionSpec | DesignSpec | InventSpec | AlarmSpec | OutboxSpec | WebSpec | FileSpec
-             | UseSpec)  # set_thinking is the processor's own
+             | UseSpec | NoteSpec)  # set_thinking is the processor's own
 
 
 class BidDraft(BaseModel):

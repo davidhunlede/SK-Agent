@@ -35,7 +35,7 @@ def main() -> None:
     config.BODY_CHANGE_MIN_TICKS = 3  # shorter than 20, so the demo stays short
     root = Path(tempfile.mkdtemp(prefix="stage5-"))
     designs = [None,
-               design("grow", "clock", "to know when things happen"),
+               design("grow", "self_meter", "to know what its body spends"),
                design("grow", "chat_rhythm", "to notice how the designer writes"),   # too soon
                design("prune", "speech", "to be quiet"),
                design("grow", "shell", "to run things"),
@@ -69,9 +69,9 @@ def main() -> None:
                 print(f"   t{e['tick']} wish: {p['part']} ({p['reason']})")
             elif e["type"] == "body_request" and p["needs_approval"]:
                 print(f"   t{e['tick']} waiting for approval: {p['request']} {p['verb']} {p['part']}")
-            elif e["type"] == "sense" and e["tick"] is not None and p["part"] == "clock" and not getattr(show, "clock", False):
-                show.clock = True
-                print(f"   t{e['tick']} first clock reading: {json.dumps(p['reading'])}")
+            elif e["type"] == "sense" and e["tick"] is not None and p["part"] == "self_meter" and not getattr(show, "self_meter", False):
+                show.meter = True
+                print(f"   t{e['tick']} first self_meter reading: {json.dumps(p['reading'])}")
         return len(events)
 
     print("1. Ten ticks; morphology proposes one design a tick (body changes at most every 3 here)")

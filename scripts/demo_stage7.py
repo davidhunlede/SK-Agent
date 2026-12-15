@@ -40,8 +40,8 @@ async def until(cond, timeout=20.0):
 
 
 async def play(data: Path, world: Path, mode: str, notes: Path) -> None:
-    # nothing at the start-up tick, whose actions are refused; then a clock
-    designs: list = [None, design("grow", "clock", "to know when things happen")]
+    # nothing at the start-up tick, whose actions are refused; then a self_meter
+    designs: list = [None, design("grow", "self_meter", "to know what its body spends")]
     def regulator(payload):  # the mock regulator, with design bids first so the body can change in a short demo
         out = mock_regulator(payload)
         kinds = {b["id"]: b["kind"] for b in payload["bids"]}

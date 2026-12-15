@@ -126,7 +126,7 @@ def test_a_declined_invention_is_never_built_or_run(h: Harness, tmp_path: Path) 
 
 
 @pytest.mark.parametrize("part,code,kind,why", [
-    ("clock", SENSE, "sense", "already a palette part"),
+    ("self_meter", SENSE, "sense", "already a palette part"),
     ("Bad Name", SENSE, "sense", "lowercase"),
     ("broken", "def sense(ctx):\n    return (", "sense", "does not parse"),
     ("wrong", ACT, "sense", "defines sense(ctx)"),

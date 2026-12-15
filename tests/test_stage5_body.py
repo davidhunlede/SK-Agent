@@ -117,26 +117,25 @@ def test_the_agent_is_born_with_its_architecture_and_the_palette_is_version_2(h:
     assert list(h.parts) == BORN
     assert BORN[:2] == ["user_in", "speech"] and "chat" not in h.parts
     assert all(PALETTE[p].reach == "born" for p in BORN)
-    assert set(PALETTE) - set(BORN) == {"clock", "self_meter", "chat_rhythm", "alarm", "inbox", "outbox",
+    assert set(PALETTE) - set(BORN) == {"self_meter", "chat_rhythm", "alarm", "inbox", "outbox",
                             "web_read", "folder_read"}
     assert {p.name for p in PALETTE.values() if p.reach == "outward"} == {"web_read", "folder_read"}
 
 
 def test_an_inside_part_is_built_before_anything_else_and_senses_from_the_next_tick(h: Harness) -> None:
-    first_tick_then(h, design("grow", "clock"))
+    first_tick_then(h, design("grow", "self_meter"))
     h.ticks(2)
-    assert list(h.parts) == [*BORN, "clock"]
+    assert list(h.parts) == [*BORN, "self_meter"]
     change = h.of("body")[-1]
-    assert change["tick"] == 2 and change["payload"]["change"]["part"] == "clock"
+    assert change["tick"] == 2 and change["payload"]["change"]["part"] == "self_meter"
     # Design first: built right after the token, before anything is said or reported.
     order = [e["type"] for e in h.bm.log if e["tick"] == 2]
     assert order.index("token") < order.index("body") < order.index("monitor_begin")
     assert "utterance" not in order or order.index("body") < order.index("utterance")
     h.ticks(1)
     readings = [e for e in h.of("sense") if e["tick"] == 3]
-    assert [e["payload"]["part"] for e in readings] == ["clock"]
-    assert set(readings[0]["payload"]["reading"]) == {"local_time", "weekday", "seconds_since_designer_wrote",
-                                                      "seconds_since_last_tick"}
+    assert [e["payload"]["part"] for e in readings] == ["self_meter"]
+    assert {"tokens_today", "tokens_left_today"} <= set(readings[0]["payload"]["reading"])
     perceived = [e for e in h.of("specialist_input") if e["tick"] == 3 and e["payload"]["specialist"] == "perception"]
     assert perceived and perceived[0]["payload"]["own"]["readings"][0]["event"] == readings[0]["id"]
 
@@ -148,12 +147,12 @@ def test_perception_runs_only_with_something_sensed_and_action_always_has_speech
 
 
 def test_design_bids_reach_the_builder_only_through_the_gate_with_the_token(h: Harness) -> None:
-    h.designs[:] = [design("grow", "clock")]
+    h.designs[:] = [design("grow", "self_meter")]
     h.ticks(1)  # the first tick of a run can't act
     assert list(h.parts) == BORN
     effector = h.of("effector")[-1]["payload"]
     assert effector["verb"] == "grow" and effector["allowed"] is False and effector["reason"] == "effectors_disabled"
-    h.designs[:] = [design("grow", "clock")]
+    h.designs[:] = [design("grow", "self_meter")]
     h.ticks(1)
     token = [e for e in h.of("token") if e["tick"] == 2][0]["payload"]
     request = h.of("body_request")[-1]["payload"]
@@ -234,7 +233,7 @@ def test_a_part_the_palette_lacks_is_a_wish(h: Harness) -> None:
 
 def test_by_default_the_body_can_change_every_tick(h: Harness) -> None:
     assert config.BODY_CHANGE_MIN_TICKS == 1
-    first_tick_then(h, design("grow", "clock"), design("grow", "chat_rhythm"), design("grow", "inbox"))
+    first_tick_then(h, design("grow", "self_meter"), design("grow", "chat_rhythm"), design("grow", "inbox"))
     h.ticks(4)
     assert [e["tick"] for e in h.of("body")] == [2, 3, 4]
     assert not [e for e in h.of("refusal") if e["payload"]["rule"] == "rate"]
@@ -242,7 +241,7 @@ def test_by_default_the_body_can_change_every_tick(h: Harness) -> None:
 
 def test_the_rate_limit_holds(h: Harness, monkeypatch) -> None:
     monkeypatch.setattr(config, "BODY_CHANGE_MIN_TICKS", 5)
-    first_tick_then(h, design("grow", "clock"), *[design("grow", "chat_rhythm")] * 30)
+    first_tick_then(h, design("grow", "self_meter"), *[design("grow", "chat_rhythm")] * 30)
     h.ticks(config.BODY_CHANGE_MIN_TICKS + 4)
     changes = [e["tick"] for e in h.of("body")]
     assert changes == [2, 2 + config.BODY_CHANGE_MIN_TICKS]
@@ -252,10 +251,10 @@ def test_the_rate_limit_holds(h: Harness, monkeypatch) -> None:
 
 
 def test_one_change_at_a_time_while_a_request_waits(h: Harness) -> None:
-    first_tick_then(h, design("grow", "web_read", domains="example.org"), design("grow", "clock"))
+    first_tick_then(h, design("grow", "web_read", domains="example.org"), design("grow", "self_meter"))
     h.ticks(3)
     assert h.of("refusal")[-1]["payload"]["rule"] == "pending"
-    assert "clock" not in h.parts
+    assert "self_meter" not in h.parts
 
 
 @pytest.mark.parametrize("part", ["speech", "user_in", "monitor", "self_module"])
@@ -282,15 +281,15 @@ def test_parameters_stay_inside_the_palettes_bounds(h: Harness) -> None:
 
 
 def test_the_plan_survives_a_restart(h: Harness) -> None:
-    first_tick_then(h, design("grow", "clock"))
+    first_tick_then(h, design("grow", "self_meter"))
     h.ticks(2)
     h.close()
     saved = json.loads((h.root / "data" / "body.json").read_text())
-    assert [p["part"] for p in saved["body_plan"]["parts"]] == [*BORN, "clock"]
+    assert [p["part"] for p in saved["body_plan"]["parts"]] == [*BORN, "self_meter"]
     h.open()
-    assert list(h.parts) == [*BORN, "clock"]
+    assert list(h.parts) == [*BORN, "self_meter"]
     h.ticks(1)
-    assert [e["payload"]["part"] for e in h.of("sense") if e["tick"] == 3] == ["clock"]
+    assert [e["payload"]["part"] for e in h.of("sense") if e["tick"] == 3] == ["self_meter"]
 
 
 def test_a_request_survives_a_restart_and_can_be_answered_after_it(h: Harness) -> None:
@@ -554,7 +553,7 @@ def test_a_request_waiting_from_before_is_approved_by_the_standing_approval(h: H
 def test_morphology_and_the_modeler_are_told_of_the_standing_approval(h: Harness, monkeypatch) -> None:
     from agent.prompts import system_prompt
     monkeypatch.setattr(config, "STANDING_APPROVAL", STANDING)
-    first_tick_then(h, design("grow", "clock"))
+    first_tick_then(h, design("grow", "self_meter"))
     h.ticks(2)
     morph = [c for c in h.llm.calls if c.role == "specialist:morphology"][-1]
     assert morph.payload["own"]["standing_approval"] == STANDING

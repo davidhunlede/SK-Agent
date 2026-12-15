@@ -30,7 +30,7 @@ from agent.schemas import BidDraft
 
 ACTING_KINDS = frozenset({"action", "utterance", "design"})
 DESIGN_VERBS = frozenset({"grow", "prune", "tune"})
-ACTION_VERBS = frozenset({"alarm", "write_outbox", "read_web", "read_file", "use"})  # use: an invented effector
+ACTION_VERBS = frozenset({"alarm", "write_outbox", "read_web", "read_file", "use", "write_note"})  # use: an invented effector
 PROCESSOR_VERB = "set_thinking"  # the processor's own, by its rule; not offered to action
 
 
@@ -91,9 +91,9 @@ def gather_morphology(ctx: GatherContext) -> dict[str, Any]:
 
 
 SOCIAL = Specialist("social", "social_v11", gather_social)
-PERCEPTION = Specialist("perception", "perception_v14", gather_perception,
+PERCEPTION = Specialist("perception", "perception_v15", gather_perception,
                         wants=lambda ctx: bool(ctx.readings or ctx.heard))
-ACTION = Specialist("action", "action_v18", gather_action)  # speech is always there
+ACTION = Specialist("action", "action_v19", gather_action)  # speech is always there
 MORPHOLOGY = Specialist("morphology", "morphology_v17", gather_morphology, every=config.MORPHOLOGY_EVERY)
 STAGE_2: tuple[Specialist, ...] = (SOCIAL,)
 STAGE_3: tuple[Specialist, ...] = (SOCIAL, PERCEPTION, ACTION)  # hearing and speaking
