@@ -8,13 +8,15 @@ from __future__ import annotations
 
 from typing import Any
 
+from agent import config
 from agent.llm import LLM, LLMResult
 from agent.schemas import MonitorOut
 
-PROMPT = "monitor_v14"
+PROMPT = "monitor_v13"  # the full trace (the designer cancelled the short one)
+SHORT_PROMPT = "monitor_v14"  # told its inputs are shortened, when SHORT_TRACE is on
 
 
 async def write_report(llm: LLM, trace: list[dict[str, Any]],
                        past_reports: list[dict[str, Any]] | None = None) -> LLMResult:
     """`past_reports`: its own last reports that stood, oldest first, read from the log."""
-    return await llm.call("monitor", PROMPT, {"trace": trace, "past_reports": past_reports or []}, MonitorOut)
+    return await llm.call("monitor", SHORT_PROMPT if config.SHORT_TRACE else PROMPT, {"trace": trace, "past_reports": past_reports or []}, MonitorOut)

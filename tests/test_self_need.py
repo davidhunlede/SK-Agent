@@ -34,14 +34,14 @@ def test_the_self_module_is_told_the_need_and_want_every_tick(h: Harness) -> Non
 
 def test_in_words_only_never_a_measure(h: Harness) -> None:
     h.ticks(3)
-    extra = {k: v for k, v in self_calls(h)[-1].payload.items() if k not in ("trace", "served")}
+    extra = {k: v for k, v in self_calls(h)[-1].payload.items() if k != "trace"}
     assert set(extra) == {"need", "want"}
     text = json.dumps(extra)
     assert not any(ch.isdigit() for ch in text)  # no E, dE or proportion
 
 
 def test_it_is_told_what_they_are_and_to_cite_events() -> None:
-    assert PROMPT == "self_v17"
+    assert PROMPT == "self_v18"
     words = system_prompt(PROMPT)
     assert '"need" and "want" in your input' in words and "cite events, never them" in words
 
@@ -83,10 +83,10 @@ def test_the_tally_counts_its_own_verdicts_and_what_was_held(h: Harness) -> None
     assert tally["over_last_ticks"] == config.SERVED_TALLY_TICKS
 
 
-def test_the_self_module_and_perception_get_it(h: Harness) -> None:
+def test_perception_gets_it_and_the_self_module_does_not(h: Harness) -> None:
     h.actions[:] = [act("a"), act("b")]
     h.ticks(3)  # perception runs once a note can be read back
-    assert self_calls(h)[-1].payload["served"]["actions_judged"] >= 1
+    assert all("served" not in c.payload for c in self_calls(h))  # the designer took it away
     perceived = [c for c in h.llm.calls if c.role == "specialist:perception"]
     assert perceived and "served" in perceived[-1].payload["own"]
 
@@ -106,20 +106,23 @@ def test_no_tally_before_any_verdict_or_when_off(h: Harness, monkeypatch: pytest
     monkeypatch.setattr(config, "SERVED_TALLY_TICKS", None)
     h.actions[:] = [act("a")]
     h.ticks(2)
-    assert served_tally(h.bm.log) is None and "served" not in self_calls(h)[-1].payload
+    assert served_tally(h.bm.log) is None
+    perceived = [c for c in h.llm.calls if c.role == "specialist:perception"]
+    assert all("served" not in c.payload["own"] for c in perceived)
 
 
 def test_the_tally_is_counts_not_a_measure(h: Harness) -> None:
     h.actions[:] = [act("a")]
     h.ticks(2)
-    tally = self_calls(h)[-1].payload["served"]
+    from agent.consciousness import served_tally
+    tally = served_tally(h.bm.log)
     assert set(tally) == {"over_last_ticks", "actions_judged", "served", "held_back"}
     assert all(isinstance(v, int) for v in [tally["over_last_ticks"], tally["actions_judged"], tally["held_back"],
                                             *tally["served"].values()])
 
 
-def test_both_are_told_what_it_is() -> None:
+def test_perception_is_told_what_it_is_and_the_self_module_is_not() -> None:
     from agent.specialists import PERCEPTION
     assert PERCEPTION.prompt == "perception_v16"
-    for name in (PROMPT, PERCEPTION.prompt):
-        assert '"served" in your input' in system_prompt(name)
+    assert '"served" in your input' in system_prompt(PERCEPTION.prompt)
+    assert '"served"' not in system_prompt(PROMPT)

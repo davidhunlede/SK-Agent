@@ -499,7 +499,7 @@ class Loop:
         trace = shortened(without_chat(trace))
         seen = self_view(trace)
         res, sres = await asyncio.gather(write_report(self.llm, trace, self._past_reports()),
-                                         conclude(self.llm, trace, served_tally(self.log)))
+                                         conclude(self.llm, trace))
         self._usage("monitor", res.usage, t)
         self._usage("self", sres.usage, t)
         check = await check_and_log_report(self.log, self.llm, res.output, t, self.mode)

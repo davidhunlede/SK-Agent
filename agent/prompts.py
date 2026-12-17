@@ -825,6 +825,12 @@ SELF_PROMPTS["self_v16"] = SELF_PROMPTS["self_v15"].replace(
 assert SELF_PROMPTS["self_v16"] != SELF_PROMPTS["self_v15"]
 PROMPTS["self_v16"] = SELF_PROMPTS["self_v16"]
 
+# The designer's: the short trace cancelled, so the self module is told nothing about shortened inputs
+# (the monitor goes back to monitor_v13, which says nothing about them either).
+SELF_PROMPTS["self_v18"] = SELF_PROMPTS["self_v16"].replace(_SHORT_TRACE_WORDS, "")
+assert SELF_PROMPTS["self_v18"] != SELF_PROMPTS["self_v16"]
+PROMPTS["self_v18"] = SELF_PROMPTS["self_v18"]
+
 # The designer's: how the agent's own actions served its need and want, counted from the
 # consciousness module's verdicts, for the self module and perception. Counts, not a measure.
 _SERVED_WORDS = (
