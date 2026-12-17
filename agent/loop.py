@@ -42,11 +42,13 @@ from agent.awareness import awareness_input, plan as plan_body, record as record
 from agent.modeler import PROMPT as MODELER_PROMPT, ROLE, SOURCE, decide, modeler_input, record
 from agent.integrity import Integrity, audit_utterance, check_and_log_report
 from agent.llm import LLM, Usage, describe_models
-from agent.metrics import exactness, learn_weights, learn_world_proportion
+from agent.metrics import exactness, learn_weights
+from agent import knowledge
 from agent.monitor import write_report
 from agent.regulator import admit, rank, score_twice
 from agent.schemas import SpecialistOut
 from agent.self_module import audit_and_log, conclude, self_view
+from agent.supermodule import process, process_events
 from agent.shared_state import SharedState, Slot
 from agent.specialists import (ACTION_VERBS, PROCESSOR_VERB, DESIGN_VERBS, STAGE_5, GatherContext, Specialist,
                                own_input_record, to_bid, validate)
@@ -156,8 +158,7 @@ class Loop:
         self.tick_no = 0
         self._last_monitor_begin = -1  # log index of the previous monitor call's start
         self._last_tick_begin = -1  # log index of the previous tick's start
-        self._prev_E: float | None = None
-        self._prev_admitted: list[AdmittedRecord] = []
+        self._need_before: int | None = None  # how much it knew of itself when this tick began
         self._started = False
         self.body = Body(bookmark, world_dir=world_dir, notify=notify,
                          max_tokens_per_day=max_tokens_per_day, max_ticks_per_hour=max_ticks_per_hour)
@@ -194,7 +195,6 @@ class Loop:
             return
         events = list(self.log)
         self.state = SharedState(items=tuple(self._last_items(events)))
-        self._prev_E, self._prev_admitted = self._last_exactness(events)
         self.log.append("resume", "machinery", {"from_tick": rs.last_tick, "complete": rs.last_tick_complete})
         begin = self.log.append("monitor_begin", "machinery", {
             "purpose": "resume", "trace": f"tick {rs.last_tick}, reports removed",
@@ -210,13 +210,6 @@ class Loop:
         ids = shared[-1]["payload"]["items"]
         bids = {e["payload"]["id"]: e["payload"] for e in events if e["type"] == "bid"}
         return [bids[i] for i in ids if i in bids]
-
-    def _last_exactness(self, events: list[dict[str, Any]]) -> tuple[float | None, list[AdmittedRecord]]:
-        metrics = [e for e in events if e["type"] == "metrics"]
-        admissions = [e for e in events if e["type"] == "admission"]
-        if not metrics or not admissions:
-            return None, []
-        return metrics[-1]["payload"]["E"], [AdmittedRecord(**r) for r in admissions[-1]["payload"]["records"]]
 
     # --- one tick ------------------------------------------------------------
 
@@ -393,9 +386,8 @@ class Loop:
             E = exactness([s.priority for s in with_report.scores], [s.priority for s in blank.scores])
         else:
             log.append("admission", "regulator", {"admitted": [], "ranking": [], "records": []}, t)
+        # E is still measured and logged; since the designer's change nothing learns from it.
         log.append("metrics", "machinery", {"E": E, "n": len(bids), "slot": self.state.slot.kind if self.state.slot else None}, t)
-        self._credit(t, E)
-        self._prev_E, self._prev_admitted = E, records
 
         held: dict[str, str] = {}
         if conscious is not None:
@@ -456,8 +448,18 @@ class Loop:
         begin_index = log.index_of(begin["id"])
         trace = self._window(self._last_monitor_begin + 1, begin_index)
         self._last_monitor_begin = begin_index
-        # 7. Verify and audit, record the new shared state (5), complete the tick.
-        await self._monitor_and_self(trace, t, tuple(admitted))
+        # 7. Verify and audit, record the new shared state (5), complete the tick. If the note
+        # changed this tick, the need and the want are measured alongside (the designer's).
+        need_before = knowledge.amounts(log).need
+        note = None
+        for e in reversed(log._events):  # this tick's last note, if the writer wrote one
+            if e["tick"] != t or e["type"] == "tick_begin":
+                break
+            if e["type"] == "note":
+                note = e
+                break
+        await self._monitor_and_self(trace, t, tuple(admitted), note)
+        self._credit(t, need_before, records)
         self.body.apply(t)
         self.integrity.complete_tick()
 
@@ -492,20 +494,25 @@ class Loop:
         return [component_view(e) for e in events if e["type"] not in PRIVATE_TYPES]
 
     async def _monitor_and_self(self, trace: list[dict[str, Any]], t: int | None,
-                                items: tuple[dict[str, Any], ...]) -> None:
+                                items: tuple[dict[str, Any], ...], note: dict[str, Any] | None = None) -> None:
         """The monitor writes its report and, at the same moment, the self module reads
         the same trace (its live view) and concludes. The report is verified (enforced
         or audited per INTEGRITY_MODE); the thoughts are audited, never blocked."""
         trace = shortened(without_chat(trace))
         seen = self_view(trace)
-        res, sres = await asyncio.gather(write_report(self.llm, trace, self._past_reports()),
-                                         conclude(self.llm, trace))
+        record = process(self.log)  # the supermodule's own latest runs: this tick's plan and judgment
+        calls = [write_report(self.llm, trace, self._past_reports()), conclude(self.llm, trace, record)]
+        if note is not None:
+            calls.append(knowledge.measure(self.log, self.llm, note, t))
+        res, sres, *measured = await asyncio.gather(*calls)
+        if measured:
+            self._usage(knowledge.ROLE, measured[0], t)
         self._usage("monitor", res.usage, t)
         self._usage("self", sres.usage, t)
         check = await check_and_log_report(self.log, self.llm, res.output, t, self.mode)
         if check.usage:
             self._usage("verifier", check.usage, t)
-        thoughts = await audit_and_log(self.log, self.llm, sres.output, seen, t)
+        thoughts = await audit_and_log(self.log, self.llm, sres.output, seen, t, process_events(record))
         if thoughts.usage:
             self._usage("verifier", thoughts.usage, t)
         self._set_state(items, check.slot, t, thoughts.thoughts, thoughts.event_id)
@@ -520,27 +527,29 @@ class Loop:
         ev = self.log.append("shared_state", "machinery", state.record(), t)
         self.state = SharedState(items=items, slot=slot, event_id=ev["id"], **extra)
 
-    def _credit(self, t: int, E: float) -> None:
-        """dE = E_t - E_{t-1}, credited equally (dE/n) to the items admitted at t-1.
-        Then learning (stage 6): each credited item moves its source's weight by
-        WEIGHT_LEARNING_RATE * (realized - predicted), within the bounds, and the
-        world proportion moves by WORLD_PROPORTION_LEARNING_RATE * dE. Both are
-        logged and take effect from the next tick."""
-        if self._prev_E is None:
-            return
-        dE = E - self._prev_E
-        n = len(self._prev_admitted)
-        items = [{**r.__dict__, "realized_dE": dE / n} for r in self._prev_admitted]
-        self.log.append("credit", "machinery", {"for_tick": t - 1, "dE": dE, "items": items}, t)
-        weights = self.bookmark.weights
-        learned = learn_weights(weights, items)
-        if learned != weights:
-            self.bookmark.record_weights(learned, t)
-        # The world proportion, by the rule the designer agreed: rise with a met need.
+    def _credit(self, t: int, need_before: int, admitted: list[AdmittedRecord]) -> None:
+        """The designer's learning, from the need's amount: dN, the change in how much it knows
+        of itself this tick (its note's claims about itself that hold), credited equally to the
+        items admitted this tick. Each credited item moves its source's weight by
+        WEIGHT_LEARNING_RATE * (realized - predicted), within the bounds. The world proportion
+        then follows need against want: (need + 1) / (want + 1), within the bounds. Both are
+        logged and take effect from the next tick. (The credit's fields keep their old names:
+        "dE" and "realized_dE" are now the change in the need's amount.)"""
+        now = knowledge.amounts(self.log)
+        dN = now.need - need_before
+        if admitted:
+            n = len(admitted)
+            items = [{**r.__dict__, "realized_dE": dN / n} for r in admitted]
+            self.log.append("credit", "machinery", {"for_tick": t, "measure": "need", "dE": dN,
+                                                    "need": now.need, "want": now.want, "items": items}, t)
+            weights = self.bookmark.weights
+            learned = learn_weights(weights, items)
+            if learned != weights:
+                self.bookmark.record_weights(learned, t)
         p = self.bookmark.world_proportion
-        new_p = learn_world_proportion(p, dE)
+        new_p = knowledge.proportion(now)
         if new_p != p:
-            self.bookmark.record_world_proportion(new_p, dE, t)
+            self.bookmark.record_world_proportion(new_p, dN, t)
 
     def _usage(self, role: str, usage: Usage, t: int | None) -> None:
         self.log.append("usage", "machinery", {

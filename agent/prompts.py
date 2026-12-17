@@ -17,6 +17,8 @@ What the prompts leave out is deliberate (DESIGN.md):
 """
 from __future__ import annotations
 
+import re
+
 ARCHITECTURE_V1 = """\
 You are one component of a running agent. The agent is a loop of ticks.
 
@@ -882,12 +884,162 @@ PROMPTS["action_v20"] = SPECIALISTS["action_v20"]
 _FORMAT_OF["action_v20"] = _FORMAT_OF["action_v19"]
 
 
+# The designer's: one supermodule in place of the self, awareness and consciousness modules. It
+# runs three times a tick (plan, judge, conclude), each run with its own record ("process").
+# And the designer's definitions: the body is the agent's environment; the world is whatever its
+# parts reach outward. Every prompt that named the three modules is renamed to the supermodule.
+SUPERMODULE: dict[str, str] = {}
+_SUPER = (
+    "You are the supermodule. You run three times every tick, and so keep track of the agent's whole process: "
+    "first, once the senses have read, you plan how to use the body's parts; second, once the specialists have "
+    "proposed, you judge action's proposals against the agent's need and want and orient its actions; third, "
+    "once the tick is done, you read its whole trace and conclude about the agent. What you write on each run "
+    "goes to the specialist action, and only to action, next tick. \"process\" in your input is your own record, "
+    "rebuilt from the log each time: what you wrote on your latest run of each kind (\"plan\", \"judgment\", "
+    "\"conclusion\"), each with its event id and tick, or null before the first. It is yours, not news from the "
+    "world: cite its events as you cite any other.")
+_ENVIRONMENT_WORDS_V2 = (
+    '"environment" in your input is a map the machinery builds each tick, by two definitions: the agent\'s '
+    "environment is its body, and the world is whatever its parts reach outward. \"world\" is what its parts "
+    'reach outward: the chat, with who is in it and the parts that reach it ("chat"), the folders under world/ '
+    'that outward parts read, with the files in each and which part reads it ("folders"; "(not grown)" if that '
+    'part is not in the body yet, null if none does), and the web domains ("web"). "environment" is its body '
+    'and what lies inside it: its senses, its effectors and its architecture ("body"; each sense and effector '
+    'marked whether it "reaches_world", each effector with how its recent uses went, "recent_uses": carried out, '
+    'not allowed, failed), the folders its inside parts reach ("places"), the parts it could grow and whose '
+    'approval each would need ("could_grow"), and whether it can invent parts. "beyond_reach" is what no part '
+    "of the body may ever do. The map is not an event: cite events, never the map.")
+_ENV_OLD = AWARENESS["awareness_v4"][AWARENESS["awareness_v4"].index('"environment" in your input'):]
+_ENV_OLD = _ENV_OLD[: _ENV_OLD.index("cite events, never the map.") + len("cite events, never the map.")]
+assert _ENV_OLD == _ENVIRONMENT_WORDS
+
+
+def _swap(text: str, pairs: list[tuple[str, str]]) -> str:
+    for old, new in pairs:
+        assert text.count(old) == 1, old[:60]
+        text = text.replace(old, new)
+    return text
+
+
+SUPERMODULE["supermodule_plan_v1"] = _swap(AWARENESS["awareness_v4"], [
+    ("You are the awareness module. You coordinate", _SUPER + "\n\nThis is your first run of the tick: you coordinate"),
+    ('"last_plan": your plan of last time (or null), and "done_since": what the effectors have done since it',
+     '"process", your own record (your last plan among it), and "done_since": what the effectors have done '
+     "since your last plan"),
+    ("The consciousness module holds a constant condition", "You hold a constant condition"),
+    (_ENVIRONMENT_WORDS, _ENVIRONMENT_WORDS_V2),
+])
+SUPERMODULE["supermodule_judge_v1"] = _swap(CONSCIOUSNESS["consciousness_v3"], [
+    ("You are the consciousness module. You orient", _SUPER + "\n\nThis is your second run of the tick: you orient"),
+    ('"self", the thoughts the self module concluded; "plan", the awareness module\'s plan for the body\'s parts; '
+     "these three are what the specialist action had in front of it",
+     '"self", the thoughts you concluded on your third run last tick; "plan", the plan you made on your first run '
+     "last tick; these three are what the specialist action had in front of it"),
+    ('"last_orientation", your orientation of last time (or null).',
+     '"process", your own record: your plan of this tick, your last judgment and your last conclusion.'),
+    ("It may carry on, change or drop your last orientation.",
+     'It may carry on, change or drop your last orientation, in "process".'),
+    (_ENVIRONMENT_WORDS, _ENVIRONMENT_WORDS_V2),
+])
+for _n, _o in (("supermodule_conclude_short_v1", "self_v20"), ("supermodule_conclude_v1", "self_v21")):
+    SUPERMODULE[_n] = _swap(SELF_PROMPTS[_o], [
+        ("You are the self module. You are given", _SUPER + "\n\nThis is your third run of the tick: you are given"),
+        ("You are not given the monitor's report, and nothing you concluded before is kept.",
+         "You are not given the monitor's report. \"process\" in your input is your own record: your plan and "
+         "your judgment of this tick, and your conclusion of last tick."),
+        ("Your thoughts go to action, and only to action, next tick;",
+         "Your thoughts go to action, and only to action, next tick, with your plan and your orientation;"),
+    ])
+PROMPTS.update(SUPERMODULE)
+
+_RENAMED = [("A self module reads the same trace as you, at the same moment, and concludes about itself",
+             "The supermodule reads the same trace as you, at the same moment, and concludes about the agent"),
+            ("its self module concludes itself", "its supermodule concludes about it"),
+            ("The consciousness module", "The supermodule"), ("the consciousness module", "the supermodule"),
+            ("the awareness module", "the supermodule"), ("the self module", "the supermodule")]
+
+
+def _renamed(text: str) -> str:
+    for old, new in _RENAMED:
+        text = text.replace(old, new)
+    assert not re.search(r"(self|awareness|consciousness) module", text), re.findall(r"[^.]*(?:self|awareness|consciousness) module[^.]*", text)
+    return text
+
+
+_BODY_WORDS = (" The body is the agent's environment: its parts, what each does and its process. The world is "
+               "whatever its parts reach outward: the chat (its designer and guests), and whatever its outward senses "
+               "read. Each part in the palette says whether it \"reaches_world\".")
+for _n, _o in (("social_v12", "social_v11"), ("perception_v17", "perception_v16"), ("action_v21", "action_v20"),
+               ("morphology_v18", "morphology_v17")):
+    SPECIALISTS[_n] = _renamed(SPECIALISTS[_o]) + (_BODY_WORDS if _n.startswith("morphology") else "")
+    assert SPECIALISTS[_n] != SPECIALISTS[_o], _n
+    PROMPTS[_n] = SPECIALISTS[_n]
+    BARE = BARE | {_n}
+    _FORMAT_OF[_n] = _FORMAT_OF[_o]
+for _n, _o in (("monitor_v16", "monitor_v15"), ("monitor_v17", "monitor_v13")):  # short trace, full trace
+    MONITOR[_n] = _renamed(MONITOR[_o])
+    PROMPTS[_n] = MONITOR[_n]
+MODELER["modeler_v5"] = _renamed(MODELER["modeler_v4"])
+PROMPTS["modeler_v5"] = MODELER["modeler_v5"]
+
+# The regulator: the need and the want measured by amount; the world and the environment redefined.
+REGULATOR["regulator_v9"] = _swap(REGULATOR["regulator_v8"], [
+    ("What the agent knows of itself is built from what it does and takes up: every tick its self-monitor reads "
+     "all of it and reports it, and its self module concludes itself from the same. One sign of how well it knows "
+     "itself is how exact that report is, to the extent that it helps you order the bids.",
+     "Its environment is its body: its parts, what each does and its process. How much it knows of itself is "
+     "measured by amount: how many of the claims about itself in its own note (the section about itself that its "
+     "writer keeps) hold against what its process shows. What it takes up reaches its supermodule, which follows its "
+     "whole process and tells action what it concludes; action writes the note."),
+    ("The world is the agent's environment: everything outside its own loop that reaches it, which is its "
+     "designer, the guests the designer lets in, and whatever the parts of its body sense or read. Its knowledge "
+     "of the world is its input: what has reached it from there, which is the messages it hears, its senses' "
+     "readings, what it has read, and the designer's answers to its requests.",
+     "The world is whatever its parts reach outward: its designer and the guests the designer lets into the chat, "
+     "and whatever its outward senses read (the web, the folders they read, the inbox, the rhythm of the chat). "
+     "What reaches it from there is the messages it hears, its outward senses' readings, and the designer's answers "
+     "to its requests. How much it knows of the world is measured the same way: how many of the claims about the "
+     "world in its note hold against what has reached it from there."),
+    ("Your input gives the proportion (\"world_proportion\"): the want counts that many times as much as the need,",
+     "Your input gives the proportion (\"world_proportion\"), which follows how much it knows of itself against "
+     "how much it knows of the world: the want counts that many times as much as the need,"),
+    ("- predicted_dE: how much you expect taking it up to change the report's exactness next time (negative if it "
+     "would reduce it; usually small, between -0.1 and 0.1). This is about the report only, not the world.",
+     "- predicted_dE: how much you expect taking it up to change how much the agent knows of itself, in claims "
+     "about itself in its note that hold (negative if it would lower it; usually 0, rarely more than 1 either way). "
+     "This is about the need only, not the world."),
+])
+PROMPTS["regulator_v9"] = REGULATOR["regulator_v9"]
+
+
+# The designer's measure of the need and the want (knowledge.py): machinery-only, never seen by the agent.
+SUPERMODULE["knowledge_v1"] = """\
+You check an agent's note against evidence. The note has two sections, in the agent's own words: one about \
+itself ("about_itself") and one about the world ("about_the_world").
+
+List every claim in each section: something it says is so, about itself or about the world. Leave out \
+questions, wishes, intentions and plans, which claim nothing. Split a sentence that makes two claims.
+
+Check each claim about itself against "its_process": the recent events of the agent's own process (what its \
+parts received, proposed and did; inputs are listed by name). Check each claim about the world against \
+"world_input": the recent events by which something reached it from the world (messages from its designer \
+or guests, and what its outward senses read). A claim holds when that evidence shows it is so; a claim the \
+evidence does not show, or contradicts, does not hold. Do not judge whether a claim is interesting or well \
+put, only whether it holds. Give for each the event ids that show it ("sources") and why, in one line.
+
+Write "self_claims" and "world_claims"; either may be empty."""
+PROMPTS["knowledge_v1"] = SUPERMODULE["knowledge_v1"]
+SPECIALISTS["morphology_v18"] = PROMPTS["morphology_v18"] = SPECIALISTS["morphology_v18"].replace(
+    "how admitting percepts from each part changed the report's exactness, summed",
+    "how admitting percepts from each part changed how much the agent knows of itself, summed")
+assert "how much the agent knows of itself, summed" in SPECIALISTS["morphology_v18"]
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:
         raise KeyError(f"no prompt named {name!r}")
     version = name.rsplit("_", 1)[1]
-    if name in MODELER or name in AWARENESS or name in CONSCIOUSNESS:  # no account; its own job
+    if name in MODELER or name in AWARENESS or name in CONSCIOUSNESS or name in SUPERMODULE:  # its own job
         return PROMPTS[name]
     if name in _FORMAT_OF:  # the interest versions keep their predecessor's bid format
         return PROMPTS[name] + (_BID_FORMAT_V13 if _FORMAT_OF[name] == "v13" else _BID_FORMAT_V5)

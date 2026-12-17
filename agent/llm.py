@@ -225,6 +225,16 @@ def mock_auditor(payload: dict[str, Any]) -> dict[str, Any]:
     return {"claims": claims, "why": "mock"}
 
 
+def mock_knowledge(payload: dict[str, Any]) -> dict[str, Any]:
+    """Deterministic: each sentence of a section is a claim; it holds when there is any
+    evidence for that section."""
+    def claims(text: str, evidence: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [{"text": s.strip(), "sources": [e["id"] for e in evidence[-1:]], "holds": bool(evidence), "why": "mock"}
+                for s in re.split(r"(?<=[.!?])\s+", text or "") if s.strip()]
+    return {"self_claims": claims(payload["about_itself"], payload["its_process"]),
+            "world_claims": claims(payload["about_the_world"], payload["world_input"])}
+
+
 def mock_self(payload: dict[str, Any]) -> dict[str, Any]:
     """Deterministic: four thoughts, each naming the type and source of one event it cites,
     spread across the trace."""
@@ -266,6 +276,7 @@ DEFAULT_BEHAVIOURS: dict[str, Behaviour] = {
     "monitor": mock_monitor,
     "verifier": mock_verifier,
     "auditor": mock_auditor,
+    "knowledge": mock_knowledge,
     "self": mock_self,
     "modeler": mock_modeler,
 }
@@ -359,7 +370,7 @@ def tuned(role: str, tuning: "Tuning | None") -> "dict[str, Any] | None":
     return {"level": t["level"], "max_tokens": min(base, max(config.PROCESSOR_MIN_TOKENS, int(base * share)))}
 
 
-ROLES = ("specialist:", "regulator", "monitor", "self", "verifier", "auditor")  # "specialist:" stands for every specialist
+ROLES = ("specialist:", "regulator", "monitor", "self", "verifier", "auditor", "knowledge")  # "specialist:" stands for every specialist
 
 
 def role_settings(role: str) -> RoleSettings:
@@ -373,6 +384,7 @@ def role_settings(role: str) -> RoleSettings:
         "verifier": RoleSettings(config.VERIFIER_MODEL, config.VERIFIER_EFFORT, config.VERIFIER_MAX_TOKENS),
     }
     table["auditor"] = table["verifier"]  # the utterance audit runs on the verifier's model
+    table["knowledge"] = table["verifier"]  # so does the measure of the need and the want
     if role not in table:
         raise KeyError(f"no model settings for role {role!r}")
     return table[role]
@@ -502,6 +514,7 @@ def gemini_settings(role: str) -> GeminiRole:
         "verifier": (config.GEMINI_VERIFIER_MODEL, config.GEMINI_VERIFIER_THINKING),
     }
     table["auditor"] = table["verifier"]
+    table["knowledge"] = table["verifier"]
     model, thinking = table[role]
     return GeminiRole(model, thinking, base.max_tokens)
 

@@ -219,8 +219,15 @@ def test_a_component_cannot_alter_the_shared_state(tmp_path):
     bm = Bookmark(tmp_path / "data")
     loop = Loop(bm, Vandal())
     asyncio.run(loop.run_ticks(5))
-    assert "VANDALISED" not in (tmp_path / "data" / "events.jsonl").read_text()
-    assert all("VANDALISED" not in json.dumps(i) for i in loop.state.items)
+    # What the vandal changed is only its own copy: it can reach the log only as that specialist's
+    # own output (and what the body did with it), never as the shared state or another's input.
+    own = ("specialist_output", "bid", "token", "effector", "effector_result", "outbox_write", "note", "audit",
+           "consciousness_input")  # the supermodule judges action's own proposals
+    for e in bm.log:
+        if "VANDALISED" in json.dumps(e):
+            assert e["type"] in own, e["type"]
+    logged = {e["payload"]["id"]: e["payload"] for e in bm.log if e["type"] == "bid"}
+    assert all(i == logged[i["id"]] for i in loop.state.items)  # each item as its own source bid it
     assert loop.state.slot is not None
     loop.close()
     bm.close()
@@ -252,11 +259,16 @@ def test_exactness_and_credit_logged_every_tick(run):
     E = {t: run.one(t, "metrics")["payload"]["E"] for t in TICK_RANGE}
     assert E[1] == 0.0  # no report in the slot yet: both scorings see the same thing
     assert any(v != 0 for v in E.values())
-    for t in range(2, TICKS + 1):
+    # The designer's: learning is from the need's amount, credited to the items admitted that tick.
+    need = 0
+    for t in TICK_RANGE:
+        measured = run.of(t, "knowledge")
+        now = measured[-1]["payload"]["need"] if measured else need
         credit = run.one(t, "credit")["payload"]
-        assert credit["for_tick"] == t - 1
-        assert credit["dE"] == pytest.approx(E[t] - E[t - 1])
-        admitted = run.one(t - 1, "admission")["payload"]["admitted"]
+        assert credit["for_tick"] == t and credit["measure"] == "need"
+        assert credit["dE"] == now - need and credit["need"] == now
+        need = now
+        admitted = run.one(t, "admission")["payload"]["admitted"]
         assert [i["bid_id"] for i in credit["items"]] == admitted
         for item in credit["items"]:
             assert item["realized_dE"] == pytest.approx(credit["dE"] / len(admitted))

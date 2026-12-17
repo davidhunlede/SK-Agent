@@ -83,16 +83,20 @@ SELF_THOUGHTS = 4  # exactly this many each tick (the designer's choice); fewer 
 # The utterance audit checks claims about the world against the agent's input:
 # the most recent world events up to the reply (its knowledge of the world).
 AUDIT_WORLD_EVENTS = 40
+# The designer's measure of the need (knowledge.py): the recent events of its own process that a
+# claim about itself in its note is checked against.
+KNOWLEDGE_PROCESS_EVENTS = 80
 # The agent's body is its architecture (the designer's choice): it is born with all of
 # it, its sense (user_in) and its effector (speech) included. The chat is not part of
 # its body: it is part of the world, which user_in and speech reach.
 BORN_PARTS: tuple[str, ...] = (
     "user_in", "speech", "processor", "social", "perception", "action", "morphology",
-    "regulator", "monitor", "self_module", "central_modeler", "awareness_module", "consciousness_module",
+    "regulator", "monitor", "central_modeler",
+    "supermodule",  # the designer's: one module in place of the self, awareness and consciousness modules
     "writer",  # the designer's: one note about itself and the world, reread and corrected every tick
 )
 # Parts the designer took off the palette; a body that grew one has it pruned on open, logged.
-REMOVED_PARTS: tuple[str, ...] = ("clock",)
+REMOVED_PARTS: tuple[str, ...] = ("clock", "self_module", "awareness_module", "consciousness_module")
 WRITER_MAX_CHARS = 2000  # each section of the writer's note ("self" and "world")
 NOTES_DIR = "notes"  # under world/: the note as a file, for the designer
 # The environment map (the designer's): the reachable world and the body's abilities, built by
@@ -248,4 +252,7 @@ WEB_ALLOW_CODESPACE = True
 STANDING_APPROVAL: dict[str, dict[str, str]] = {
     "web_read": {"domains": "en.wikipedia.org,arxiv.org"},
     "folder_read": {"folder": "library"},
+    # The designer's: outward since palette 4, approved at once with the agent's own bounded values.
+    "chat_rhythm": {},
+    "inbox": {},
 }

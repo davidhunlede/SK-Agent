@@ -26,13 +26,18 @@ from agent.prompts import PROMPTS
 from agent.schemas import RegulatorOut, SpecialistOut
 
 
+_SUPER_ROLES = {"supermodule_plan": "awareness", "supermodule_judge": "consciousness", "supermodule_conclude": "self",
+                "supermodule_conclude_short": "self", "knowledge": "knowledge"}  # the designer's supermodule and measure
+
+
 def role_of(body: dict[str, Any]) -> str:
     for name in PROMPTS:
         if PROMPTS[name] in body["system_instruction"]:
             if name.startswith("utterance_audit"):
                 return "auditor"
             role = name.rsplit("_", 1)[0]
-            return role if role in ("regulator", "monitor", "verifier", "self", "modeler", "awareness", "consciousness") else "specialist:" + role
+            role = _SUPER_ROLES.get(role, role)
+            return role if role in ("knowledge", "regulator", "monitor", "verifier", "self", "modeler", "awareness", "consciousness") else "specialist:" + role
     raise AssertionError("unknown system prompt")
 
 

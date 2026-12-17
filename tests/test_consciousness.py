@@ -51,7 +51,7 @@ def neither(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def test_it_is_born_and_runs_once_a_tick_on_the_light_settings(tmp_path: Path) -> None:
-    assert "consciousness_module" in config.BORN_PARTS
+    assert "supermodule" in config.BORN_PARTS  # the designer's: one supermodule, its second run judges
     bm, llm, loop = run(tmp_path)
     calls = [c for c in llm.calls if c.role == ROLE]
     assert len(calls) == 3 and {c.prompt for c in calls} == {PROMPT}
@@ -129,8 +129,8 @@ def test_only_its_last_orientation_is_read_back_and_it_is_audited(tmp_path: Path
     bm, llm, loop = run(tmp_path, **{ROLE: bad})
     ids = [e["id"] for e in of(bm, "consciousness")]
     inputs = [c.payload["own"] for c in llm.calls if c.role == ROLE]
-    assert inputs[0]["last_orientation"] is None
-    assert [own["last_orientation"]["event"] for own in inputs[1:]] == ids[:-1]
+    assert inputs[0]["process"]["judgment"] is None
+    assert [own["process"]["judgment"]["event"] for own in inputs[1:]] == ids[:-1]  # its last one only
     audits = [e["payload"] for e in of(bm, "audit") if e["payload"].get("kind") == "consciousness"]
     assert len(audits) == 3 and not audits[0]["supported"] and "e-999999" in audits[0]["problems"][0]
     loop.close(); bm.close()

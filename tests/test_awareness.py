@@ -29,12 +29,12 @@ def plans(bm: Bookmark) -> list[dict]:
 
 
 def test_it_is_born_and_sorts_the_body(tmp_path: Path) -> None:
-    assert "awareness_module" in config.BORN_PARTS
+    assert "supermodule" in config.BORN_PARTS  # the designer's: one supermodule, its first run plans
     view = body_view({p: {} for p in config.BORN_PARTS} | {"self_meter": {}, "outbox": {"max_chars": 2000}})
     names = lambda d: {x["part"] for x in d}  # noqa: E731
     assert names(view["born"]["senses"]) == {"user_in"}
     assert names(view["born"]["effectors"]) == {"speech", "processor", "writer"}
-    assert {"awareness_module", "action", "monitor", "self_module"} <= names(view["born"]["architecture"])
+    assert {"supermodule", "action", "monitor"} <= names(view["born"]["architecture"])
     assert names(view["grown"]["senses"]) == {"self_meter"} and names(view["grown"]["effectors"]) == {"outbox"}
     assert view["grown"]["effectors"][0]["params"] == {"max_chars": 2000}
 
@@ -44,7 +44,7 @@ def test_one_call_a_tick_on_the_specialists_settings(tmp_path: Path) -> None:
     calls = [c for c in llm.calls if c.role == ROLE]
     assert len(calls) == 4 and {c.prompt for c in calls} == {PROMPT}
     assert role_settings(ROLE) == role_settings("specialist:action")
-    assert "awareness module" in system_prompt(PROMPT)
+    assert "You are the supermodule" in system_prompt(PROMPT) and "first run" in system_prompt(PROMPT)
     loop.close(); bm.close()
 
 
@@ -72,9 +72,9 @@ def test_only_its_last_plan_is_read_back(tmp_path: Path) -> None:
     order = {e["id"]: i for i, e in enumerate(bm.log)}
     ids = [e["id"] for e in plans(bm)]
     inputs = [c.payload["own"] for c in llm.calls if c.role == ROLE]
-    assert inputs[0]["last_plan"] is None
+    assert inputs[0]["process"]["plan"] is None
     for prev, own in zip(ids, inputs[1:]):
-        assert own["last_plan"]["event"] == prev  # one plan, never a history of them
+        assert own["process"]["plan"]["event"] == prev  # one plan, never a history of them
         assert all(order[d["event"]] > order[prev] for d in own["done_since"])
     loop.close(); bm.close()
 
@@ -107,4 +107,4 @@ def test_it_is_told_the_processor_acts_by_its_own_rule() -> None:
     proc = next(e for e in view["born"]["effectors"] if e["part"] == "processor")
     speech = next(e for e in view["born"]["effectors"] if e["part"] == "speech")
     assert "budget" in proc["acts_by_its_own_rule"] and "acts_by_its_own_rule" not in speech
-    assert "plan no step that uses it" in system_prompt(PROMPT) and PROMPT == "awareness_v4"
+    assert "plan no step that uses it" in system_prompt(PROMPT) and PROMPT == "supermodule_plan_v1"

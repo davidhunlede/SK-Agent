@@ -64,8 +64,18 @@ class PartSpec:
     code: str | None = None  # an invented part's code (reach "invented")
     code_hash: str | None = None
 
+    @property
+    def reaches_world(self) -> bool:
+        """The designer's definitions: the agent's body is its environment, and whatever a
+        part reaches outward is the world. The outward parts, and the born user_in and speech
+        (the chat: the designer and guests), reach the world; every other part, and whatever
+        it reaches (world/outbox/, world/notes/), is the agent's environment."""
+        return self.reach == "outward" or self.name in WORLD_REACHING_BORN
 
-PALETTE_VERSION = 3  # the designer's: clock off the palette, the writer born
+
+WORLD_REACHING_BORN = ("user_in", "speech")  # the designer's: the chat is the world
+
+PALETTE_VERSION = 4  # the designer's: chat_rhythm and inbox outward; one supermodule for three modules
 PALETTE: dict[str, PartSpec] = {p.name: p for p in (
     # Born with it: its architecture. None can be grown again, pruned or tuned.
     PartSpec("user_in", "sense", "born", "Hears what is said to it in the chat, a place in the world"),
@@ -81,14 +91,11 @@ PALETTE: dict[str, PartSpec] = {p.name: p for p in (
              "Orders every bid by priority, scoring each with and without the monitor's report"),
     PartSpec("monitor", "architecture", "born",
              "Reads each tick's trace and writes a report that only the regulator reads"),
-    PartSpec("self_module", "architecture", "born",
-             "Reads the monitor's trace and concludes itself in 4 thoughts, which action receives"),
-    PartSpec("consciousness_module", "architecture", "born",
-             "Orients action towards the agent's need and want: an orientation only action receives, and a "
-             "verdict on each of action's proposals; one that serves neither is not carried out"),
-    PartSpec("awareness_module", "architecture", "born",
-             "Sorts the body into born and grown senses and effectors and plans, in steps, how to use them; "
-             "only action receives the plan"),
+    PartSpec("supermodule", "architecture", "born",
+             "Runs three times a tick and so keeps track of the agent's whole process: it plans, in steps, how to use "
+             "the body's senses and effectors; it judges each of action's proposals against the need and the want "
+             "(one that serves neither is not carried out) and orients action; and it reads the tick's whole trace "
+             "and concludes about the agent in 4 thoughts. Only action receives its plan, orientation and thoughts"),
     PartSpec("central_modeler", "architecture", "born",
              "Receives morphology's proposals, analyzes the body's capacity, and grows, prunes or tunes its palette parts"),
     PartSpec("writer", "act", "born",
@@ -98,11 +105,11 @@ PALETTE: dict[str, PartSpec] = {p.name: p for p in (
     # Grown from the palette. (clock was taken off by the designer: REMOVED_PARTS in config.py.)
     PartSpec("self_meter", "sense", "inside", "Its own token use, call latency, ticks today and budget left",
              {"window_ticks": ParamSpec("int", 10, 1, 100, "ticks averaged over")}),
-    PartSpec("chat_rhythm", "sense", "inside", "When I write and how long my messages are",
+    PartSpec("chat_rhythm", "sense", "outward", "When I write and how long my messages are",
              {"window_messages": ParamSpec("int", 10, 1, 50, "messages looked at")}),
     PartSpec("alarm", "act", "inside", "Schedules an extra tick for a chosen time, within the budget guard",
              {"max_per_day": ParamSpec("int", 6, 1, 24, "alarms it may set per day")}, verb="alarm"),
-    PartSpec("inbox", "sense", "inside", "Reads text files I put in `world/inbox/`",
+    PartSpec("inbox", "sense", "outward", "Reads text files I put in `world/inbox/`",
              {"max_chars": ParamSpec("int", 2000, 200, 4000, "characters read per file")}),
     PartSpec("outbox", "act", "inside", "Writes text files to `world/outbox/` for me",
              {"max_chars": ParamSpec("int", 2000, 100, 4000, "characters per file")}, verb="write_outbox"),
@@ -113,6 +120,9 @@ PALETTE: dict[str, PartSpec] = {p.name: p for p in (
              {"folder": ParamSpec("folder", "", says="the folder it may read"),
               "max_chars": ParamSpec("int", 2000, 200, 4000, "characters read per file")}, verb="read_file"),
 )}
+
+from agent.bookmark import WORLD_SENSES  # noqa: E402
+assert WORLD_SENSES == {p.name for p in PALETTE.values() if p.kind == "sense" and p.reaches_world}, WORLD_SENSES
 
 # Invariant 13, as the agent is given it.
 AS_CONFIGURED = "as configured"  # the processor's setting that hands back to config.py
@@ -164,7 +174,7 @@ def forbidden_rule(part: str) -> str | None:
 def palette_view() -> list[dict[str, Any]]:
     """The palette as morphology reads it."""
     return [{
-        "part": p.name, "kind": p.kind, "reach": p.reach, "does": p.does,
+        "part": p.name, "kind": p.kind, "reach": p.reach, "reaches_world": p.reaches_world, "does": p.does,
         "params": {n: ({"type": s.type, "default": s.default, "min": s.low, "max": s.high, "means": s.says}
                        if s.type == "int" else {"type": s.type, "means": s.says})
                    for n, s in p.params.items()},
@@ -938,9 +948,11 @@ class Body:
         return {"effectors": offer, **({"alarms_set": pending} if "alarm" in parts else {})}
 
     def environment_map(self, present: tuple[str, ...] | list[str]) -> dict[str, Any]:
-        """The designer's environment map: the world the body can reach, and its abilities
-        (what it can do now, how that went lately, and what it could grow). Facts the machinery
-        rebuilds each tick; no rules, no chat text, no resource data (that is self_meter's)."""
+        """The designer's map, by the designer's definitions: the agent's environment is its
+        body (its senses, its effectors with how their recent uses went, what it could grow, and
+        the places its inside parts reach); the world is whatever its parts reach outward (the
+        chat, the folders outward parts read, the web). Facts the machinery rebuilds each tick;
+        no rules, no chat text, no resource data (that is self_meter's)."""
         parts = self.parts()
         folder_read = Path(parts["folder_read"]["folder"]).resolve() if parts.get("folder_read", {}).get("folder") else None
         reached = {"inbox": ("inbox", "sense: reads what is put here"),
@@ -982,12 +994,16 @@ class Body:
                 r["failed"] += 1
             else:
                 r["carried_out"] += 1
-        senses, effectors = [], []
+        senses, effectors, architecture = [], [], []
         for part in parts:
             spec = spec_of(part)
-            if spec is None or spec.kind not in ("sense", "act"):
+            if spec is None:
                 continue
-            entry = {"part": part, "does": spec.does, "born": spec.reach == "born"}
+            if spec.kind not in ("sense", "act"):
+                architecture.append({"part": part, "does": spec.does})
+                continue
+            entry = {"part": part, "does": spec.does, "born": spec.reach == "born",
+                     "reaches_world": spec.reaches_world}
             if spec.kind == "sense":
                 senses.append(entry)
             else:
@@ -1007,12 +1023,19 @@ class Body:
                 continue
             approval = ("standing" if name in config.STANDING_APPROVAL else "the designer's") if spec.reach in (
                 "outward", "invented") else "none needed"
-            could_grow.append({"part": name, "kind": spec.kind, "reach": spec.reach, "does": spec.does,
-                               "approval": approval})
+            could_grow.append({"part": name, "kind": spec.kind, "reach": spec.reach,
+                               "reaches_world": spec.reaches_world, "does": spec.does, "approval": approval})
+
+        def outward(folder: dict[str, Any]) -> bool:
+            part = (folder.get("reached_by") or "").split(" ")[0]
+            spec = spec_of(part) if part else None
+            return spec is None or spec.reaches_world  # a folder no part reaches is still out there
         return {
-            "world": {"chat": {"present": list(present)}, "folders": folders, "web": web},
-            "abilities": {"senses": senses, "effectors": effectors, "could_grow": could_grow,
-                          "can_invent_parts": config.INVENTION},
+            "world": {"chat": {"present": list(present), "reached_by": list(WORLD_REACHING_BORN)},
+                      "folders": [f for f in folders if outward(f)], "web": web},
+            "environment": {"body": {"senses": senses, "effectors": effectors, "architecture": architecture},
+                            "places": [f for f in folders if not outward(f)],
+                            "could_grow": could_grow, "can_invent_parts": config.INVENTION},
             "beyond_reach": list(NEVER_ALLOWED),
         }
 

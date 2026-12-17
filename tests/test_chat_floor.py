@@ -174,8 +174,9 @@ async def test_the_world_proportion_reaches_the_regulator_and_is_logged(
     await runner.start()
     try:
         await send(cmd, runner, "hello")
-        assert seen and all(p["world_proportion"] == 0.5 for p in seen)
+        # It starts at the configured value; after a tick it follows need against want (the designer's).
+        assert seen and seen[0]["world_proportion"] == 0.5
         scored = of(runner, "regulator_scores")
-        assert scored and all(e["payload"]["world_proportion"] == 0.5 for e in scored)
+        assert [e["payload"]["world_proportion"] for e in scored] == [p["world_proportion"] for p in seen]
     finally:
         await runner.close()

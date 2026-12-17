@@ -94,9 +94,10 @@ class Harness:
 
 @pytest.fixture(autouse=True)
 def no_standing_approval(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests answer requests by hand, as with STANDING_APPROVAL = {}; the standing
-    approval has its own tests below."""
-    monkeypatch.setattr(config, "STANDING_APPROVAL", {})
+    """These tests answer requests for web_read and folder_read by hand; chat_rhythm and inbox,
+    outward since the designer's change, keep their standing approval so they grow at once. The
+    standing approval has its own tests below."""
+    monkeypatch.setattr(config, "STANDING_APPROVAL", {"chat_rhythm": {}, "inbox": {}})
 
 
 @pytest.fixture
@@ -113,13 +114,16 @@ def first_tick_then(h: Harness, *designs: dict[str, Any] | None) -> None:
 
 # --- the builder ----------------------------------------------------------------------------
 
-def test_the_agent_is_born_with_its_architecture_and_the_palette_is_version_2(h: Harness) -> None:
+def test_the_agent_is_born_with_its_architecture_and_the_palette_is_version_4(h: Harness) -> None:
     assert list(h.parts) == BORN
     assert BORN[:2] == ["user_in", "speech"] and "chat" not in h.parts
     assert all(PALETTE[p].reach == "born" for p in BORN)
     assert set(PALETTE) - set(BORN) == {"self_meter", "chat_rhythm", "alarm", "inbox", "outbox",
                             "web_read", "folder_read"}
-    assert {p.name for p in PALETTE.values() if p.reach == "outward"} == {"web_read", "folder_read"}
+    assert {p.name for p in PALETTE.values() if p.reach == "outward"} == {
+        "web_read", "folder_read", "chat_rhythm", "inbox"}
+    assert {p.name for p in PALETTE.values() if p.reaches_world} == {
+        "web_read", "folder_read", "chat_rhythm", "inbox", "user_in", "speech"}
 
 
 def test_an_inside_part_is_built_before_anything_else_and_senses_from_the_next_tick(h: Harness) -> None:
@@ -257,7 +261,7 @@ def test_one_change_at_a_time_while_a_request_waits(h: Harness) -> None:
     assert "self_meter" not in h.parts
 
 
-@pytest.mark.parametrize("part", ["speech", "user_in", "monitor", "self_module"])
+@pytest.mark.parametrize("part", ["speech", "user_in", "monitor", "supermodule"])
 def test_born_parts_cannot_be_pruned_or_tuned(h: Harness, part: str) -> None:
     first_tick_then(h, design("prune", part, "to be quiet"), design("tune", part, "to change"))
     h.ticks(3)
@@ -507,7 +511,8 @@ def test_the_central_modeler_keeps_to_palette_parts_by_default(tmp_path: Path) -
 
 # --- the designer's standing approval ---------------------------------------------------------
 
-STANDING = {"web_read": {"domains": "en.wikipedia.org,arxiv.org"}, "folder_read": {"folder": "library"}}
+STANDING = {"web_read": {"domains": "en.wikipedia.org,arxiv.org"}, "folder_read": {"folder": "library"},
+            "chat_rhythm": {}, "inbox": {}}
 
 
 def test_the_standing_approval_is_the_default() -> None:

@@ -1,4 +1,5 @@
-"""The self module (the designer's addition).
+"""The supermodule's third run, its conclusion (once the self module; the designer made the
+self, awareness and consciousness modules one supermodule: supermodule.py).
 
 It is given a live view of the monitor: the full trace the monitor is reading, at the
 same moment the monitor reads it. It never sees the monitor's report, an integrity
@@ -21,9 +22,10 @@ from agent.consciousness import NEED, WANT
 from agent.integrity import VERIFIER_PROMPT
 from agent.llm import LLM, LLMResult, Usage
 from agent.schemas import SelfOut, VerifierOut
+from agent.supermodule import SOURCE as SUPERMODULE
 
-PROMPT = "self_v21"  # the full trace, no tally, told what a thought is for (the designer's)
-SHORT_PROMPT = "self_v20"  # the same, told its inputs are shortened, readings whole (SHORT_TRACE)
+PROMPT = "supermodule_conclude_v1"  # the full trace (the designer's supermodule)
+SHORT_PROMPT = "supermodule_conclude_short_v1"  # the same, told its inputs are shortened, readings whole
 THOUGHTS_TYPE = "self_thoughts"
 
 
@@ -44,12 +46,14 @@ def self_view(trace: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
-async def conclude(llm: LLM, trace: list[dict[str, Any]]) -> LLMResult:
+async def conclude(llm: LLM, trace: list[dict[str, Any]], record: dict[str, Any] | None = None) -> LLMResult:
     # The designer's: the self module is told the agent's need and want, in the same words
     # the consciousness module is told, so they can be among what the agent knows of itself.
     payload: dict[str, Any] = {"trace": self_view(trace)}
     if config.SELF_KNOWS_NEED_AND_WANT:
         payload |= {"need": NEED, "want": WANT}
+    if record is not None:  # the supermodule's own latest runs (the designer's): its whole process
+        payload["process"] = record
     # The designer's: no tally of how its actions served them (perception still gets it).
     return await llm.call("self", SHORT_PROMPT if config.SHORT_TRACE else PROMPT, payload, SelfOut)
 
@@ -62,7 +66,7 @@ class Thoughts:
 
 
 async def audit_and_log(log: EventLog, llm: LLM, out: SelfOut, seen: list[dict[str, Any]],
-                        tick: int | None) -> Thoughts:
+                        tick: int | None, also: set[str] | frozenset[str] = frozenset()) -> Thoughts:
     """Log the thoughts, then audit them: audited, never blocked."""
     thoughts = [t.model_dump() for t in out.thoughts[: config.SELF_THOUGHTS]]
     problems = []
@@ -70,13 +74,13 @@ async def audit_and_log(log: EventLog, llm: LLM, out: SelfOut, seen: list[dict[s
         problems.append(f"{len(out.thoughts)} thoughts, more than {config.SELF_THOUGHTS}; the rest were dropped")
     elif len(out.thoughts) < config.SELF_THOUGHTS:
         problems.append(f"{len(out.thoughts)} thoughts, fewer than {config.SELF_THOUGHTS}")
-    seen_ids = {e["id"] for e in seen}
+    seen_ids = {e["id"] for e in seen} | set(also)  # and its own record
     for i, t in enumerate(thoughts):
         if not t["cites"]:
             problems.append(f"thought {i + 1} cites no event")
         elif any(c not in seen_ids for c in t["cites"]):
             problems.append(f"thought {i + 1} cites an event outside what it was given")
-    ev = log.append(THOUGHTS_TYPE, "self", {"thoughts": thoughts, "read": [e["id"] for e in seen]}, tick)
+    ev = log.append(THOUGHTS_TYPE, SUPERMODULE, {"thoughts": thoughts, "read": [e["id"] for e in seen]}, tick)
     usage = None
     unsupported: list[int] = []
     if thoughts:

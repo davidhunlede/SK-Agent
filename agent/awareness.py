@@ -1,4 +1,5 @@
-"""The awareness module (the designer's addition), a born part of the architecture.
+"""The supermodule's first run, its plan (once the awareness module; the designer made the
+self, awareness and consciousness modules one supermodule: supermodule.py).
 
 Each tick, alongside the specialists, it reads the body sorted the way the agent can act
 with it: born and grown parts, each a sense, an effector or part of the architecture,
@@ -23,10 +24,11 @@ from agent.body import spec_of
 from agent.bookmark import EventLog
 from agent.llm import LLM, LLMResult
 from agent.schemas import AwarenessOut
+from agent.supermodule import SOURCE as SUPERMODULE, process, process_events
 
-PROMPT = "awareness_v4"
+PROMPT = "supermodule_plan_v1"
 ROLE = "awareness"  # runs on the specialists' model and takes their tuning
-SOURCE = "awareness_module"
+SOURCE = SUPERMODULE
 TYPE = "awareness"
 OWN_RULE = ("every tick, before anything else acts, from the share of today's token budget left; "
             "no other part uses or proposes it")
@@ -74,8 +76,7 @@ def awareness_input(log: EventLog, parts: dict[str, dict[str, Any]], readings: l
         "readings": [{"event": r["id"], "part": r["payload"]["part"], "reading": r["payload"]["reading"]}
                      for r in readings],
         "messages_arrived": [{"event": m, "part": "user_in"} for m in messages],
-        "last_plan": ({"event": last["id"], "tick": last["tick"], "steps": last["payload"]["steps"]}
-                      if last is not None else None),
+        "process": process(log),  # the supermodule's own latest runs, its last plan among them
         "done_since": done,
         "interest": config.INTEREST,
         **({"environment": environment} if environment is not None else {}),
@@ -92,8 +93,7 @@ def record(log: EventLog, out: AwarenessOut, payload: dict[str, Any], parts: dic
     steps = [s.model_dump() for s in out.steps[: config.AWARENESS_MAX_STEPS]]
     given = {r["event"] for r in payload["readings"]} | {m["event"] for m in payload["messages_arrived"]}
     given |= {d["event"] for d in payload["done_since"]}
-    if payload["last_plan"]:
-        given.add(payload["last_plan"]["event"])
+    given |= process_events(payload["process"])
     ev = log.append(TYPE, SOURCE, {"steps": steps}, tick)
     problems = ([f"{len(out.steps)} steps, more than {config.AWARENESS_MAX_STEPS}; the rest were dropped"]
                 if len(out.steps) > config.AWARENESS_MAX_STEPS else [])

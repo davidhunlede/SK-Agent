@@ -31,6 +31,10 @@ from agent.specialists import STAGE_3, STAGE_5
 
 # --- a fake API ------------------------------------------------------------------
 
+_SUPER_ROLES = {"supermodule_plan": "awareness", "supermodule_judge": "consciousness", "supermodule_conclude": "self",
+                "supermodule_conclude_short": "self", "knowledge": "knowledge"}  # the designer's supermodule and measure
+
+
 def role_of(body: dict[str, Any]) -> str:
     """Which component a request came from, by its system prompt."""
     system = body["system"] if isinstance(body["system"], str) else body["system"][0]["text"]
@@ -39,7 +43,8 @@ def role_of(body: dict[str, Any]) -> str:
             if name.startswith("utterance_audit"):
                 return "auditor"
             role = name.rsplit("_", 1)[0]
-            if role in ("regulator", "monitor", "verifier", "self", "modeler", "awareness", "consciousness"):
+            role = _SUPER_ROLES.get(role, role)
+            if role in ("knowledge", "regulator", "monitor", "verifier", "self", "modeler", "awareness", "consciousness"):
                 return role
             return "specialist:" + role
     raise AssertionError("unknown system prompt")
@@ -138,7 +143,9 @@ def test_the_report_has_no_given_voice_and_the_old_prompts_are_kept() -> None:
 
 def test_the_regulator_is_told_what_priority_means() -> None:
     text = PROMPTS[REGULATOR_PROMPT]
-    assert "exactness" in text and "knowledge of the world" in text and "world_proportion" in text
+    # The designer's: the need and the want measured by amount, the world as what its parts reach outward.
+    assert "exactness" not in text and "measured by amount" in text and "world_proportion" in text
+    assert "whatever its parts reach outward" in text and "Its environment is its body" in text
     assert "from the designer" in text  # the designer's messages get no special weight
 
 

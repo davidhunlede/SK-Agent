@@ -1,4 +1,5 @@
-"""The consciousness module (the designer's addition), a born part of the architecture.
+"""The supermodule's second run, its judgment (once the consciousness module; the designer made
+the self, awareness and consciousness modules one supermodule: supermodule.py).
 
 It orients the agent's actions towards its need and its want, told in words only (never
 the measures: exactness, its changes and the world proportion stay with the machinery).
@@ -31,26 +32,28 @@ from agent import config
 from agent.bookmark import EventLog
 from agent.llm import LLM, LLMResult
 from agent.schemas import ConsciousnessOut
+from agent.supermodule import SOURCE as SUPERMODULE, process, process_events
 
-PROMPT = "consciousness_v3"
+PROMPT = "supermodule_judge_v1"
 ROLE = "consciousness"  # runs on the specialists' model and takes their tuning
-SOURCE = "consciousness_module"
+SOURCE = SUPERMODULE
 TYPE = "consciousness"
 
-NEED = ("The agent's need: to know itself. What it knows of itself is built from what it does: every tick its "
-        "self-monitor reads everything the agent did (what each part received and proposed, what was taken up, "
-        "what was carried out) and reports it, and its self module concludes itself from the same.")
-WANT = ("The agent's want: to know the world, in proportion to its need. The world is the agent's environment: "
-        "everything outside its own loop that reaches it, which is its designer, the guests the designer lets in, "
-        "and whatever the parts of its body sense or read. Its knowledge of the world is its input: the messages "
-        "it hears, its senses' readings, what it has read, and the designer's answers to its requests.")
+# The designer's: the need and the want are measured by amount (knowledge.py); the agent is
+# told what they are, in words, never the measure or how it is counted.
+NEED = ("The agent's need: to know itself, and to know more of itself. Its environment is its body: its "
+        "parts, what each does, and its process, which the supermodule follows through every tick. What it "
+        "knows of itself is what it has come to know of its body and its process, and holds.")
+WANT = ("The agent's want: to know the world, and to know more of it, in proportion to how much it knows of "
+        "itself. The world is whatever its parts reach outward: its designer and the guests the designer lets "
+        "into the chat, and whatever its outward senses read. Its knowledge of the world is what has reached it "
+        "from there, and holds.")
 
 
 def consciousness_input(log: EventLog, items: list[dict[str, Any]], thoughts: list[dict[str, Any]],
                         plan: list[dict[str, Any]], proposals: list[tuple[str, dict[str, Any]]],
                         environment: dict[str, Any] | None = None) -> dict[str, Any]:
     """proposals: (bid event id, bid) for action's bids this tick, muted as the trace shows them."""
-    last = next((e for e in reversed(log._events) if e["type"] == TYPE), None)
     return {
         "need": NEED,
         "want": WANT,
@@ -58,8 +61,7 @@ def consciousness_input(log: EventLog, items: list[dict[str, Any]], thoughts: li
         "focus": items,
         "self": thoughts,
         "plan": plan,
-        "last_orientation": ({"event": last["id"], "tick": last["tick"], "orientation": last["payload"]["orientation"]}
-                             if last is not None else None),
+        "process": process(log),  # the supermodule's own latest runs: this tick's plan, its last judgment
         "proposals": [{"event": ev, **bid} for ev, bid in proposals],
         **({"environment": environment} if environment is not None else {}),
     }
@@ -110,8 +112,7 @@ def given_events(payload: dict[str, Any]) -> set[str]:
         ids.update(x.get("cites") or [])
     for b in payload["focus"]:
         ids.update(b.get("cites") or [])
-    if payload["last_orientation"]:
-        ids.add(payload["last_orientation"]["event"])
+    ids |= process_events(payload["process"])
     return ids
 
 

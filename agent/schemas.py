@@ -222,6 +222,20 @@ class UtteranceClaim(BaseModel):
     why: str
 
 
+class NoteClaim(BaseModel):
+    text: str  # the claim, as written or closely paraphrased
+    sources: list[str] = Field(default_factory=list)  # event ids in the evidence that support it
+    holds: bool
+    why: str
+
+
+class KnowledgeOut(BaseModel):
+    """The designer's measure of the need and the want: the claims in each section of the
+    agent's note, each checked against its evidence."""
+    self_claims: list[NoteClaim]  # from the section about itself
+    world_claims: list[NoteClaim]  # from the section about the world
+
+
 class UtteranceAuditOut(BaseModel):
     """The utterance audit (version 2): only its factual claims are checked."""
     claims: list[UtteranceClaim]  # empty when it makes no factual claim

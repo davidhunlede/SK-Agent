@@ -136,33 +136,35 @@ def test_the_world_proportion_rises_with_a_met_need_within_bounds() -> None:
 
 
 def test_the_loop_moves_it_by_each_ticks_dE_and_the_regulator_gets_the_new_value(tmp_path: Path) -> None:
-    bm = Bookmark(tmp_path / "data")
-    llm = MockLLM()
-    loop = Loop(bm, llm, world_dir=tmp_path / "world", watchdog_seconds=30)
-    asyncio.run(loop.run_ticks(25))
-    loop.close()
+    # The designer's: the need and the want are counted from the note's claims that hold; the
+    # weights learn from the need's change and the proportion follows (need + 1) / (want + 1).
+    from tests.test_stage5_body import Harness
+    h = Harness(tmp_path)
     try:
-        events = list(bm.log)
-        p = config.WORLD_PROPORTION
-        changes = 0
-        for e in events:
-            if e["type"] == "credit":
-                expected = min(4.0, max(0.25, p + config.WORLD_PROPORTION_LEARNING_RATE * e["payload"]["dE"]))
-                if expected != p:
-                    nxt = next(x for x in events[events.index(e):] if x["type"] == "world_proportion")
-                    assert nxt["tick"] == e["tick"] and nxt["payload"]["value"] == pytest.approx(expected)
-                    p = nxt["payload"]["value"]
-                    changes += 1
-        assert changes > 10 and bm.world_proportion == pytest.approx(p) and p != 1.0
-        # Every scoring is given, and logged with, the value in force when its tick began.
-        regs = [c for c in llm.calls if c.role == "regulator"]
+        h.bm.log.append("user_message", "user", {"text": "hello"}, None)  # something from the world
+        h.ticks(1)  # effectors are off on the first tick after a start
+        for n in range(1, 5):
+            selfs = " ".join(f"I can do thing {i}." for i in range(n * 2))
+            h.actions.append({"kind": "action", "content": "note", "cites": [],
+                              "action": {"verb": "write_note", "args": {"self": selfs, "world": "The user is here."}}})
+        h.ticks(4)
+        events = list(h.bm.log)
+        measured = [e for e in events if e["type"] == "knowledge"]
+        assert [e["payload"]["need"] for e in measured] == [2, 4, 6, 8]
+        assert all(e["payload"]["want"] == 1 for e in measured)
+        credits = [e["payload"] for e in events if e["type"] == "credit"]
+        assert [c["dE"] for c in credits][-4:] == [2, 2, 2, 2] and all(c["measure"] == "need" for c in credits)
+        values = [e["payload"]["value"] for e in events if e["type"] == "world_proportion"]
+        assert values[-1] == pytest.approx(min(4.0, (8 + 1) / (1 + 1)))
+        regs = [c for c in h.llm.calls if c.role == "regulator"]
         logged = [e for e in events if e["type"] == "regulator_scores"]
         assert [c.payload["world_proportion"] for c in regs] == [e["payload"]["world_proportion"] for e in logged]
-        for e in logged:
-            assert e["payload"]["world_proportion"] == bm._replay(events.index(e))[2]
-        assert len({e["payload"]["world_proportion"] for e in logged}) > 5
+        for e in logged:  # every scoring is given the value in force when its tick began
+            assert e["payload"]["world_proportion"] == h.bm._replay(events.index(e))[2]
+        assert not any("need" in json.dumps(c.payload) and '"want": 1' in json.dumps(c.payload)
+                       for c in h.llm.calls if c.role.startswith("specialist:"))  # never shown the amounts
     finally:
-        bm.close()
+        h.close()
 
 
 def test_the_world_proportion_persists_and_is_restored_from_the_log(tmp_path: Path) -> None:

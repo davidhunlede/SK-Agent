@@ -95,7 +95,8 @@ def test_the_world_and_its_knowledge_are_defined_where_the_job_needs_them() -> N
     from agent.regulator import PROMPT as REGULATOR_PROMPT
     from agent.specialists import STAGE_5
     regulator = system_prompt(REGULATOR_PROMPT)
-    assert "The world is the agent's environment" in regulator and "Its knowledge of the world is its input" in regulator
+    assert "The world is whatever its parts reach outward" in regulator
+    assert "Its environment is its body" in regulator and "measured by amount" in regulator
     # No component is told what the agent is; speech is like every other part.
     for name in [s.prompt for s in STAGE_5] + [REGULATOR_PROMPT, MONITOR_PROMPT]:
         text = system_prompt(name)

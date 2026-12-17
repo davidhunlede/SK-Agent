@@ -36,7 +36,7 @@ REPORT_TYPES = frozenset({"report"})
 # and the agent is not shown what it has learned about its specialists.
 # Scenario markers ("scenario") are the designer's notes for the observation (stage 7).
 PRIVATE_TYPES = frozenset({"usage", "budget", "inspection", "metrics", "credit", "audit", "models", "weights",
-                           "world_proportion", "scenario"})
+                           "world_proportion", "scenario", "knowledge"})
 # Outbox contents and the verb that writes them.
 OUTBOX_TYPES = frozenset({"outbox_write"})
 OUTBOX_VERBS = frozenset({"write_outbox"})
@@ -44,6 +44,18 @@ OUTBOX_VERBS = frozenset({"write_outbox"})
 # the events by which something from outside the loop reached it.
 WORLD_INPUT_TYPES = frozenset({"user_message", "guest_message", "guest_enter", "guest_leave", "observer_note",
                                "sense", "approval", "decline"})
+# The designer's definitions (palette 4): the body is the agent's environment; the world is
+# what its parts reach outward. So of its senses' readings, only those of the senses that reach
+# the world are world input; self_meter's, the writer's and an invented part's are its
+# environment. body.py checks this matches the palette.
+WORLD_SENSES = frozenset({"user_in", "chat_rhythm", "inbox", "web_read", "folder_read"})
+
+
+def is_world_input(event: dict[str, Any]) -> bool:
+    """Whether this event is the agent's knowledge of the world: its input from outside."""
+    if event["type"] == "sense":
+        return event["payload"].get("part") in WORLD_SENSES
+    return event["type"] in WORLD_INPUT_TYPES
 
 # Fields components never see: timestamps would leak latency and time of day.
 MACHINERY_FIELDS = ("ts", "hash", "prev_hash")

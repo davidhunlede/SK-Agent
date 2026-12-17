@@ -30,7 +30,7 @@ from types import MappingProxyType
 from typing import Any, Callable, Mapping
 
 from agent import config
-from agent.bookmark import WORLD_INPUT_TYPES, Bookmark, EventLog, canonical, component_view
+from agent.bookmark import Bookmark, EventLog, canonical, component_view, is_world_input
 from agent.llm import LLM, Usage
 from agent.schemas import UtteranceAuditOut, MonitorOut, VerifierOut
 from agent.shared_state import Slot
@@ -362,8 +362,7 @@ def utterance_context(log: EventLog, bid: dict[str, Any], tick: int | None) -> d
     shared state."""
     events = log._events
     cited = {c: component_view(log.get(c)) for c in bid.get("cites", []) if log.get(c) is not None}
-    world = [component_view(e) for e in events if e["type"] in WORLD_INPUT_TYPES  # its own note is not the world
-             and not (e["type"] == "sense" and e["payload"].get("part") == "writer")][-config.AUDIT_WORLD_EVENTS:]
+    world = [component_view(e) for e in events if is_world_input(e)][-config.AUDIT_WORLD_EVENTS:]
     inp = next((e for e in reversed(events) if e["type"] == "specialist_input" and e["tick"] == tick
                 and e["payload"]["specialist"] == bid["source"]), None)
     own = inp["payload"].get("own") or {} if inp is not None else {}

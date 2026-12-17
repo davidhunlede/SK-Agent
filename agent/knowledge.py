@@ -1,0 +1,91 @@
+"""The designer's measure of the agent's need and want, by amount.
+
+The need is to know itself; how much it knows of itself is how many of the claims about
+itself, in the section about itself of its own note (the writer's), hold against what its
+own process shows. The want is to know the world; how much it knows of the world is how
+many of the claims in the section about the world hold against what has reached it from
+the world (its world input: what its parts reach outward). Each time the note changes, the
+verifier's model lists the claims in each section and checks each against its evidence.
+The amounts stand until the note changes again.
+
+Machinery-only (a `knowledge` event): the agent is told what its need and want are, in
+words, never the amounts or how they are counted. Nothing is stored but the counts and the
+verdicts, in the log; the note itself is the designer's one exception (invariant 6).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from agent import config
+from agent.bookmark import PRIVATE_TYPES, EventLog, component_view, is_world_input
+from agent.llm import LLM, Usage
+from agent.schemas import KnowledgeOut
+
+PROMPT = "knowledge_v1"
+ROLE = "knowledge"  # on the verifier's model and settings
+TYPE = "knowledge"
+# Never evidence of its process: the monitor's report (hidden from the agent) and its bookkeeping.
+_NOT_PROCESS = frozenset({"report", "monitor_begin"})
+_INPUTS = ("specialist_input", "awareness_input", "consciousness_input")
+
+
+@dataclass(frozen=True)
+class Amounts:
+    need: int  # claims about itself that hold
+    want: int  # claims about the world that hold
+
+
+def amounts(log: EventLog) -> Amounts:
+    """How much it knows now: the latest measure, or nothing before the first note."""
+    e = next((e for e in reversed(log._events) if e["type"] == TYPE), None)
+    return Amounts(0, 0) if e is None else Amounts(e["payload"]["need"], e["payload"]["want"])
+
+
+def evidence(log: EventLog, note_id: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Its process (the recent events of its own loop, inputs listed by name) and its
+    world input (the recent events that reached it from the world), up to the note."""
+    upto = log.index_of(note_id)
+    process: list[dict[str, Any]] = []
+    world: list[dict[str, Any]] = []
+    for e in reversed(log._events[:upto]):  # newest first, and only as many as are kept
+        if len(process) >= config.KNOWLEDGE_PROCESS_EVENTS and len(world) >= config.AUDIT_WORLD_EVENTS:
+            break
+        if is_world_input(e):  # the chat and the outward senses: the world
+            if len(world) < config.AUDIT_WORLD_EVENTS:
+                world.append(component_view(e))
+            continue
+        if e["type"] in PRIVATE_TYPES or e["type"] in _NOT_PROCESS:
+            continue
+        if len(process) >= config.KNOWLEDGE_PROCESS_EVENTS:
+            continue
+        e = component_view(e)
+        if e["type"] in _INPUTS and isinstance(e["payload"].get("own"), dict):
+            e["payload"] = {**{k: v for k, v in e["payload"].items() if k != "own"},
+                            "input": sorted(e["payload"]["own"])}
+        process.append(e)
+    return process[::-1], world[::-1]
+
+
+async def measure(log: EventLog, llm: LLM, note: dict[str, Any], tick: int | None) -> Usage:
+    """Check the note's claims and log the amounts (machinery-only)."""
+    process, world = evidence(log, note["id"])
+    res = await llm.call(ROLE, PROMPT, {
+        "about_itself": note["payload"]["self"], "its_process": process,
+        "about_the_world": note["payload"]["world"], "world_input": world,
+    }, KnowledgeOut)
+    out: KnowledgeOut = res.output
+    selfc = [c.model_dump() for c in out.self_claims]
+    worldc = [c.model_dump() for c in out.world_claims]
+    log.append(TYPE, "machinery", {
+        "note": note["id"], "need": sum(c["holds"] for c in selfc), "want": sum(c["holds"] for c in worldc),
+        "self_claims": selfc, "world_claims": worldc,
+    }, tick)
+    return res.usage
+
+
+def proportion(a: Amounts) -> float:
+    """The designer's: the proportion follows need against want, (need + 1) / (want + 1),
+    within the bounds; 1 while both are nothing."""
+    p = (a.need + 1) / (a.want + 1)
+    return min(config.WORLD_PROPORTION_MAX, max(config.WORLD_PROPORTION_MIN, p))
