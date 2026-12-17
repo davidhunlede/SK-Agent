@@ -13,7 +13,7 @@ from agent.llm import LLM, LLMResult
 from agent.schemas import MonitorOut
 
 PROMPT = "monitor_v13"  # the full trace (the designer cancelled the short one)
-SHORT_PROMPT = "monitor_v14"  # told its inputs are shortened, when SHORT_TRACE is on
+SHORT_PROMPT = "monitor_v15"  # told its inputs are shortened, readings whole (SHORT_TRACE)
 
 
 async def write_report(llm: LLM, trace: list[dict[str, Any]],

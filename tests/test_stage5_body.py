@@ -575,3 +575,22 @@ def test_a_tune_that_changes_nothing_is_refused_and_logged(h: Harness) -> None:
     assert len(tunes) == 1 and h.parts["self_meter"]["window_ticks"] == 10  # a real tune still goes through
     history = h.loop.body.morphology_input(5)["history"]
     assert any("change nothing" in json.dumps(x) for x in history)  # the agent can see it was pointless
+
+
+def test_with_the_short_trace_what_the_senses_read_stays_in_full(h: Harness) -> None:
+    # The designer's: inputs are listed by name, but the text read (here the inbox's) reaches
+    # the monitor and the self module whole, as the `sense` event.
+    from agent import config
+    assert config.SHORT_TRACE
+    inbox = h.root / "world" / "inbox"
+    inbox.mkdir(parents=True)
+    (inbox / "letter.txt").write_text("Dear agent, here is a letter.")
+    first_tick_then(h, design("grow", "inbox"))
+    h.ticks(4)
+    sensed = h.of("sense")[-1]
+    for role in ("monitor", "self"):
+        traces = [c.payload["trace"] for c in h.llm.calls if c.role == role]
+        seen = [e for t in traces for e in t if e["id"] == sensed["id"]]
+        assert seen and seen[0]["payload"]["reading"] == sensed["payload"]["reading"], role
+        inputs = [e for t in traces for e in t if e["type"] == "specialist_input"]
+        assert inputs and all("own" not in e["payload"] for e in inputs), role

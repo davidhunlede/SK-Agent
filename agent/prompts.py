@@ -831,6 +831,15 @@ SELF_PROMPTS["self_v18"] = SELF_PROMPTS["self_v16"].replace(_SHORT_TRACE_WORDS, 
 assert SELF_PROMPTS["self_v18"] != SELF_PROMPTS["self_v16"]
 PROMPTS["self_v18"] = SELF_PROMPTS["self_v18"]
 
+# The designer's: the shorter trace again, said plainly to keep what the senses read in full.
+_READINGS_WORDS = (" What the senses read is there in full: each reading is its own \"sense\" event, "
+                   "with the part it came from and everything it read (a page, a file, its note).")
+MONITOR["monitor_v15"] = MONITOR["monitor_v14"].replace(_SHORT_TRACE_WORDS, _SHORT_TRACE_WORDS + _READINGS_WORDS)
+SELF_PROMPTS["self_v19"] = SELF_PROMPTS["self_v16"].replace(_SHORT_TRACE_WORDS, _SHORT_TRACE_WORDS + _READINGS_WORDS)
+for _n, _d, _o in (("monitor_v15", MONITOR, "monitor_v14"), ("self_v19", SELF_PROMPTS, "self_v16")):
+    assert _d[_n] != _d[_o], _n
+PROMPTS.update({"monitor_v15": MONITOR["monitor_v15"], "self_v19": SELF_PROMPTS["self_v19"]})
+
 # The designer's: how the agent's own actions served its need and want, counted from the
 # consciousness module's verdicts, for the self module and perception. Counts, not a measure.
 _SERVED_WORDS = (

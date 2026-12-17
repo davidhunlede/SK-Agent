@@ -23,7 +23,7 @@ from agent.llm import LLM, LLMResult, Usage
 from agent.schemas import SelfOut, VerifierOut
 
 PROMPT = "self_v18"  # the full trace, no tally (the designer's)
-SHORT_PROMPT = "self_v16"  # told its inputs are shortened, when SHORT_TRACE is on
+SHORT_PROMPT = "self_v19"  # told its inputs are shortened, readings whole (SHORT_TRACE)
 THOUGHTS_TYPE = "self_thoughts"
 
 

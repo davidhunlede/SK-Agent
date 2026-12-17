@@ -138,7 +138,7 @@ def test_monitor_sees_everything_since_its_last_call_except_itself(run):
     previous = -1
     for t, (call, begin) in enumerate(zip(monitor_calls, begins), start=1):
         # everything since its last call, with the chat unreadable (the designer's choice)
-        # and the inputs in full (the designer cancelled the shorter trace)
+        # and, by the designer's choice, the inputs listed by name (the shorter trace)
         expected = shortened(without_chat([component_view(e) for e in run.events[previous + 1:begin]
                                            if e["type"] not in PRIVATE_TYPES]))
         trace = call.payload["trace"]
@@ -146,7 +146,7 @@ def test_monitor_sees_everything_since_its_last_call_except_itself(run):
         for e in trace:
             if e["type"] in INPUT_TYPES:
                 full = next(x for x in run.events if x["id"] == e["id"])["payload"]["own"]
-                assert e["payload"]["own"] == full and "input" not in e["payload"]
+                assert "own" not in e["payload"] and e["payload"]["input"] == sorted(full)
         types = [e["type"] for e in trace]
         for needed in ("specialist_input", "specialist_output", "bid", "admission", "token"):
             assert needed in types, (t, needed)
@@ -264,7 +264,6 @@ def test_exactness_and_credit_logged_every_tick(run):
 
 
 def test_the_shorter_trace_keeps_outputs_whole_and_the_log_keeps_inputs_whole(monkeypatch) -> None:
-    monkeypatch.setattr(config, "SHORT_TRACE", True)  # cancelled by the designer, still there to turn on
     trace = [{"id": "e-1", "tick": 1, "type": "specialist_input", "source": "machinery",
               "payload": {"specialist": "morphology", "prompt": "p", "broadcast": None,
                           "own": {"palette": [1, 2], "plan": {"x": 1}}}},
@@ -283,15 +282,15 @@ def test_with_short_trace_off_the_monitor_reads_inputs_in_full(monkeypatch) -> N
     assert shortened(trace) == trace
 
 
-def test_the_short_trace_is_cancelled_and_the_prompts_follow_the_setting(monkeypatch) -> None:
-    # The designer's: the monitor and the self module read the full trace again,
-    # and are told of shortened inputs only when SHORT_TRACE is turned back on.
+
+def test_the_prompts_follow_the_short_trace_setting(monkeypatch) -> None:
+    # The designer's: the monitor and the self module are told inputs are shortened and readings
+    # whole only while SHORT_TRACE is on.
     from agent import monitor, self_module
     from agent.prompts import system_prompt
-    assert config.SHORT_TRACE is False
-    words = 'by name ("input"), not the contents'
-    assert words not in system_prompt(monitor.PROMPT) and words not in system_prompt(self_module.PROMPT)
-    assert words in system_prompt(monitor.SHORT_PROMPT) and words in system_prompt(self_module.SHORT_PROMPT)
-    trace = [{"id": "e-1", "tick": 1, "type": "awareness_input", "source": "machinery",
-              "payload": {"prompt": "p", "own": {"body": {}}}}]
-    assert shortened(trace) == trace
+    assert config.SHORT_TRACE is True
+    words, readings = 'by name ("input"), not the contents', 'What the senses read is there in full'
+    for name in (monitor.SHORT_PROMPT, self_module.SHORT_PROMPT):
+        assert words in system_prompt(name) and readings in system_prompt(name)
+    for name in (monitor.PROMPT, self_module.PROMPT):
+        assert words not in system_prompt(name) and readings not in system_prompt(name)
