@@ -148,10 +148,15 @@ def test_monitor_sees_everything_since_its_last_call_except_itself(run):
                 full = next(x for x in run.events if x["id"] == e["id"])["payload"]["own"]
                 assert "own" not in e["payload"] and e["payload"]["input"] == sorted(full)
         types = [e["type"] for e in trace]
-        for needed in ("specialist_input", "specialist_output", "bid", "admission", "token"):
+        for needed in ("specialist_input", "specialist_output", "bid", "admission"):
             assert needed in types, (t, needed)
-        if run.one(t, "token")["payload"]["bids"]:  # whenever something was allowed to act
-            assert "effector" in types
+        # The designer's order: the body acts after the monitor's call, so a tick's acts open
+        # the next tick's trace.
+        assert "token" not in types[types.index("tick_begin"):] if "tick_begin" in types else True
+        if t > 1:
+            assert "token" in types, t
+            if run.one(t - 1, "token")["payload"]["bids"]:  # whenever something was allowed to act
+                assert "effector" in types
         assert types.count("regulator_scores") == 2
         assert run.events[begin]["id"] not in {e["id"] for e in trace}  # its own call
         assert all("ts" not in e and "hash" not in e for e in trace)
@@ -259,16 +264,18 @@ def test_exactness_and_credit_logged_every_tick(run):
     E = {t: run.one(t, "metrics")["payload"]["E"] for t in TICK_RANGE}
     assert E[1] == 0.0  # no report in the slot yet: both scorings see the same thing
     assert any(v != 0 for v in E.values())
-    # The designer's: learning is from the need's amount, credited to the items admitted that tick.
+    # The designer's: learning is from the need's amount, credited to the items admitted the
+    # tick before, whose acts (done after that tick's monitor call) this tick's measure sees.
+    assert not run.of(1, "credit")
     need = 0
-    for t in TICK_RANGE:
+    for t in list(TICK_RANGE)[1:]:
         measured = run.of(t, "knowledge")
         now = measured[-1]["payload"]["need"] if measured else need
         credit = run.one(t, "credit")["payload"]
-        assert credit["for_tick"] == t and credit["measure"] == "need"
+        assert credit["for_tick"] == t - 1 and credit["measure"] == "need"
         assert credit["dE"] == now - need and credit["need"] == now
         need = now
-        admitted = run.one(t, "admission")["payload"]["admitted"]
+        admitted = run.one(t - 1, "admission")["payload"]["admitted"]
         assert [i["bid_id"] for i in credit["items"]] == admitted
         for item in credit["items"]:
             assert item["realized_dE"] == pytest.approx(credit["dE"] / len(admitted))

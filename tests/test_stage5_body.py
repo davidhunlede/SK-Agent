@@ -132,9 +132,12 @@ def test_an_inside_part_is_built_before_anything_else_and_senses_from_the_next_t
     assert list(h.parts) == [*BORN, "self_meter"]
     change = h.of("body")[-1]
     assert change["tick"] == 2 and change["payload"]["change"]["part"] == "self_meter"
-    # Design first: built right after the token, before anything is said or reported.
+    # The designer's order: the body acts once the report is verified and the thoughts audited;
+    # the design first, built right after the token, before anything else is done or said.
     order = [e["type"] for e in h.bm.log if e["tick"] == 2]
-    assert order.index("token") < order.index("body") < order.index("monitor_begin")
+    assert order.index("monitor_begin") < order.index("report") < order.index("token") < order.index("body")
+    assert order.index("self_thoughts") < order.index("token")
+    assert order.index("body") < order.index("tick_end")
     assert "utterance" not in order or order.index("body") < order.index("utterance")
     h.ticks(1)
     readings = [e for e in h.of("sense") if e["tick"] == 3]

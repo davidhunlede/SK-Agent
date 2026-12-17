@@ -407,9 +407,7 @@ class Loop:
             if decision.bid is not None:
                 designs.append(decision.bid)
 
-        # 3. The slot is untouched. 4. Acting bids go to the gate. The central modeler's
-        # decision is acted on first, and an inside part built at once, before anything
-        # else is done or said this tick.
+        # 3. The slot is untouched.
         # The processor's compulsory rule (the designer's): by the share of today's budget
         # left, it sets how much the specialists think, through the gate, when the step changes.
         processing: list[dict[str, Any]] = []
@@ -425,6 +423,28 @@ class Loop:
                        "action": {"verb": PROCESSOR_VERB, "args": args}, "cites": meter[-1:]}
                 log.append("bid", "processor", bid, t)
                 processing.append(bid)
+        # 6. The monitor reads everything since its previous call began: this tick's thinking
+        # and the previous tick's acts, which were done after its last call (the designer's order).
+        begin = log.append("monitor_begin", "machinery", {"purpose": "tick"}, t)
+        begin_index = log.index_of(begin["id"])
+        window_start = self._last_monitor_begin + 1
+        trace = self._window(window_start, begin_index)
+        self._last_monitor_begin = begin_index
+        # 7. Verify and audit, record the new shared state (5). If the previous tick's acts wrote
+        # a note, the need and the want are measured alongside (the designer's), and the change
+        # is credited to the items admitted then, whose acts wrote it.
+        need_before = knowledge.amounts(log).need
+        note = None
+        for e in reversed(log._events[window_start:begin_index]):
+            if e["type"] == "note":
+                note = e
+                break
+        await self._monitor_and_self(trace, t, tuple(admitted), note)
+        self._credit_previous(t, need_before)
+
+        # 8. Only once the report is verified and the thoughts audited does the body act
+        # (the designer's order): the central modeler's decision first, with an inside part
+        # built at once; then the processor; then the other effectors' actions; speech last.
         acting_admitted = [b for b in admitted if b["id"] not in held]  # held back by the consciousness module
         token = self.integrity.issue_token(designs + processing + acting_admitted)
         for bid in designs:
@@ -443,23 +463,6 @@ class Loop:
                     if usage:
                         self._usage("verifier", usage, t)
 
-        # 6. The monitor reads everything since its previous call began.
-        begin = log.append("monitor_begin", "machinery", {"purpose": "tick"}, t)
-        begin_index = log.index_of(begin["id"])
-        trace = self._window(self._last_monitor_begin + 1, begin_index)
-        self._last_monitor_begin = begin_index
-        # 7. Verify and audit, record the new shared state (5), complete the tick. If the note
-        # changed this tick, the need and the want are measured alongside (the designer's).
-        need_before = knowledge.amounts(log).need
-        note = None
-        for e in reversed(log._events):  # this tick's last note, if the writer wrote one
-            if e["tick"] != t or e["type"] == "tick_begin":
-                break
-            if e["type"] == "note":
-                note = e
-                break
-        await self._monitor_and_self(trace, t, tuple(admitted), note)
-        self._credit(t, need_before, records)
         self.body.apply(t)
         self.integrity.complete_tick()
 
@@ -509,10 +512,12 @@ class Loop:
             self._usage(knowledge.ROLE, measured[0], t)
         self._usage("monitor", res.usage, t)
         self._usage("self", sres.usage, t)
-        check = await check_and_log_report(self.log, self.llm, res.output, t, self.mode)
+        # The report's check and the thoughts' audit run together, in one round (the designer's).
+        check, thoughts = await asyncio.gather(
+            check_and_log_report(self.log, self.llm, res.output, t, self.mode),
+            audit_and_log(self.log, self.llm, sres.output, seen, t, process_events(record)))
         if check.usage:
             self._usage("verifier", check.usage, t)
-        thoughts = await audit_and_log(self.log, self.llm, sres.output, seen, t, process_events(record))
         if thoughts.usage:
             self._usage("verifier", thoughts.usage, t)
         self._set_state(items, check.slot, t, thoughts.thoughts, thoughts.event_id)
@@ -527,7 +532,17 @@ class Loop:
         ev = self.log.append("shared_state", "machinery", state.record(), t)
         self.state = SharedState(items=items, slot=slot, event_id=ev["id"], **extra)
 
-    def _credit(self, t: int, need_before: int, admitted: list[AdmittedRecord]) -> None:
+    def _credit_previous(self, t: int, need_before: int) -> None:
+        """Credit the items admitted at the previous tick, read from the log (so it survives a
+        restart): their acts were done after that tick's monitor call, so this tick's measure is
+        the first to see them."""
+        for e in reversed(self.log._events):
+            if e["type"] == "admission" and e["tick"] is not None and e["tick"] < t:
+                records = [AdmittedRecord(**r) for r in e["payload"].get("records", [])]
+                self._credit(e["tick"], need_before, records, t)
+                return
+
+    def _credit(self, for_tick: int, need_before: int, admitted: list[AdmittedRecord], t: int) -> None:
         """The designer's learning, from the need's amount: dN, the change in how much it knows
         of itself this tick (its note's claims about itself that hold), credited equally to the
         items admitted this tick. Each credited item moves its source's weight by
@@ -540,7 +555,7 @@ class Loop:
         if admitted:
             n = len(admitted)
             items = [{**r.__dict__, "realized_dE": dN / n} for r in admitted]
-            self.log.append("credit", "machinery", {"for_tick": t, "measure": "need", "dE": dN,
+            self.log.append("credit", "machinery", {"for_tick": for_tick, "measure": "need", "dE": dN,
                                                     "need": now.need, "want": now.want, "items": items}, t)
             weights = self.bookmark.weights
             learned = learn_weights(weights, items)

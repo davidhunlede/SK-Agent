@@ -147,7 +147,7 @@ def test_the_loop_moves_it_by_each_ticks_dE_and_the_regulator_gets_the_new_value
             selfs = " ".join(f"I can do thing {i}." for i in range(n * 2))
             h.actions.append({"kind": "action", "content": "note", "cites": [],
                               "action": {"verb": "write_note", "args": {"self": selfs, "world": "The user is here."}}})
-        h.ticks(4)
+        h.ticks(5)  # each note is measured the tick after it is written
         events = list(h.bm.log)
         measured = [e for e in events if e["type"] == "knowledge"]
         assert [e["payload"]["need"] for e in measured] == [2, 4, 6, 8]

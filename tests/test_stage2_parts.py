@@ -138,7 +138,7 @@ def test_resume_rebuilds_the_report_from_the_last_tick_with_past_reports_apart(t
 
     asyncio.run(second.tick())
     assert second.tick_no == 6
-    assert events_of(bm, "credit")[-1]["payload"]["for_tick"] == 6  # credited the tick it was admitted
+    assert events_of(bm, "credit")[-1]["payload"]["for_tick"] == 5  # the previous tick's items, credited the tick after
     assert bm.log.verify().ok
     second.close()
     bm.close()
