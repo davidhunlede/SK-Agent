@@ -18,11 +18,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from agent import config
+from agent.supermodule import learning
 from agent.bookmark import PRIVATE_TYPES, EventLog, component_view, is_world_input
 from agent.llm import LLM, Usage
 from agent.schemas import KnowledgeOut
 
-PROMPT = "knowledge_v1"
+PROMPT = "knowledge_v2"  # self claims may also draw on the signs of its learning
 ROLE = "knowledge"  # on the verifier's model and settings
 TYPE = "knowledge"
 # Never evidence of its process: the monitor's report (hidden from the agent) and its bookkeeping.
@@ -71,7 +72,7 @@ async def measure(log: EventLog, llm: LLM, note: dict[str, Any], tick: int | Non
     """Check the note's claims and log the amounts (machinery-only)."""
     process, world = evidence(log, note["id"])
     res = await llm.call(ROLE, PROMPT, {
-        "about_itself": note["payload"]["self"], "its_process": process,
+        "about_itself": note["payload"]["self"], "its_process": process, "its_learning": learning(log),
         "about_the_world": note["payload"]["world"], "world_input": world,
     }, KnowledgeOut)
     out: KnowledgeOut = res.output

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from agent import config
-from agent.bookmark import Bookmark
+from agent.bookmark import PRIVATE_TYPES, Bookmark
 from agent.consciousness import PROMPT, ROLE
 from agent.llm import MockLLM, role_settings
 from agent.loop import Loop, without_chat
@@ -61,10 +61,12 @@ def test_it_is_born_and_runs_once_a_tick_on_the_light_settings(tmp_path: Path) -
     loop.close(); bm.close()
 
 
-def test_it_is_told_the_need_and_want_in_words_never_the_measures(tmp_path: Path) -> None:
+def test_it_is_told_the_need_and_want_in_words_and_the_measures_only_as_signs_of_learning(tmp_path: Path) -> None:
     bm, llm, loop = run(tmp_path)
-    own = [c.payload["own"] for c in llm.calls if c.role == ROLE][-1]
+    own = dict([c.payload["own"] for c in llm.calls if c.role == ROLE][-1])
     assert "know itself" in own["need"] and "world" in own["want"]
+    # The designer's: the measures reach it only as the signs of its learning, read from the log.
+    assert set(own.pop("learning")) == {"weights", "last_credit", "knowledge", "world_proportion"}
     sent = json.dumps(own)
     for measure in ('"E"', "dE", "world_proportion", "exactness", '"report"', "claims"):
         assert measure not in sent
@@ -120,7 +122,7 @@ def test_the_chat_stays_unreadable_to_it(tmp_path: Path) -> None:
     for c in (c for c in llm.calls if c.role == ROLE):
         assert "heliotrope" not in json.dumps(c.payload)
     assert any(c.payload["own"]["proposals"] for c in llm.calls if c.role == ROLE)
-    assert all("heliotrope" not in json.dumps(e) for e in without_chat(list(bm.log)))
+    assert all("heliotrope" not in json.dumps(e) for e in without_chat(list(bm.log)) if e["type"] not in PRIVATE_TYPES)
     loop.close(); bm.close()
 
 

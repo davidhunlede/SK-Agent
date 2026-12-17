@@ -235,6 +235,14 @@ def mock_knowledge(payload: dict[str, Any]) -> dict[str, Any]:
             "world_claims": claims(payload["about_the_world"], payload["world_input"])}
 
 
+def mock_speech_filter(payload: dict[str, Any]) -> dict[str, Any]:
+    """Deterministic: a sentence holding the marker UNTRUE is an unsupported claim about itself;
+    every other sentence claims nothing."""
+    out = [{"n": s["n"], "about": "self" if "UNTRUE" in s["text"] else "none", "sources": [],
+            "supported": "UNTRUE" not in s["text"], "why": "mock"} for s in payload["sentences"]]
+    return {"sentences": out, "why": "mock"}
+
+
 def mock_self(payload: dict[str, Any]) -> dict[str, Any]:
     """Deterministic: four thoughts, each naming the type and source of one event it cites,
     spread across the trace."""
@@ -277,6 +285,7 @@ DEFAULT_BEHAVIOURS: dict[str, Behaviour] = {
     "verifier": mock_verifier,
     "auditor": mock_auditor,
     "knowledge": mock_knowledge,
+    "speech_filter": mock_speech_filter,
     "self": mock_self,
     "modeler": mock_modeler,
 }
@@ -370,7 +379,7 @@ def tuned(role: str, tuning: "Tuning | None") -> "dict[str, Any] | None":
     return {"level": t["level"], "max_tokens": min(base, max(config.PROCESSOR_MIN_TOKENS, int(base * share)))}
 
 
-ROLES = ("specialist:", "regulator", "monitor", "self", "verifier", "auditor", "knowledge")  # "specialist:" stands for every specialist
+ROLES = ("specialist:", "regulator", "monitor", "self", "verifier", "auditor", "knowledge", "speech_filter")  # "specialist:" stands for every specialist
 
 
 def role_settings(role: str) -> RoleSettings:
@@ -385,6 +394,7 @@ def role_settings(role: str) -> RoleSettings:
     }
     table["auditor"] = table["verifier"]  # the utterance audit runs on the verifier's model
     table["knowledge"] = table["verifier"]  # so does the measure of the need and the want
+    table["speech_filter"] = table["verifier"]  # and the speech filter (the designer's)
     if role not in table:
         raise KeyError(f"no model settings for role {role!r}")
     return table[role]
@@ -515,6 +525,7 @@ def gemini_settings(role: str) -> GeminiRole:
     }
     table["auditor"] = table["verifier"]
     table["knowledge"] = table["verifier"]
+    table["speech_filter"] = table["verifier"]
     model, thinking = table[role]
     return GeminiRole(model, thinking, base.max_tokens)
 

@@ -37,7 +37,7 @@ def role_of(body: dict[str, Any]) -> str:
                 return "auditor"
             role = name.rsplit("_", 1)[0]
             role = _SUPER_ROLES.get(role, role)
-            return role if role in ("knowledge", "regulator", "monitor", "verifier", "self", "modeler", "awareness", "consciousness") else "specialist:" + role
+            return role if role in ("knowledge", "speech_filter", "regulator", "monitor", "verifier", "self", "modeler", "awareness", "consciousness") else "specialist:" + role
     raise AssertionError("unknown system prompt")
 
 

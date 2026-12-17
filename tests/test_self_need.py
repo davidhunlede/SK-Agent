@@ -34,14 +34,14 @@ def test_the_self_module_is_told_the_need_and_want_every_tick(h: Harness) -> Non
 
 def test_in_words_only_never_a_measure(h: Harness) -> None:
     h.ticks(3)
-    extra = {k: v for k, v in self_calls(h)[-1].payload.items() if k not in ("trace", "process")}
-    assert set(extra) == {"need", "want"}  # "process" is its own record (the supermodule), not a measure
+    extra = {k: v for k, v in self_calls(h)[-1].payload.items() if k not in ("trace", "process", "learning")}
+    assert set(extra) == {"need", "want"}  # "process" is its own record; "learning", the designer's signs
     text = json.dumps(extra)
     assert not any(ch.isdigit() for ch in text)  # no E, dE or proportion
 
 
 def test_it_is_told_what_they_are_and_to_cite_events() -> None:
-    assert PROMPT == "supermodule_conclude_v1"
+    assert PROMPT == "supermodule_conclude_v2"
     words = system_prompt(PROMPT)
     assert '"need" and "want" in your input' in words and "cite events, never them" in words
 
@@ -50,7 +50,7 @@ def test_it_can_be_turned_off(h: Harness, monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(config, "SELF_KNOWS_NEED_AND_WANT", False)
     monkeypatch.setattr(config, "SERVED_TALLY_TICKS", None)
     h.ticks(2)
-    assert set(self_calls(h)[-1].payload) == {"trace", "process"}
+    assert set(self_calls(h)[-1].payload) == {"trace", "process", "learning"}
 
 
 # --- how its actions served its need and want (the designer's) ---------------------------

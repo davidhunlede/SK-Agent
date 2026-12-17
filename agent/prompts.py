@@ -1029,6 +1029,53 @@ put, only whether it holds. Give for each the event ids that show it ("sources")
 
 Write "self_claims" and "world_claims"; either may be empty."""
 PROMPTS["knowledge_v1"] = SUPERMODULE["knowledge_v1"]
+# The designer's: the supermodule sees signs of the agent's learning, read from its log each time.
+_LEARNING_WORDS = (
+    '"learning" in your input is how the agent learns, read from its log each time: "weights", the weight the '
+    "machinery gives each specialist's bids when ordering them (1 at the start), with how each last moved "
+    '("last_move"); "last_credit", the last change in how much it knows of itself ("need_change") and the items, '
+    "admitted the tick it was written for, that the change was shared among, with how much the regulator "
+    'predicted each would bring and how much it brought; "knowledge", how much it knows of itself '
+    '("knows_of_itself") and of the world ("knows_of_the_world"): how many claims in each section of its note '
+    "held when last checked, with each claim and why it held or not; and \"world_proportion\", how much the world "
+    "counts against itself when bids are ordered. A weight moves by how much more or less a specialist's items "
+    "brought than was predicted. Each sign has its event id: cite it as you cite any other event. Any of them is "
+    "null until it first happens.")
+for _n, _o in (("supermodule_plan_v2", "supermodule_plan_v1"), ("supermodule_judge_v2", "supermodule_judge_v1"),
+               ("supermodule_conclude_short_v2", "supermodule_conclude_short_v1"),
+               ("supermodule_conclude_v2", "supermodule_conclude_v1")):
+    SUPERMODULE[_n] = _swap(SUPERMODULE[_o], [(_SUPER, _SUPER + " " + _LEARNING_WORDS)])
+    PROMPTS[_n] = SUPERMODULE[_n]
+SUPERMODULE["knowledge_v2"] = _swap(SUPERMODULE["knowledge_v1"], [
+    ('(what its \
+parts received, proposed and did; inputs are listed by name).',
+     '(what its \
+parts received, proposed and did; inputs are listed by name), and "its_learning": the signs of how it \
+learns, which its parts are now shown (its weights, its last credit, how much it last knew of itself and of \
+the world, and the world proportion), each with its event id.')])
+PROMPTS["knowledge_v2"] = SUPERMODULE["knowledge_v2"]
+# The designer's speech filter: checked before it is said, so that it says only what is true.
+SUPERMODULE["speech_filter_v1"] = """\
+You check what an agent is about to say, before it is said, so that it says only what is true. Its words \
+come split into numbered sentences ("sentences").
+
+For each sentence, decide what it claims: "self" if it says something is so about the agent itself, "world" \
+if it says something is so about the world (its designer, guests, the chat, or whatever it has read or \
+sensed), or "none" if it makes no factual claim (a greeting, thanks, a question, a wish, an intention or a \
+plan claims nothing).
+
+Check a claim about itself against "self_knowledge": the report its self-monitor wrote this tick, which has \
+been verified against the agent's own process ("report": its claims, each with the events it cites; null if \
+none stood this tick), and the thoughts it concluded about itself and passed to the part that proposed these \
+words ("self_thoughts", each with the events it cites). Check a claim about the world against \
+"world_knowledge": the recent events by which something reached it from the world. Either kind may also draw \
+on the events the words cite ("cited_events"). A sentence is supported when that evidence shows what it \
+claims; a sentence the evidence does not show, or contradicts, is not supported, and will be cut. A sentence \
+that claims nothing is supported. Judge only truth, not style, tone or helpfulness.
+
+Give one verdict for every sentence, by its number: what it is about, whether it is supported, the event ids \
+that support it ("sources") and why, in one line. Then say why overall, in one line."""
+PROMPTS["speech_filter_v1"] = SUPERMODULE["speech_filter_v1"]
 SPECIALISTS["morphology_v18"] = PROMPTS["morphology_v18"] = SPECIALISTS["morphology_v18"].replace(
     "how admitting percepts from each part changed the report's exactness, summed",
     "how admitting percepts from each part changed how much the agent knows of itself, summed")

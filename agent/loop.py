@@ -40,7 +40,7 @@ from agent.consciousness import record as record_orientation, served_tally
 from agent.awareness import PROMPT as AWARENESS_PROMPT, ROLE as AWARENESS_ROLE, SOURCE as AWARENESS_PART
 from agent.awareness import awareness_input, plan as plan_body, record as record_plan
 from agent.modeler import PROMPT as MODELER_PROMPT, ROLE, SOURCE, decide, modeler_input, record
-from agent.integrity import Integrity, audit_utterance, check_and_log_report
+from agent.integrity import SPEECH_FILTER_ROLE, Integrity, audit_utterance, check_and_log_report, filter_utterance
 from agent.llm import LLM, Usage, describe_models
 from agent.metrics import exactness, learn_weights
 from agent import knowledge
@@ -48,7 +48,7 @@ from agent.monitor import write_report
 from agent.regulator import admit, rank, score_twice
 from agent.schemas import SpecialistOut
 from agent.self_module import audit_and_log, conclude, self_view
-from agent.supermodule import process, process_events
+from agent.supermodule import learning, learning_events, process, process_events
 from agent.shared_state import SharedState, Slot
 from agent.specialists import (ACTION_VERBS, PROCESSOR_VERB, DESIGN_VERBS, STAGE_5, GatherContext, Specialist,
                                own_input_record, to_bid, validate)
@@ -446,6 +446,20 @@ class Loop:
         # (the designer's order): the central modeler's decision first, with an inside part
         # built at once; then the processor; then the other effectors' actions; speech last.
         acting_admitted = [b for b in admitted if b["id"] not in held]  # held back by the consciousness module
+        if config.SPEECH_FILTER and self.integrity.gate.enabled:
+            # The designer's speech filter: what speech would say is checked first, and what can't
+            # be shown true is cut, before the token is issued for what remains.
+            floored = {r.bid["id"] for r in (ranked if bids else []) if r.floored and r.bid["kind"] == "utterance"}
+            utterances = [b for b in acting_admitted if b["kind"] == "utterance"]
+            filtered = await asyncio.gather(*(filter_utterance(log, self.llm, b, t, b["id"] in floored)
+                                              for b in utterances))
+            to_say: dict[str, dict[str, Any] | None] = {}
+            for b, (said, usage) in zip(utterances, filtered):
+                if usage:
+                    self._usage(SPEECH_FILTER_ROLE, usage, t)
+                to_say[b["id"]] = None if said is None else {
+                    **b, "action": {**b["action"], "args": {**b["action"]["args"], "text": said}}}
+            acting_admitted = [to_say.get(b["id"], b) for b in acting_admitted if to_say.get(b["id"], b) is not None]
         token = self.integrity.issue_token(designs + processing + acting_admitted)
         for bid in designs:
             if token.lists(bid["id"]):
@@ -458,7 +472,7 @@ class Loop:
         for bid in acting:
             if token.lists(bid["id"]):
                 result = self.integrity.gate.execute(token, bid)
-                if result.allowed and bid["kind"] == "utterance":
+                if result.allowed and bid["kind"] == "utterance" and not config.SPEECH_FILTER:
                     usage = await audit_utterance(log, self.llm, bid, bid["action"]["args"].get("text", ""), t)
                     if usage:
                         self._usage("verifier", usage, t)
@@ -504,7 +518,8 @@ class Loop:
         trace = shortened(without_chat(trace))
         seen = self_view(trace)
         record = process(self.log)  # the supermodule's own latest runs: this tick's plan and judgment
-        calls = [write_report(self.llm, trace, self._past_reports()), conclude(self.llm, trace, record)]
+        signs = learning(self.log)  # the designer's: signs of its learning
+        calls = [write_report(self.llm, trace, self._past_reports()), conclude(self.llm, trace, record, signs)]
         if note is not None:
             calls.append(knowledge.measure(self.log, self.llm, note, t))
         res, sres, *measured = await asyncio.gather(*calls)
@@ -515,7 +530,8 @@ class Loop:
         # The report's check and the thoughts' audit run together, in one round (the designer's).
         check, thoughts = await asyncio.gather(
             check_and_log_report(self.log, self.llm, res.output, t, self.mode),
-            audit_and_log(self.log, self.llm, sres.output, seen, t, process_events(record)))
+            audit_and_log(self.log, self.llm, sres.output, seen, t,
+                          process_events(record) | learning_events(signs)))
         if check.usage:
             self._usage("verifier", check.usage, t)
         if thoughts.usage:

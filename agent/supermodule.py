@@ -53,3 +53,58 @@ def process_events(record: dict[str, Any]) -> set[str]:
         for x in run.get("steps", []) + run.get("orientation", []) + run.get("thoughts", []):
             ids.update(x.get("cites") or [])
     return ids
+
+
+# --- signs of its learning (the designer's) ----------------------------------------------
+# The machinery's learning, read from the log each time and given to every run: the weights
+# on each specialist's bids and their last move, the last credit, how much it knows of itself
+# and of the world (with the note's claims that held or failed), and the world proportion.
+# Facts rebuilt each tick, never stored (invariant 6).
+
+def learning(log: EventLog) -> dict[str, Any]:
+    weights: list[dict[str, Any]] = []
+    credit = knowledge = proportion = None
+    for e in reversed(log._events):
+        t = e["type"]
+        if t == "weights" and len(weights) < 2:
+            weights.append(e)
+        elif t == "credit" and credit is None and e["payload"].get("measure") == "need":
+            credit = e
+        elif t == "knowledge" and knowledge is None:
+            knowledge = e
+        elif t == "world_proportion" and proportion is None:
+            proportion = e
+        if len(weights) == 2 and credit and knowledge and proportion:
+            break
+    out: dict[str, Any] = {"weights": None, "last_credit": None, "knowledge": None, "world_proportion": None}
+    if weights:
+        now = weights[0]["payload"]["weights"]
+        before = weights[1]["payload"]["weights"] if len(weights) > 1 else {}
+        out["weights"] = {"event": weights[0]["id"], "tick": weights[0]["tick"],
+                          "weights": {k: round(v, 4) for k, v in now.items()},
+                          "last_move": {k: round(v - before.get(k, 1.0), 4) for k, v in now.items()
+                                        if round(v - before.get(k, 1.0), 4)}}
+    if credit is not None:
+        p = credit["payload"]
+        out["last_credit"] = {"event": credit["id"], "tick": credit["tick"], "for_tick": p["for_tick"],
+                              "need_change": p["dE"],
+                              "items": [{"bid": i.get("bid_id"), "source": i.get("source"),
+                                         "predicted": i.get("predicted_dE"), "realized": i.get("realized_dE")}
+                                        for i in p.get("items", [])]}
+    if knowledge is not None:
+        p = knowledge["payload"]
+        out["knowledge"] = {"event": knowledge["id"], "tick": knowledge["tick"], "note": p["note"],
+                            "knows_of_itself": p["need"], "knows_of_the_world": p["want"],
+                            "self_claims": [{"text": c["text"], "holds": c["holds"], "why": c["why"]}
+                                            for c in p.get("self_claims", [])],
+                            "world_claims": [{"text": c["text"], "holds": c["holds"], "why": c["why"]}
+                                             for c in p.get("world_claims", [])]}
+    if proportion is not None:
+        out["world_proportion"] = {"event": proportion["id"], "tick": proportion["tick"],
+                                   "value": round(proportion["payload"]["value"], 4)}
+    return out
+
+
+def learning_events(signs: dict[str, Any]) -> set[str]:
+    """The events behind the signs: what a run may cite from them."""
+    return {s["event"] for s in signs.values() if s}

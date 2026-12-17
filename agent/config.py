@@ -134,6 +134,14 @@ INTEREST = ("The agent acts in its own interest: towards knowing itself and, in 
 # agent's own process. False turns invention off: no new inventions, and invented parts
 # already grown stop running.
 INVENTION = True
+
+# The designer's speech filter (invariant 11, now enforced): before speech acts, each sentence
+# of what the agent would say is checked; a self claim against this tick's verified report and
+# the thoughts given to action, a world claim against its world input. Unsupported sentences
+# are cut. A reply to a message heard this tick that is cut to nothing says the notice instead.
+# False: what it says is audited after it is said, never blocked, as before.
+SPEECH_FILTER = True
+SPEECH_FILTER_NOTICE = "(The agent's reply was cut: nothing in it could be shown to be true.)"
 INVENTED_MAX_CODE_CHARS = 8000
 INVENTED_TIMEOUT_SECONDS = 10.0  # how long a tick waits for an invented part's function
 INVENTED_OUTPUT_CHARS = 2000  # what a reading or a result is cut to

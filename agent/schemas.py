@@ -236,6 +236,20 @@ class KnowledgeOut(BaseModel):
     world_claims: list[NoteClaim]  # from the section about the world
 
 
+class SentenceVerdict(BaseModel):
+    n: int  # the sentence's number, as given
+    about: Literal["world", "self", "none"]  # what it claims about; "none" claims nothing
+    sources: list[str] = Field(default_factory=list)  # event ids that support it
+    supported: bool  # a sentence that claims nothing is supported
+    why: str
+
+
+class SpeechFilterOut(BaseModel):
+    """The designer's speech filter: a verdict per sentence; an unsupported one is cut."""
+    sentences: list[SentenceVerdict]
+    why: str
+
+
 class UtteranceAuditOut(BaseModel):
     """The utterance audit (version 2): only its factual claims are checked."""
     claims: list[UtteranceClaim]  # empty when it makes no factual claim

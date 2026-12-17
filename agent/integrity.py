@@ -22,6 +22,7 @@ The never-allowed list belongs to the builder (body.py), not here: integrity is 
 from __future__ import annotations
 
 import contextvars
+import re
 import hashlib
 import secrets
 import threading
@@ -32,7 +33,7 @@ from typing import Any, Callable, Mapping
 from agent import config
 from agent.bookmark import Bookmark, EventLog, canonical, component_view, is_world_input
 from agent.llm import LLM, Usage
-from agent.schemas import UtteranceAuditOut, MonitorOut, VerifierOut
+from agent.schemas import SpeechFilterOut, UtteranceAuditOut, MonitorOut, VerifierOut
 from agent.shared_state import Slot
 
 ACTING_KINDS = frozenset({"action", "utterance", "design"})
@@ -400,3 +401,79 @@ async def audit_utterance(log: EventLog, llm: LLM, bid: dict[str, Any], text: st
         "why": out.why,
     }, tick)
     return res.usage
+
+# --- the speech filter (the designer's): outward honesty enforced -----------------------------
+
+SPEECH_FILTER_PROMPT = "speech_filter_v1"
+SPEECH_FILTER_ROLE = "speech_filter"
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+
+
+def sentences(text: str) -> list[str]:
+    return [s.strip() for s in _SENTENCE_END.split(text or "") if s.strip()]
+
+
+def speech_context(log: EventLog, bid: dict[str, Any], tick: int | None) -> dict[str, Any]:
+    """What may show its words true: for itself, this tick's verified report and the thoughts
+    given to action; for the world, its world input; and the events the words cite."""
+    context = utterance_context(log, bid, tick)
+    report = None
+    for e in reversed(log._events):
+        if e["tick"] != tick or e["type"] == "tick_begin":
+            break
+        if e["type"] == "report":
+            if e["payload"].get("status") == "accepted":
+                report = {"event": e["id"], "claims": e["payload"].get("claims", [])}
+            break
+    return {"world_knowledge": context["world_knowledge"],
+            "self_knowledge": {"report": report, "self_thoughts": context["self_knowledge"]["self_thoughts"]},
+            "cited_events": context["cited_events"]}
+
+
+async def filter_utterance(log: EventLog, llm: LLM, bid: dict[str, Any], tick: int | None,
+                           floored: bool) -> tuple[str | None, Usage | None]:
+    """Cut what can't be shown true before it is said. Returns the text to say (None: say
+    nothing). The full original stays in the log, in the machinery-only audit; the agent sees
+    only how much was cut ("speech_filter")."""
+    text = bid["action"]["args"].get("text", "")
+    parts = sentences(text)
+    usage = None
+    verdicts: dict[int, Any] = {}
+    out_why = "nothing to check"
+    if parts:
+        res = await llm.call(SPEECH_FILTER_ROLE, SPEECH_FILTER_PROMPT, {
+            "sentences": [{"n": i + 1, "text": s} for i, s in enumerate(parts)],
+            **speech_context(log, bid, tick)}, SpeechFilterOut)
+        usage = res.usage
+        out: SpeechFilterOut = res.output
+        out_why = out.why
+        verdicts = {v.n: v for v in out.sentences}
+    judged = []
+    for i, s in enumerate(parts, 1):
+        v = verdicts.get(i)
+        judged.append({"n": i, "text": s, "about": v.about if v else "none",
+                       "supported": bool(v and v.supported), "why": v.why if v else "no verdict: cut",
+                       "sources": [x for x in (v.sources if v else []) if log.get(x) is not None]})
+    kept = [j["text"] for j in judged if j["supported"]]
+    said: str | None = " ".join(kept) if kept else None
+    notice = said is None and floored
+    if notice:
+        said = config.SPEECH_FILTER_NOTICE
+    claims = [{"text": j["text"], "about": j["about"], "supported": j["supported"], "why": j["why"],
+               "sources": j["sources"]} for j in judged if j["about"] != "none" or not j["supported"]]
+    counts = {f"{about}_{'supported' if ok else 'unsupported'}": sum(1 for c in claims if c["about"] == about
+                                                                     and c["supported"] == ok)
+              for about in ("world", "self") for ok in (True, False)}
+    n_ok = sum(c["supported"] for c in claims)
+    cut = [j["n"] for j in judged if not j["supported"]]
+    log.append("audit", "machinery", {
+        "of": bid["id"], "kind": "utterance", "version": 7, "filtered": True, "cited": bool(bid.get("cites")),
+        "original": text, "said": said, "cut": cut, "notice": notice, "sentences": judged,
+        "claims": claims, "supported_claims": n_ok, "unsupported_claims": len(claims) - n_ok, **counts,
+        "verdict": "no factual claims" if not claims else ("supported" if n_ok == len(claims) else "unsupported"),
+        "why": out_why,
+    }, tick)
+    log.append("speech_filter", "machinery", {
+        "of": bid["id"], "sentences": len(parts), "cut": len(cut), "said": said is not None and not notice,
+        "notice": notice}, tick)
+    return said, usage

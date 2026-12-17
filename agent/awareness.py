@@ -24,9 +24,9 @@ from agent.body import spec_of
 from agent.bookmark import EventLog
 from agent.llm import LLM, LLMResult
 from agent.schemas import AwarenessOut
-from agent.supermodule import SOURCE as SUPERMODULE, process, process_events
+from agent.supermodule import SOURCE as SUPERMODULE, learning, learning_events, process, process_events
 
-PROMPT = "supermodule_plan_v1"
+PROMPT = "supermodule_plan_v2"  # with the signs of its learning (the designer's)
 ROLE = "awareness"  # runs on the specialists' model and takes their tuning
 SOURCE = SUPERMODULE
 TYPE = "awareness"
@@ -77,6 +77,7 @@ def awareness_input(log: EventLog, parts: dict[str, dict[str, Any]], readings: l
                      for r in readings],
         "messages_arrived": [{"event": m, "part": "user_in"} for m in messages],
         "process": process(log),  # the supermodule's own latest runs, its last plan among them
+        "learning": learning(log),  # the designer's: signs of its learning, read from the log
         "done_since": done,
         "interest": config.INTEREST,
         **({"environment": environment} if environment is not None else {}),
@@ -93,7 +94,7 @@ def record(log: EventLog, out: AwarenessOut, payload: dict[str, Any], parts: dic
     steps = [s.model_dump() for s in out.steps[: config.AWARENESS_MAX_STEPS]]
     given = {r["event"] for r in payload["readings"]} | {m["event"] for m in payload["messages_arrived"]}
     given |= {d["event"] for d in payload["done_since"]}
-    given |= process_events(payload["process"])
+    given |= process_events(payload["process"]) | learning_events(payload.get("learning") or {})
     ev = log.append(TYPE, SOURCE, {"steps": steps}, tick)
     problems = ([f"{len(out.steps)} steps, more than {config.AWARENESS_MAX_STEPS}; the rest were dropped"]
                 if len(out.steps) > config.AWARENESS_MAX_STEPS else [])

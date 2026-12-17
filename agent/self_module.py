@@ -24,8 +24,8 @@ from agent.llm import LLM, LLMResult, Usage
 from agent.schemas import SelfOut, VerifierOut
 from agent.supermodule import SOURCE as SUPERMODULE
 
-PROMPT = "supermodule_conclude_v1"  # the full trace (the designer's supermodule)
-SHORT_PROMPT = "supermodule_conclude_short_v1"  # the same, told its inputs are shortened, readings whole
+PROMPT = "supermodule_conclude_v2"  # the full trace (the designer's supermodule)
+SHORT_PROMPT = "supermodule_conclude_short_v2"  # the same, told its inputs are shortened, readings whole
 THOUGHTS_TYPE = "self_thoughts"
 
 
@@ -46,7 +46,8 @@ def self_view(trace: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
-async def conclude(llm: LLM, trace: list[dict[str, Any]], record: dict[str, Any] | None = None) -> LLMResult:
+async def conclude(llm: LLM, trace: list[dict[str, Any]], record: dict[str, Any] | None = None,
+                   signs: dict[str, Any] | None = None) -> LLMResult:
     # The designer's: the self module is told the agent's need and want, in the same words
     # the consciousness module is told, so they can be among what the agent knows of itself.
     payload: dict[str, Any] = {"trace": self_view(trace)}
@@ -54,6 +55,8 @@ async def conclude(llm: LLM, trace: list[dict[str, Any]], record: dict[str, Any]
         payload |= {"need": NEED, "want": WANT}
     if record is not None:  # the supermodule's own latest runs (the designer's): its whole process
         payload["process"] = record
+    if signs is not None:  # the designer's: signs of its learning, read from the log
+        payload["learning"] = signs
     # The designer's: no tally of how its actions served them (perception still gets it).
     return await llm.call("self", SHORT_PROMPT if config.SHORT_TRACE else PROMPT, payload, SelfOut)
 

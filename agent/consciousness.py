@@ -32,9 +32,9 @@ from agent import config
 from agent.bookmark import EventLog
 from agent.llm import LLM, LLMResult
 from agent.schemas import ConsciousnessOut
-from agent.supermodule import SOURCE as SUPERMODULE, process, process_events
+from agent.supermodule import SOURCE as SUPERMODULE, learning, learning_events, process, process_events
 
-PROMPT = "supermodule_judge_v1"
+PROMPT = "supermodule_judge_v2"  # with the signs of its learning (the designer's)
 ROLE = "consciousness"  # runs on the specialists' model and takes their tuning
 SOURCE = SUPERMODULE
 TYPE = "consciousness"
@@ -62,6 +62,7 @@ def consciousness_input(log: EventLog, items: list[dict[str, Any]], thoughts: li
         "self": thoughts,
         "plan": plan,
         "process": process(log),  # the supermodule's own latest runs: this tick's plan, its last judgment
+        "learning": learning(log),  # the designer's: signs of its learning, read from the log
         "proposals": [{"event": ev, **bid} for ev, bid in proposals],
         **({"environment": environment} if environment is not None else {}),
     }
@@ -112,7 +113,7 @@ def given_events(payload: dict[str, Any]) -> set[str]:
         ids.update(x.get("cites") or [])
     for b in payload["focus"]:
         ids.update(b.get("cites") or [])
-    ids |= process_events(payload["process"])
+    ids |= process_events(payload["process"]) | learning_events(payload.get("learning") or {})
     return ids
 
 

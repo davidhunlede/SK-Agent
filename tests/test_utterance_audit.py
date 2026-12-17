@@ -15,6 +15,9 @@ from agent.specialists import ACTION, PERCEPTION
 
 
 def run(tmp_path, auditor=None, ticks: int = 3):
+    # These tests cover the audit after the fact (SPEECH_FILTER = False); the designer's speech
+    # filter, which checks before speech acts, has its own tests (test_speech_filter.py).
+    config.SPEECH_FILTER = False
     seen: list[dict[str, Any]] = []
 
     def record(payload):
@@ -29,6 +32,7 @@ def run(tmp_path, auditor=None, ticks: int = 3):
     asyncio.run(loop.run_ticks(1))
     bm.log.append("user_message", "user", {"text": "who are you?"})
     asyncio.run(loop.run_ticks(ticks - 1))
+    config.SPEECH_FILTER = True
     return bm, loop, seen
 
 
