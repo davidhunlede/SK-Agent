@@ -816,6 +816,29 @@ CONSCIOUSNESS["consciousness_v3"] = CONSCIOUSNESS["consciousness_v2"] + "\n\n" +
     " Orient by the whole map: what the body can reach and do, including abilities it is not using.")
 PROMPTS.update({"awareness_v4": AWARENESS["awareness_v4"], "consciousness_v3": CONSCIOUSNESS["consciousness_v3"]})
 
+# The designer's: the self module is told the agent's need and want, in words only.
+SELF_PROMPTS["self_v16"] = SELF_PROMPTS["self_v15"].replace(
+    "What you conclude is checked against",
+    '"need" and "want" in your input say, in words, what the agent needs and what it wants. They are the '
+    "agent's own: you may conclude about them as about anything else in the trace, from what the trace shows "
+    "it did. They are definitions, not events: cite events, never them.\n\nWhat you conclude is checked against")
+assert SELF_PROMPTS["self_v16"] != SELF_PROMPTS["self_v15"]
+PROMPTS["self_v16"] = SELF_PROMPTS["self_v16"]
+
+# The designer's: how the agent's own actions served its need and want, counted from the
+# consciousness module's verdicts, for the self module and perception. Counts, not a measure.
+_SERVED_WORDS = (
+    '"served" in your input, when there, counts how the agent\'s own actions served its need and its want over '
+    'its last ticks ("over_last_ticks"): how many the consciousness module judged to serve the need, the want, '
+    'both or neither ("served"), and how many it held back for serving neither ("held_back"). It is the agent\'s '
+    "own record of what it did, not news from the world. It is a summary, not an event: cite events, never it.")
+SELF_PROMPTS["self_v17"] = SELF_PROMPTS["self_v16"] + "\n\n" + _SERVED_WORDS
+SPECIALISTS["perception_v16"] = SPECIALISTS["perception_v15"] + "\n\n" + _SERVED_WORDS
+BARE = BARE | {"perception_v16"}
+PROMPTS.update({"self_v17": SELF_PROMPTS["self_v17"], "perception_v16": SPECIALISTS["perception_v16"]})
+_FORMAT_OF["perception_v16"] = _FORMAT_OF["perception_v15"]
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

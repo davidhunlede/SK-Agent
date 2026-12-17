@@ -48,6 +48,7 @@ class GatherContext:
     self_thoughts: tuple[dict[str, Any], ...] = ()  # for action only: the self module's slot
     plan: tuple[dict[str, Any], ...] = ()  # for action only: the awareness module's slot
     orientation: tuple[dict[str, Any], ...] = ()  # for action only: the consciousness module's slot
+    served: dict[str, Any] | None = None  # for perception: how its actions served its need and want
 
 
 @dataclass(frozen=True)
@@ -73,7 +74,8 @@ def gather_perception(ctx: GatherContext) -> dict[str, Any]:
     heard = [{"event": m["event"], "part": "user_in", "reading": {"from": m["from"], "text": m["text"]}}
              for m in ctx.heard]
     return {"readings": heard + [{"event": e["id"], "part": e["payload"]["part"], "reading": e["payload"]["reading"]}
-                                 for e in ctx.readings], "interest": config.INTEREST}
+                                 for e in ctx.readings], "interest": config.INTEREST,
+            **({"served": ctx.served} if ctx.served is not None else {})}
 
 
 def gather_action(ctx: GatherContext) -> dict[str, Any]:
@@ -91,7 +93,7 @@ def gather_morphology(ctx: GatherContext) -> dict[str, Any]:
 
 
 SOCIAL = Specialist("social", "social_v11", gather_social)
-PERCEPTION = Specialist("perception", "perception_v15", gather_perception,
+PERCEPTION = Specialist("perception", "perception_v16", gather_perception,
                         wants=lambda ctx: bool(ctx.readings or ctx.heard))
 ACTION = Specialist("action", "action_v19", gather_action)  # speech is always there
 MORPHOLOGY = Specialist("morphology", "morphology_v17", gather_morphology, every=config.MORPHOLOGY_EVERY)

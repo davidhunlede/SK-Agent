@@ -69,6 +69,37 @@ async def orient(llm: LLM, payload: dict[str, Any]) -> LLMResult:
     return await llm.call(ROLE, PROMPT, {"own": payload}, ConsciousnessOut)
 
 
+def served_tally(log: EventLog, ticks: int | None = None) -> dict[str, Any] | None:
+    """How the agent's actions served its need and want: the consciousness module's own
+    verdicts over the last `ticks` ticks, counted, and how many were held back. Counts of
+    judged acts, never a measure. None when off or before any verdict."""
+    ticks = config.SERVED_TALLY_TICKS if ticks is None else ticks
+    if not ticks:
+        return None
+    events = log._events
+    last = next((e["tick"] for e in reversed(events) if e["tick"] is not None), None)
+    if last is None:
+        return None
+    since = last - ticks + 1
+    counts = {"need": 0, "want": 0, "both": 0, "neither": 0}
+    held = 0
+    judged_ticks = 0
+    for e in events:
+        if e["tick"] is None or e["tick"] < since:
+            continue
+        if e["type"] == TYPE:
+            judged_ticks += 1
+            for v in e["payload"].get("verdicts", []):
+                if v.get("serves") in counts:
+                    counts[v["serves"]] += 1
+        elif e["type"] == "held" and e["payload"].get("held"):
+            held += 1
+    if not judged_ticks:
+        return None
+    return {"over_last_ticks": ticks, "actions_judged": sum(counts.values()),
+            "served": counts, "held_back": held}
+
+
 def given_events(payload: dict[str, Any]) -> set[str]:
     """Every event id the module was given, to check its citations against."""
     ids: set[str] = set()

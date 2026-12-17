@@ -96,6 +96,12 @@ NOTES_DIR = "notes"  # under world/: the note as a file, for the designer
 # The environment map (the designer's): the reachable world and the body's abilities, built by
 # the machinery each tick for the awareness and consciousness modules. Never the rules.
 ENVIRONMENT_MAP = True
+# The designer's: the self module is told the agent's need and want in words (never a measure).
+SELF_KNOWS_NEED_AND_WANT = True
+# The designer's: how the agent's actions served its need and want, tallied from the consciousness
+# module's verdicts over the last SERVED_TALLY_TICKS ticks, for the self module and perception.
+# Counts of its own judged acts, never a measure (no E, dE or proportion). None turns it off.
+SERVED_TALLY_TICKS: int | None = 20
 ENVIRONMENT_FILES_PER_FOLDER = 50  # file names listed per folder under world/
 ENVIRONMENT_USE_WINDOW = 200  # recent effector events counted for each ability's record
 AWARENESS_MAX_STEPS = 6  # the plan's steps; more are dropped and logged

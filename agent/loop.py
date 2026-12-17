@@ -36,7 +36,7 @@ from agent.body import AS_CONFIGURED, Body
 from agent.bookmark import PRIVATE_TYPES, Bookmark, component_view
 from agent.consciousness import PROMPT as CONSCIOUSNESS_PROMPT, ROLE as CONSCIOUSNESS_ROLE
 from agent.consciousness import SOURCE as CONSCIOUSNESS_PART, consciousness_input, orient
-from agent.consciousness import record as record_orientation
+from agent.consciousness import record as record_orientation, served_tally
 from agent.awareness import PROMPT as AWARENESS_PROMPT, ROLE as AWARENESS_ROLE, SOURCE as AWARENESS_PART
 from agent.awareness import awareness_input, plan as plan_body, record as record_plan
 from agent.modeler import PROMPT as MODELER_PROMPT, ROLE, SOURCE, decide, modeler_input, record
@@ -258,6 +258,7 @@ class Loop:
             self_thoughts=tuple(self.state.for_action()),
             plan=tuple(self.state.plan_for_action()),
             orientation=tuple(self.state.orientation_for_action()),
+            served=served_tally(log),
         )
         active = [s for s in self.specialists if s.active(t, ctx)]
         owns = {}
@@ -498,7 +499,7 @@ class Loop:
         trace = shortened(without_chat(trace))
         seen = self_view(trace)
         res, sres = await asyncio.gather(write_report(self.llm, trace, self._past_reports()),
-                                         conclude(self.llm, trace))
+                                         conclude(self.llm, trace, served_tally(self.log)))
         self._usage("monitor", res.usage, t)
         self._usage("self", sres.usage, t)
         check = await check_and_log_report(self.log, self.llm, res.output, t, self.mode)

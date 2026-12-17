@@ -58,7 +58,8 @@ def test_the_self_module_reads_the_monitors_trace_fresh_each_tick(tmp_path: Path
     selves = [c for c in llm.calls if c.role == "self"]
     assert len(selves) == len(monitor) == 6
     for m, s in zip(monitor, selves):
-        assert s.payload == {"trace": self_view(m.payload["trace"])}  # the same moment, the same trace
+        assert s.payload["trace"] == self_view(m.payload["trace"])  # the same moment, the same trace
+        assert set(s.payload) <= {"trace", "need", "want", "served"}  # the designer's additions, nothing else
         for e in s.payload["trace"]:
             assert e["type"] not in ("report", "self_thoughts")  # no report, nothing it concluded before
             assert not (e["type"] == "integrity" and e["payload"].get("kind") == "report_rejected")
@@ -105,7 +106,8 @@ def test_after_a_resume_the_self_module_concludes_from_the_rebuilt_trace(tmp_pat
     asyncio.run(loop.start())
     rebuilt = [c for c in llm.calls if c.role == "monitor"][-1]
     concluded = [c for c in llm.calls if c.role == "self"][-1]
-    assert concluded.payload == {"trace": self_view(rebuilt.payload["trace"])}
+    assert concluded.payload["trace"] == self_view(rebuilt.payload["trace"])
+    assert set(concluded.payload) <= {"trace", "need", "want", "served"}
     assert loop.state.thoughts and loop.state.thoughts_id
     loop.close(); bm.close()
 
