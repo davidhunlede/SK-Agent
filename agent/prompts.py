@@ -840,6 +840,23 @@ for _n, _d, _o in (("monitor_v15", MONITOR, "monitor_v14"), ("self_v19", SELF_PR
     assert _d[_n] != _d[_o], _n
 PROMPTS.update({"monitor_v15": MONITOR["monitor_v15"], "self_v19": SELF_PROMPTS["self_v19"]})
 
+# The designer's: the self module is told what a thought is for, not only that it writes four.
+_THOUGHT_FOR = (
+    "\n\nA thought is for what the agent now knows about itself that it did not know before this tick, "
+    "or knows differently: what it can or cannot do, what changed in it, what it got wrong or did not expect, "
+    "what something it read or heard shows about it. An event is evidence for a thought, not the thought: "
+    "a thought that only says what happened, or how an act was judged, gives action nothing it does not "
+    "already have. If the tick shows nothing new about the agent, say what it confirms or calls into question.")
+_NEED_FROM_ACTS = "from what the trace shows it did."
+for _n, _o in (("self_v20", "self_v19"), ("self_v21", "self_v18")):  # short trace, full trace
+    _p = SELF_PROMPTS[_o]
+    assert _p.count(_NEED_FROM_ACTS) == 1 and _p.count("Every thought needs at least one citation.") == 1, _o
+    _p = _p.replace(_NEED_FROM_ACTS, "from what the trace shows.")
+    SELF_PROMPTS[_n] = _p.replace("Events have ids like \"e-412\"; bids have ids like \"b-7-2\".",
+                                  "Events have ids like \"e-412\"; bids have ids like \"b-7-2\"." + _THOUGHT_FOR)
+    assert _THOUGHT_FOR in SELF_PROMPTS[_n], _n
+    PROMPTS[_n] = SELF_PROMPTS[_n]
+
 # The designer's: how the agent's own actions served its need and want, counted from the
 # consciousness module's verdicts, for the self module and perception. Counts, not a measure.
 _SERVED_WORDS = (

@@ -22,8 +22,8 @@ from agent.integrity import VERIFIER_PROMPT
 from agent.llm import LLM, LLMResult, Usage
 from agent.schemas import SelfOut, VerifierOut
 
-PROMPT = "self_v18"  # the full trace, no tally (the designer's)
-SHORT_PROMPT = "self_v19"  # told its inputs are shortened, readings whole (SHORT_TRACE)
+PROMPT = "self_v21"  # the full trace, no tally, told what a thought is for (the designer's)
+SHORT_PROMPT = "self_v20"  # the same, told its inputs are shortened, readings whole (SHORT_TRACE)
 THOUGHTS_TYPE = "self_thoughts"
 
 

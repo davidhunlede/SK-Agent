@@ -122,3 +122,16 @@ def test_the_instructions_say_what_each_part_now_receives() -> None:
     text = system_prompt(SELF_PROMPT)
     assert "no given voice" in text.lower() or "voice" in text
     assert "You are one component of a running agent" not in text
+
+
+def test_the_self_module_is_told_what_a_thought_is_for() -> None:
+    # The designer's: a thought is what the agent now knows about itself, not a record of acts.
+    from agent import self_module
+    from agent.prompts import system_prompt
+    assert (self_module.PROMPT, self_module.SHORT_PROMPT) == ("self_v21", "self_v20")
+    for name in (self_module.PROMPT, self_module.SHORT_PROMPT):
+        text = system_prompt(name)
+        assert "A thought is for what the agent now knows about itself" in text
+        assert "An event is evidence for a thought, not the thought" in text
+        assert "from what the trace shows it did" not in text
+        assert "You have no given voice. Work out your own, and use it." in text  # its voice stays its own
