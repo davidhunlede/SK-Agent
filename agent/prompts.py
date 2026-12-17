@@ -839,6 +839,17 @@ PROMPTS.update({"self_v17": SELF_PROMPTS["self_v17"], "perception_v16": SPECIALI
 _FORMAT_OF["perception_v16"] = _FORMAT_OF["perception_v15"]
 
 
+# The designer's: action sees the note it corrects (the latest only), not just perception's summary.
+SPECIALISTS["action_v20"] = SPECIALISTS["action_v19"] + (
+    ' The writer\'s entry in "effectors" carries the note as it stands ("current_note": its event id and both '
+    'sections in full, or null before the first). To correct it, start from it: keep what you still find true, '
+    "change or add only what you no longer do or have learned since, and leave a section out to keep it as it is. "
+    "Write only when something in it needs correcting.")
+BARE = BARE | {"action_v20"}
+PROMPTS["action_v20"] = SPECIALISTS["action_v20"]
+_FORMAT_OF["action_v20"] = _FORMAT_OF["action_v19"]
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

@@ -144,6 +144,22 @@ def test_the_never_allowed_list_names_the_writer_as_the_one_exception() -> None:
 
 
 def test_action_and_perception_are_told_of_the_writer() -> None:
-    assert ACTION.prompt == "action_v19" and PERCEPTION.prompt == "perception_v16"
+    assert ACTION.prompt == "action_v20" and PERCEPTION.prompt == "perception_v16"
     assert "write_note" in system_prompt("action_v19")
     assert '"writer"' in system_prompt("perception_v15")
+
+
+def test_action_sees_the_note_it_corrects(h: Harness) -> None:
+    offer = lambda: {e["verb"]: e for e in h.loop.body.action_input()["effectors"]}["write_note"]  # noqa: E731
+    assert offer()["current_note"] is None
+    h.ticks(1)
+    h.actions[:] = [write("first about me", "first about the world")]
+    h.ticks(1)
+    note = h.of("note")[-1]
+    assert offer()["current_note"] == {"event": note["id"], "self": "first about me",
+                                       "world": "first about the world"}
+    h.ticks(1)
+    own = [e for e in h.of("specialist_input") if e["payload"]["specialist"] == "action"][-1]["payload"]["own"]
+    writer = {e["verb"]: e for e in own["effectors"]}["write_note"]
+    assert writer["current_note"]["self"] == "first about me"  # the latest note, in full, in action's input
+    assert "start from it" in system_prompt("action_v20")

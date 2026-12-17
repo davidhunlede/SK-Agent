@@ -662,6 +662,10 @@ class Body:
         return None if e is None else {"event": e["id"], "tick": e["tick"],
                                        "self": e["payload"]["self"], "world": e["payload"]["world"]}
 
+    def _current_note(self) -> dict[str, Any] | None:
+        note = self.note()
+        return None if note is None else {"event": note["event"], "self": note["self"], "world": note["world"]}
+
     def _sense_writer(self, params: dict[str, Any], tick: int) -> dict[str, Any] | None:
         note = self.note()
         if note is None:  # nothing to read back yet; action is offered the writer all the same
@@ -923,6 +927,8 @@ class Body:
                               **({"args": {"self": f"about itself, up to {config.WRITER_MAX_CHARS} characters",
                                            "world": f"about the world, up to {config.WRITER_MAX_CHARS} characters"}}
                                  if part == "writer" else {}),
+                              # the designer's: action sees the note it corrects, the latest only
+                              **({"current_note": self._current_note()} if part == "writer" else {}),
                               **({"domains": params["domains"]} if part == "web_read" else {}),
                               **({"folder": params["folder"]} if part == "folder_read" else {})})
         fired = {e["payload"]["alarm"] for e in self._events("alarm_set", "alarm_fired")
