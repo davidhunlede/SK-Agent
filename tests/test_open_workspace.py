@@ -141,3 +141,14 @@ def test_the_modelers_job_follows_the_membrane() -> None:
     assert ("whether the body is improving, whether its capacity to interact with the world is growing, and "
             "whether its understanding of itself is expanding") in text
     assert "internal processes" not in text and "exactness" not in text
+
+
+def test_morphologys_job_follows_the_membrane() -> None:
+    """The designer's: morphology designs the body to keep it improving, its reach into the world
+    growing and its understanding of itself expanding, and says which each proposal serves."""
+    from agent.prompts import system_prompt
+    from agent.specialists import MORPHOLOGY
+    text = system_prompt(MORPHOLOGY.prompt)
+    assert "You design the body so that it keeps improving" in text
+    assert "Say in each reason which of the three it serves" in text
+    assert "to prune, to tune, to grow or to invent" in text

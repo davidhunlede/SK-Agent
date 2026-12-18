@@ -1138,6 +1138,20 @@ MODELER["modeler_v7"] = PROMPTS["modeler_v7"] = _swap(MODELER["modeler_v6"], [
 ])
 
 
+# The designer's: morphology's job follows the new membrane, like the central modeler's.
+SPECIALISTS["morphology_v20"] = PROMPTS["morphology_v20"] = _swap(SPECIALISTS["morphology_v19"], [
+    ('You are the specialist "morphology". You design the body.',
+     'You are the specialist "morphology". You design the body so that it keeps improving: so that its capacity '
+     "to interact with the world grows and its understanding of itself expands."),
+    ("Propose what you judge the body needs under that condition: to prune, to tune, or to grow.",
+     "Propose what you judge the body needs under that condition: to prune, to tune, to grow or to invent. Say in "
+     "each reason which of the three it serves: the body improving, its capacity to interact with the world "
+     "growing, or its understanding of itself expanding."),
+])
+BARE = BARE | {"morphology_v20"}
+_FORMAT_OF["morphology_v20"] = _FORMAT_OF["morphology_v19"]
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:
