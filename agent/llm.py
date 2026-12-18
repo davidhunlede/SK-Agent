@@ -13,7 +13,6 @@ import copy
 import hashlib
 import json
 import re
-import sys
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -502,10 +501,6 @@ class Pacer:
                 waited += delay
 
 
-# Statuses that mean Google's servers are busy or failing, not a usage limit (429).
-OVERLOAD_CODES = frozenset({500, 502, 503, 504})
-
-
 class Overloaded(LLMError):
     """The provider's model was too busy to answer, after retries. The agent pauses."""
 
@@ -580,7 +575,6 @@ class GeminiLLM:
         if settings.thinking is not None:
             generation["thinking_level"] = settings.thinking
         refused_wait = 0.0  # seconds waited after Google refused this call for its limit
-        overload_wait = 0.0  # seconds waited after Google was overloaded or failing (the designer's)
         while True:
             await self.pacer.wait(config.GEMINI_CALLS_PER_MINUTE)
             start = time.monotonic()
@@ -596,19 +590,8 @@ class GeminiLLM:
                 )
                 break
             except Exception as exc:
-                status = getattr(exc, "status_code", None)
-                if status in OVERLOAD_CODES and overload_wait < config.GEMINI_OVERLOAD_WAIT_SECONDS:
-                    # Still overloaded after the client's own tries: wait and try again.
-                    delay = min(config.GEMINI_OVERLOAD_RETRY_SECONDS,
-                                config.GEMINI_OVERLOAD_WAIT_SECONDS - overload_wait)
-                    print(f"Gemini: {settings.model} is busy (HTTP {status}); trying again in {delay:.0f} s "
-                          f"({overload_wait:.0f} of {config.GEMINI_OVERLOAD_WAIT_SECONDS:.0f} s waited).",
-                          file=sys.stderr, flush=True)
-                    await self.pacer.sleep(delay)
-                    overload_wait += delay
-                    continue
-                if status != 429:
-                    failure = self._failed(exc, settings, overload_wait)
+                if getattr(exc, "status_code", None) != 429:
+                    failure = self._failed(exc, settings)
                     if failure is exc:
                         raise
                     raise failure from exc
@@ -629,13 +612,11 @@ class GeminiLLM:
         return self._result(role, schema, response, start)
 
     @staticmethod
-    def _failed(exc: Exception, settings: GeminiRole, waited: float = 0.0) -> Exception:
+    def _failed(exc: Exception, settings: GeminiRole) -> Exception:
         if getattr(exc, "status_code", None) == 503:
-            after = f"{config.GEMINI_ATTEMPTS} tries" + (
-                f" and {waited / 60:.0f} minutes of waiting" if waited >= 60 else
-                f" and {waited:.0f} seconds of waiting" if waited else "")
-            return Overloaded(f"Google says {settings.model} is overloaded right now, even after {after}. "
-                              "This is usually temporary")
+            return Overloaded(
+                f"Google says {settings.model} is overloaded right now, even after "
+                f"{config.GEMINI_ATTEMPTS} tries. This is usually temporary")
         return exc
 
     @staticmethod

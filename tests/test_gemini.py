@@ -71,7 +71,6 @@ def no_real_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
     """These tests run many calls at once; pacing is tested on its own, on a virtual clock."""
     monkeypatch.setattr(config, "GEMINI_CALLS_PER_MINUTE", None)
     monkeypatch.setattr(config, "GEMINI_RATE_WAIT_SECONDS", 0.0)
-    monkeypatch.setattr(config, "GEMINI_OVERLOAD_WAIT_SECONDS", 0.0)
 
 
 class VirtualTime:
@@ -318,47 +317,3 @@ def test_on_gemini_the_daily_budget_is_its_own(tmp_path: Path, monkeypatch: pyte
     monkeypatch.setattr(entry, "amain", fake_amain)
     assert main(["--models", "gemini", "--data", str(tmp_path / "data")]) == 0
     assert seen["max"] == config.GEMINI_MAX_TOKENS_PER_DAY > config.MAX_TOKENS_PER_DAY
-
-
-class OverloadedFirst(FakeGemini):
-    """Google overloaded for the first few calls, then answering."""
-
-    def __init__(self, busy: int) -> None:
-        super().__init__()
-        self.busy = busy
-
-    def __call__(self, request: httpx.Request) -> httpx.Response:
-        if self.busy:
-            self.busy -= 1
-            self.requests.append({"body": json.loads(request.content)})
-            return httpx.Response(503, json={"error": {"code": 503, "status": "UNAVAILABLE", "message": "overloaded"}})
-        return super().__call__(request)
-
-
-async def test_an_overload_is_waited_out_before_the_agent_pauses(monkeypatch: pytest.MonkeyPatch, capsys) -> None:
-    """The designer's: after the client's own tries, keep trying every 30 s for up to 5 minutes."""
-    monkeypatch.setattr(config, "GEMINI_OVERLOAD_WAIT_SECONDS", 300.0)
-    api, vt = OverloadedFirst(busy=3), VirtualTime()
-    llm = GeminiLLM(client=client_for(api))
-    llm.pacer = Pacer(vt.clock, vt.sleep)
-    res = await llm.call("regulator", "regulator_v2", {"bids": [], "report": None}, RegulatorOut)
-    assert isinstance(res.output, RegulatorOut) and len(api.requests) == 4
-    assert vt.slept == [config.GEMINI_OVERLOAD_RETRY_SECONDS] * 3
-    assert "is busy (HTTP 503); trying again in 30 s" in capsys.readouterr().err
-
-
-async def test_an_overload_that_lasts_still_pauses_and_says_how_long_it_waited(
-        monkeypatch: pytest.MonkeyPatch) -> None:
-    from agent.llm import Overloaded
-    monkeypatch.setattr(config, "GEMINI_OVERLOAD_WAIT_SECONDS", 300.0)
-    vt = VirtualTime()
-    llm = GeminiLLM(client=client_for(FakeGemini(code=503)))
-    llm.pacer = Pacer(vt.clock, vt.sleep)
-    with pytest.raises(Overloaded, match="5 minutes of waiting"):
-        await llm.call("regulator", "regulator_v2", {"bids": []}, RegulatorOut)
-    assert sum(vt.slept) == 300.0
-
-
-def test_a_usage_limit_is_not_waited_out_as_an_overload() -> None:
-    from agent.llm import OVERLOAD_CODES
-    assert 429 not in OVERLOAD_CODES and 503 in OVERLOAD_CODES

@@ -243,13 +243,6 @@ GEMINI_MODELER_THINKING: str | None = GEMINI_MONITOR_THINKING
 GEMINI_TIMEOUT_SECONDS = 90.0
 # Tries per call when Google's servers are overloaded or failing (with backoff).
 GEMINI_ATTEMPTS = 4
-# The designer's: when Google is still overloaded or failing after those tries, keep
-# trying every GEMINI_OVERLOAD_RETRY_SECONDS, for at most GEMINI_OVERLOAD_WAIT_SECONDS,
-# before the agent pauses. Each wait is printed in the terminal. A wait inside a tick
-# that runs past WATCHDOG_SECONDS trips the watchdog: that tick's acts are not carried
-# out, and the next complete tick turns the effectors back on. 0: pause at once, as before.
-GEMINI_OVERLOAD_RETRY_SECONDS = 30.0
-GEMINI_OVERLOAD_WAIT_SECONDS = 300.0
 # Pacing: at most this many Gemini calls start in any minute; a call that would go
 # over waits (None: no pacing). Set it to your key's requests-per-minute limit,
 # which Google's AI Studio shows. A tick makes 15 calls, so at 10 a minute
