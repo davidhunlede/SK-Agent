@@ -1152,6 +1152,20 @@ BARE = BARE | {"morphology_v20"}
 _FORMAT_OF["morphology_v20"] = _FORMAT_OF["morphology_v19"]
 
 
+# The designer's: the regulator's scoring follows the membrane, through the need and the want.
+REGULATOR["regulator_v10"] = PROMPTS["regulator_v10"] = _swap(REGULATOR["regulator_v9"], [
+    ("A bid's priority means two things, in a set proportion:",
+     'A survival membrane surrounds the agent\'s body. Its condition, given word for word in your input as '
+     '"membrane", holds every tick: the agent survives only if its body keeps improving, its capacity to interact '
+     "with the world grows and its understanding of itself expands. Your scoring serves that condition through "
+     "the need and the want: the need is its understanding of itself expanding, the want its capacity to interact "
+     "with the world growing.\n\nA bid's priority means two things, in a set proportion:"),
+    ('Your input is the bids, the self-monitor\'s current report ("report"), which may be null, and the proportion.',
+     'Your input is the bids, the self-monitor\'s current report ("report"), which may be null, the proportion and '
+     'the membrane.'),
+])
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

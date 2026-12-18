@@ -14,7 +14,7 @@ from agent import config
 from agent.llm import LLM, Usage
 from agent.schemas import RegulatorOut, Score
 
-PROMPT = "regulator_v9"
+PROMPT = "regulator_v10"  # the designer's: under the membrane
 
 
 @dataclass(frozen=True)
@@ -41,7 +41,8 @@ async def score_twice(llm: LLM, bids: list[dict[str, Any]], slot_view: dict[str,
                       world_proportion: float = config.WORLD_PROPORTION) -> tuple[Scoring, Scoring]:
     async def one(condition: str, report: dict[str, Any] | None) -> Scoring:
         res = await llm.call("regulator", PROMPT, {"bids": bids, "report": report,
-                                                   "world_proportion": world_proportion}, RegulatorOut)
+                                                   "world_proportion": world_proportion,
+                                                   "membrane": config.MEMBRANE}, RegulatorOut)
         scores, missing = _align(res.output, bids)
         return Scoring(condition, scores, missing, res.usage)
 

@@ -152,3 +152,19 @@ def test_morphologys_job_follows_the_membrane() -> None:
     assert "You design the body so that it keeps improving" in text
     assert "Say in each reason which of the three it serves" in text
     assert "to prune, to tune, to grow or to invent" in text
+
+
+def test_the_regulator_scores_need_and_want_under_the_membrane(tmp_path) -> None:
+    """The designer's: the regulator gets the membrane word for word, and is told the need is its
+    understanding of itself expanding and the want its capacity to interact with the world growing.
+    Priority still means the need and the want (invariant 7)."""
+    from agent import config
+    from agent.prompts import system_prompt
+    from agent.regulator import PROMPT, score_twice
+    text = system_prompt(PROMPT)
+    assert "the need is its understanding of itself expanding, the want its capacity to interact" in text
+    assert "A bid's priority means two things, in a set proportion" in text
+    llm = MockLLM()
+    asyncio.run(score_twice(llm, [], None))
+    regs = [c for c in llm.calls if c.role == "regulator"]
+    assert len(regs) == 2 and all(c.payload["membrane"] == config.MEMBRANE for c in regs)
