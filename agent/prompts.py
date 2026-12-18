@@ -1122,6 +1122,22 @@ MODELER["modeler_v6"] = PROMPTS["modeler_v6"] = MODELER["modeler_v5"].replace(_O
 assert MODELER["modeler_v6"] != MODELER["modeler_v5"]
 
 
+# The designer's: the central modeler's job follows the new membrane.
+MODELER["modeler_v7"] = PROMPTS["modeler_v7"] = _swap(MODELER["modeler_v6"], [
+    ("You are the central modeler. You keep the body's capacity to interact with the world and to manage its "
+     "own internal processes, and you organize its maintenance and optimization.",
+     "You are the central modeler. You keep the body improving: you organize its maintenance and optimization, "
+     "so that its capacity to interact with the world grows and its understanding of itself expands."),
+    ("realized dE per part (how admitting percepts from each part changed the monitor's report's exactness)",
+     "realized dE per part (how admitting percepts from each part changed how much the agent knows of itself)"),
+    ('Write "analysis": the body\'s capacity to interact with the world and to manage its internal processes, '
+     "as it stands, in a few claims, each citing the events it rests on; it is checked against them.",
+     'Write "analysis": how the body stands under the membrane\'s condition, in a few claims, each citing the '
+     "events it rests on: whether the body is improving, whether its capacity to interact with the world is "
+     "growing, and whether its understanding of itself is expanding; it is checked against them."),
+])
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

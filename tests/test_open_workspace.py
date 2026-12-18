@@ -129,3 +129,15 @@ def test_the_prompts_restate_the_membrane_as_config_has_it() -> None:
         text = system_prompt(name)
         assert condition in text, name
         assert "to manage its own internal processes." not in text.split("membrane surrounds the body")[1][:300], name
+
+
+def test_the_modelers_job_follows_the_membrane() -> None:
+    """The designer's: the central modeler keeps the body improving, its reach into the world
+    growing and its understanding of itself expanding, and analyses the body by those three."""
+    from agent.modeler import PROMPT
+    from agent.prompts import system_prompt
+    text = system_prompt(PROMPT)
+    assert "You keep the body improving" in text
+    assert ("whether the body is improving, whether its capacity to interact with the world is growing, and "
+            "whether its understanding of itself is expanding") in text
+    assert "internal processes" not in text and "exactness" not in text
