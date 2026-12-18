@@ -48,10 +48,11 @@ def test_with_most_of_the_budget_left_nothing_changes(tmp_path: Path) -> None:
     bm.close()
 
 
-def test_as_the_budget_runs_down_it_thinks_less_by_itself_through_the_gate(tmp_path: Path) -> None:
-    """A tiny budget: after tick 1 most of it is gone. Tick 1 can't act (effectors are off
-    after a start); from tick 2 the processor sets the lowest step, and the specialists use
-    it from tick 3."""
+def test_as_the_budget_runs_down_it_thinks_less_by_itself_through_the_gate(tmp_path: Path, monkeypatch) -> None:
+    """A tiny budget: after tick 1 most of it is gone. Tick 1 can't act (effectors off on the
+    first tick, as with the designer's switch off); from tick 2 the processor sets the lowest
+    step, and the specialists use it from tick 3."""
+    monkeypatch.setattr(config, "EFFECTORS_ON_AFTER_CLEAN_STOP", False)
     bm, llm, loop = run(tmp_path, budget=1_000, n=3)
     sets = processor_events(bm)
     assert sets and sets[0]["tick"] == 2 and sets[0]["payload"]["level"] == "minimal"

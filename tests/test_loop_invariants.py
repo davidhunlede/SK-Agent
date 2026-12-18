@@ -249,10 +249,7 @@ def test_effectors_act_only_on_admitted_bids_with_that_ticks_token(run):
         assert set(token["bids"]) == (set(admitted) & utterances) | processor  # the processor by its own rule
         for e in run.of(t, "effector"):
             assert e["payload"]["bid_id"] in token["bids"]
-            if t == 1:
-                assert e["payload"]["reason"] == "effectors_disabled"
-            else:
-                assert e["payload"]["allowed"]
+            assert e["payload"]["allowed"]  # a new bookmark: on from the first tick (the designer's)
     spoken = sum(1 for e in run.events if e["type"] == "effector" and e["payload"]["allowed"]
                  and e["payload"]["verb"] == "say")
     assert spoken == len(run.said.calls) > 0

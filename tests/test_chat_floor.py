@@ -94,6 +94,7 @@ async def test_guests_are_lifted_too(data_dir: Path) -> None:
 
 
 async def test_at_most_one_percept_and_one_reply_are_lifted(data_dir: Path, monkeypatch) -> None:
+    monkeypatch.setattr(config, "EFFECTORS_ON_AFTER_CLEAN_STOP", False)  # written for a first tick that acts nothing
     monkeypatch.setattr(config, "K", 3)  # the floor matters only where there is a bottleneck
     runner, hub, cmd = runner_with(data_dir, **{
         "specialist:perception": doubled(mock_perception), "specialist:action": doubled(mock_action)})

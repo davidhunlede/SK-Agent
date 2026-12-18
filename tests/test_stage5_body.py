@@ -155,15 +155,13 @@ def test_perception_runs_only_with_something_sensed_and_action_always_has_speech
 
 def test_design_bids_reach_the_builder_only_through_the_gate_with_the_token(h: Harness) -> None:
     h.designs[:] = [design("grow", "self_meter")]
-    h.ticks(1)  # the first tick of a run can't act
-    assert list(h.parts) == BORN
+    h.ticks(1)  # a new bookmark: effectors are on from the first tick (the designer's)
     effector = h.of("effector")[-1]["payload"]
-    assert effector["verb"] == "grow" and effector["allowed"] is False and effector["reason"] == "effectors_disabled"
-    h.designs[:] = [design("grow", "self_meter")]
-    h.ticks(1)
-    token = [e for e in h.of("token") if e["tick"] == 2][0]["payload"]
+    assert effector["verb"] == "grow" and effector["allowed"] is True
+    token = [e for e in h.of("token") if e["tick"] == 1][0]["payload"]
     request = h.of("body_request")[-1]["payload"]
-    assert request["bid_id"] in token["bids"]
+    assert request["bid_id"] in token["bids"] and effector["bid_id"] == request["bid_id"]
+    assert "self_meter" in h.parts
 
 
 def test_outward_parts_wait_for_approval(h: Harness) -> None:

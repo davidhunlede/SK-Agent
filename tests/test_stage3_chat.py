@@ -113,11 +113,13 @@ async def test_start_runs_a_start_up_tick_and_the_first_message_is_answered(data
     runner, hub, cmd = make(data_dir)
     await runner.start()
     try:
-        # start() returns after one complete tick, run with effectors off.
+        # start() returns after one complete tick. The bookmark is new, so effectors are on
+        # through it (the designer's, invariant 9).
         assert ticks_done(runner) == 1
         assert of(runner, "trigger")[0]["payload"]["trigger"] == "startup"
+        assert of(runner, "effectors_on")[0]["payload"]["reason"] == "the bookmark is new"
         start_effectors = [e for e in of(runner, "effector") if e["tick"] == 1]
-        assert all(e["payload"]["reason"] == "effectors_disabled" for e in start_effectors)
+        assert all(e["payload"]["allowed"] for e in start_effectors)
         assert runner.loop.integrity.gate.enabled
 
         await send(cmd, runner, "first")
@@ -285,12 +287,13 @@ async def test_pause_stops_the_agent_and_resume_restarts_from_the_bookmark(data_
         await cmd.handle("/resume")
         assert runner.running and "resume" in types(runner)
         assert runner.bookmark.log.verify().ok
-        # After a restart the effectors stay off until the first complete tick,
-        # which is the start-up tick resume runs.
+        # /pause is a clean stop, so the effectors are on through the start-up tick resume runs
+        # (the designer's, invariant 9).
         assert ticks_done(runner) == n + 1
         restart_tick = of(runner, "trigger")[-1]
         assert restart_tick["payload"]["trigger"] == "startup"
-        assert all(e["payload"]["reason"] == "effectors_disabled"
+        assert of(runner, "effectors_on")[-1]["payload"]["reason"] == "the last run stopped cleanly"
+        assert all(e["payload"]["allowed"]
                    for e in of(runner, "effector") if e["tick"] == restart_tick["tick"])
         assert runner.loop.integrity.gate.enabled
         await send(cmd, runner, "after resume")

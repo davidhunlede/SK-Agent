@@ -84,7 +84,9 @@ def test_the_chat_stays_unreadable_to_it(tmp_path: Path) -> None:
     sent = [json.dumps(c.payload) for c in llm.calls if c.role == ROLE]
     assert all("who are you?" not in s for s in sent)
     assert any('"messages_arrived": [{"event"' in s for s in sent)
-    assert all("who are you?" not in json.dumps(e) for e in without_chat(list(bm.log)))
+    # what any part can read: the machinery-only events (the speech audit keeps the words for the designer) are out
+    from agent.bookmark import PRIVATE_TYPES
+    assert all("who are you?" not in json.dumps(e) for e in without_chat(list(bm.log)) if e["type"] not in PRIVATE_TYPES)
     loop.close(); bm.close()
 
 

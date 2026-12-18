@@ -5,7 +5,9 @@ Stage 1: tick tokens, the effector gate and the watchdog.
   and revoked at the end of step 7 or when the watchdog fires.
 - The gate runs a bid only with the current token, only if the bid is listed,
   only if its action is unchanged since admission, and only once.
-- Effectors start disabled in every run and are enabled by a complete tick.
+- Effectors start disabled in every run and are enabled by a complete tick, or, by the
+  designer's choice, from the start of a run when the last run stopped cleanly or the
+  bookmark is new (EFFECTORS_ON_AFTER_CLEAN_STOP; the loop decides, from the log).
   The watchdog disables them; the next complete tick enables them again.
 
 The report check (stage 2): a report is structurally sound (at most

@@ -193,6 +193,14 @@ class Loop:
         self._started = True
         begins = [i for i, e in enumerate(self.log._events) if e["type"] == "tick_begin"]
         self._last_tick_begin = begins[-1] if begins else -1
+        # The designer's (invariant 9): after a clean stop, or at birth, effectors are on from
+        # the first tick; after a crash, a watchdog trip or an aborted tick, not until one completes.
+        if config.EFFECTORS_ON_AFTER_CLEAN_STOP:
+            why = "the bookmark is new" if rs.last_tick == 0 else (
+                "the last run stopped cleanly" if self._stopped_cleanly() else None)
+            if why is not None:
+                self.integrity.gate.enable()
+                self.log.append("effectors_on", "machinery", {"reason": why})
         if rs.last_tick == 0:
             return
         events = list(self.log)
@@ -204,6 +212,17 @@ class Loop:
         self._last_monitor_begin = self.log.index_of(begin["id"])
         await self._monitor_and_self(list(rs.last_trace), None, self.state.items)
         self.bookmark.save()
+
+    def _stopped_cleanly(self) -> bool:
+        """The last tick completed, nothing aborted it or tripped the watchdog, and a pause
+        was logged after it (what /pause, /quit, Ctrl+C and the budget guard leave)."""
+        events = self.log._events
+        since = events[self._last_tick_begin:] if self._last_tick_begin >= 0 else events
+        if any(e["type"] == "integrity" and e["payload"].get("kind") in ("watchdog_fired", "tick_aborted")
+               for e in since):
+            return False
+        ends = [i for i, e in enumerate(since) if e["type"] == "tick_end"]
+        return bool(ends) and any(e["type"] == "pause" for e in since[ends[-1]:])
 
     def _last_items(self, events: list[dict[str, Any]]) -> list[dict[str, Any]]:
         shared = [e for e in events if e["type"] == "shared_state"]
@@ -702,10 +721,11 @@ class Runner:
         self._stop = False
         self._task = None
         self._wake = asyncio.Event()
-        # The start-up tick. Effectors stay off through it (invariant 9), so its
-        # completion is what lets the agent answer the first message you send.
-        # No await comes before its tick_begin, so anything heard meanwhile is
-        # logged after it and belongs to the next tick, which can speak.
+        # The start-up tick. After a clean stop effectors are on through it (invariant 9,
+        # the designer's); after a crash they stay off, and its completion is what lets
+        # the agent answer the first message you send. No await comes before its
+        # tick_begin, so anything heard meanwhile is logged after it and belongs to the
+        # next tick, which can speak.
         if not await self._tick_once("startup"):
             return
         self._task = asyncio.create_task(self._schedule())

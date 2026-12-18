@@ -77,7 +77,8 @@ def test_the_modelers_decision_is_built_before_the_reply_is_spoken(tmp_path) -> 
     loop = Loop(bm, llm, specialists=(ACTION, dataclasses.replace(MORPHOLOGY, every=1)))
     loop.integrity.gate.register("say", lambda args: "said")
     asyncio.run(loop.run_ticks(2))
-    steps = [e["type"] if e["type"] != "effector" else e["payload"]["verb"] for e in bm.log if e["tick"] == 2]
+    # a new bookmark: effectors are on from the first tick (the designer's), so tick 1 grows
+    steps = [e["type"] if e["type"] != "effector" else e["payload"]["verb"] for e in bm.log if e["tick"] == 1]
     assert steps.index("modeler") < steps.index("token") < steps.index("grow") < steps.index("body") < steps.index("say")
     loop.close()
     bm.close()

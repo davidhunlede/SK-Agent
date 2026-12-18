@@ -61,6 +61,11 @@ INTEGRITY_MODE: Literal["enforce", "audit"] = "enforce"
 BLIND_SELF = False
 # 180 by the designer's choice (was 120): a tick on Gemini's free tier can run longer.
 WATCHDOG_SECONDS = 180.0
+# The designer's (invariant 9): effectors are on from the first tick of a run when the last
+# run stopped cleanly (/pause, /quit, Ctrl+C, a budget pause) or the bookmark is new. After a
+# crash, a watchdog trip or an aborted tick they stay off until a tick completes. False: off
+# on the first tick after every start, as before.
+EFFECTORS_ON_AFTER_CLEAN_STOP = True
 
 # --- The process ---
 IDLE_TICK_SECONDS = 300
