@@ -53,6 +53,12 @@ WORLD_PROPORTION_MAX = 4.0
 
 # --- Integrity ---
 INTEGRITY_MODE: Literal["enforce", "audit"] = "enforce"
+# The designer's control run for whether the agent develops knowledge inward (DESIGN.md):
+# with True, the self module is blind: it gets no trace, no process and no signs of
+# learning, only the need and want and the body's changes (its plan). If the need
+# grows as much blind as sighted, the knowledge comes from the model's priors.
+# Set by `python -m agent --blind` on a copy of data/ and world/.
+BLIND_SELF = False
 # 180 by the designer's choice (was 120): a tick on Gemini's free tier can run longer.
 WATCHDOG_SECONDS = 180.0
 

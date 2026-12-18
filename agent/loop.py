@@ -139,6 +139,7 @@ class Loop:
         specialists: Iterable[Specialist] = STAGE_5,
         k: int | None | str = "config",
         integrity_mode: str | None = None,
+        blind: bool | None = None,
         watchdog_seconds: float | None = None,
         world_dir: Path | str | None = None,
         notify: Any = None,
@@ -151,6 +152,7 @@ class Loop:
         self.specialists = tuple(specialists)
         self.k = config.K if k == "config" else k  # read when built, so a test can set config.K
         self.mode = integrity_mode or config.INTEGRITY_MODE
+        self.blind = config.BLIND_SELF if blind is None else blind  # the control run (DESIGN.md)
         self.integrity = Integrity(bookmark, watchdog_seconds)
         self.state = SharedState()
         self._plan: tuple[str | None, tuple[dict[str, Any], ...]] = (None, ())  # the awareness module's latest
@@ -522,10 +524,17 @@ class Loop:
         the same trace (its live view) and concludes. The report is verified (enforced
         or audited per INTEGRITY_MODE); the thoughts are audited, never blocked."""
         trace = shortened(without_chat(trace))
-        seen = self_view(trace)
-        record = process(self.log)  # the supermodule's own latest runs: this tick's plan and judgment
-        signs = learning(self.log)  # the designer's: signs of its learning
-        calls = [write_report(self.llm, trace, self._past_reports()), conclude(self.llm, trace, record, signs)]
+        if self.blind:
+            # The control run (the designer's): the self module sees none of the trace, its
+            # process or the signs of its learning, only the body's changes (its plan).
+            given = [component_view(e) for e in self.log._events if e["type"] == "body"]
+            seen, record, signs = self_view(given), None, None
+        else:
+            given = trace
+            seen = self_view(trace)
+            record = process(self.log)  # the supermodule's own latest runs: this tick's plan and judgment
+            signs = learning(self.log)  # the designer's: signs of its learning
+        calls = [write_report(self.llm, trace, self._past_reports()), conclude(self.llm, given, record, signs)]
         if note is not None:
             calls.append(knowledge.measure(self.log, self.llm, note, t))
         res, sres, *measured = await asyncio.gather(*calls)
@@ -537,7 +546,7 @@ class Loop:
         check, thoughts = await asyncio.gather(
             check_and_log_report(self.log, self.llm, res.output, t, self.mode),
             audit_and_log(self.log, self.llm, sres.output, seen, t,
-                          process_events(record) | learning_events(signs)))
+                          frozenset() if self.blind else process_events(record) | learning_events(signs)))
         if check.usage:
             self._usage("verifier", check.usage, t)
         if thoughts.usage:
@@ -638,6 +647,7 @@ class Runner:
         max_ticks_per_hour: int | None = None,
         max_tokens_per_day: int | None = None,
         integrity_mode: str | None = None,
+        blind: bool | None = None,
         watchdog_seconds: float | None = None,
         world_dir: Path | str | None = None,
         poll_seconds: float = 5.0,
@@ -652,6 +662,7 @@ class Runner:
         self.max_ticks_per_hour = max_ticks_per_hour or config.MAX_TICKS_PER_HOUR
         self.max_tokens_per_day = max_tokens_per_day or config.MAX_TOKENS_PER_DAY
         self.integrity_mode = integrity_mode
+        self.blind = config.BLIND_SELF if blind is None else blind
         self.watchdog_seconds = watchdog_seconds
         self.bookmark: Bookmark | None = None
         self.loop: Loop | None = None
@@ -670,12 +681,13 @@ class Runner:
         if self.bookmark is None:
             self.bookmark = Bookmark(self.data_dir)
         self.loop = Loop(self.bookmark, self.llm, specialists=self.specialists,
-                         integrity_mode=self.integrity_mode, watchdog_seconds=self.watchdog_seconds,
+                         integrity_mode=self.integrity_mode, blind=self.blind, watchdog_seconds=self.watchdog_seconds,
                          world_dir=self.world_dir, notify=lambda text: self.chat.post("machinery", text),
                          max_tokens_per_day=self.max_tokens_per_day, max_ticks_per_hour=self.max_ticks_per_hour)
         self.loop.integrity.gate.register("say", self._say)
         self.bookmark.log.append("models", "machinery", {
-            **describe_models(self.llm), "integrity_mode": self.integrity_mode or config.INTEGRITY_MODE})
+            **describe_models(self.llm), "integrity_mode": self.integrity_mode or config.INTEGRITY_MODE,
+            "blind_self": self.blind})
         try:
             # After a pause the monitor rebuilds the report here: a model call that can fail.
             await self.loop.start()

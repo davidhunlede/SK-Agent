@@ -61,7 +61,7 @@ By my choice the chat is unreadable to the agent: no part rereads the conversati
 
 ## Integrity checks on the report
 
-Every claim must cite at least one existing event. The verifier model checks each claim against its cited events. If any claim is unsupported, the whole report is rejected and replaced by a one-line integrity notice, which is logged and appears in the reserved slot on the next tick. Keep a setting `INTEGRITY_MODE = "enforce" | "audit"` for the control experiment in DESIGN.md. Default: `enforce`.
+Every claim must cite at least one existing event. The verifier model checks each claim against its cited events. If any claim is unsupported, the whole report is rejected and replaced by a one-line integrity notice, which is logged and appears in the reserved slot on the next tick. Keep a setting `INTEGRITY_MODE = "enforce" | "audit"` for the old control experiment (the blind run has replaced it, DESIGN.md). Default: `enforce`.
 
 ## The need and the want, measured by amount
 
@@ -180,7 +180,7 @@ Build one stage at a time. Finish each with its tests passing, show me a short d
 4. **Real models.** Switch `llm.py` to the API with the budget guard on. First real conversation.
 5. **Grown body.** `body.py` with the palette and builder, `perception`, `action` and `morphology`, approvals, wishes, the body commands. Tests: never-allowed parts are refused even if approved, outward parts wait for approval, the plan survives a restart, the rate limit holds, `chat` can't be pruned (since replaced: the born parts can't be pruned or tuned) (as first built, also that outbox contents were skipped by `memory`, since removed).
 6. **Learning.** Specialist weights from realized dE, persisted in the bookmark.
-7. **Observation.** The scenarios and the control run in DESIGN.md, an audit report, and a plot of `E_t`, `dE` and body changes over time (a static HTML file is fine). Built as `python -m agent.observe [data ...] [--out observation.html]`, which reads the log read-only; the control run is a copy of `data/` and `world/` started with `--integrity audit`.
+7. **Observation.** The scenarios and the control run in DESIGN.md, an audit report, and a plot of `E_t`, `dE` and body changes over time (a static HTML file is fine). Built as `python -m agent.observe [data ...] [--out observation.html]`, which reads the log read-only. By my change the experiment is whether the agent develops knowledge inward (DESIGN.md, "The experiment"): the page leads with the need's amount over time, every measure claim by claim, and the four inward scenarios (self-prediction, an unannounced change, its limits, being wrong); the control run is a copy of `data/` and `world/` started with `--blind` (`BLIND_SELF`: the self module gets no trace, process or signs of learning, only the need and want and the body's changes; logged as `blind_self` in the `models` event), compared as sighted against blind. `--integrity audit` still works but is no longer the control.
 
 ## Conventions
 

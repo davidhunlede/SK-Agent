@@ -29,7 +29,10 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
                    help="claude (default, ANTHROPIC_API_KEY) or gemini (Google's free tier, GEMINI_API_KEY)")
     p.add_argument("--integrity", choices=("enforce", "audit"), default=None,
                    help=f"report checks: enforce rejects a failing report, audit only logs it "
-                        f"(the control run in DESIGN.md; default {config.INTEGRITY_MODE})")
+                        f"(the old control run; default {config.INTEGRITY_MODE})")
+    p.add_argument("--blind", action="store_true",
+                   help="the control run in DESIGN.md: the self module gets no trace, only the need and want "
+                        "and the body's changes; run it on a copy of data/ and world/")
     return p.parse_args(argv)
 
 
@@ -59,6 +62,7 @@ async def run_web(runner: Runner, hub: ChatHub, commands: Commands, port: int) -
 async def amain(args: argparse.Namespace, llm: LLM) -> None:
     hub = ChatHub()
     runner = Runner(args.data, llm, hub, idle_seconds=args.idle, integrity_mode=args.integrity,
+                    blind=args.blind or None,
                     max_tokens_per_day=getattr(args, "max_tokens_per_day", None))
     commands = Commands(runner, hub)
     # Show the recent conversation; reading the log verifies it first.
@@ -87,6 +91,9 @@ def main(argv: list[str] | None = None) -> int:
         lock.release()
         print(exc, file=sys.stderr)
         return 4
+    if args.blind:
+        print("Control run: the self module is blind (no trace, only the need and want and the body's changes).",
+              flush=True)
     if args.integrity == "audit":
         print("Integrity: audit mode (control run): reports are checked and logged, never rejected.", flush=True)
     if args.mock:
