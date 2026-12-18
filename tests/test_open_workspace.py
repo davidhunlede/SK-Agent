@@ -115,3 +115,17 @@ def test_the_monitor_is_told_to_account_for_what_the_agent_says_about_itself() -
     text = system_prompt("monitor_v5")
     assert "past_reports" in text and "quote what it said and cite the utterance" in text
     assert "no given voice" in text
+
+
+def test_the_prompts_restate_the_membrane_as_config_has_it() -> None:
+    """The designer's membrane is given word for word in the input; the live prompts that
+    restate its condition say the same."""
+    from agent import config
+    from agent.modeler import PROMPT
+    from agent.prompts import system_prompt
+    from agent.specialists import MORPHOLOGY
+    condition = "survives only if " + config.MEMBRANE.split("survives only if ", 1)[1]
+    for name in (PROMPT, MORPHOLOGY.prompt):
+        text = system_prompt(name)
+        assert condition in text, name
+        assert "to manage its own internal processes." not in text.split("membrane surrounds the body")[1][:300], name

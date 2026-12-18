@@ -128,9 +128,10 @@ CONSCIOUSNESS_MAX_CLAIMS = 4  # the orientation's claims; more are dropped and l
 # It is not measured and stops nothing; it is said, in these words, to the parts that
 # shape the body (morphology and the central modeler), and the machinery holds the born
 # architecture's integrity (no born part can be pruned or tuned).
-MEMBRANE = ("The agent's survival is conditioned on its body: it survives only while its body keeps, "
-            "and keeps improving, its capacity to interact with the world and to manage its own "
-            "internal processes.")
+# The designer's words (was: "...it survives only while its body keeps, and keeps improving,
+# its capacity to interact with the world and to manage its own internal processes.").
+MEMBRANE = ("The agent's survival is conditioned on its body: it survives only if its body keeps improving, "
+            "its capacity to interact with the world grows and its understanding of itself expands")
 # The consciousness module's condition (the designer's): a constant condition on the whole
 # body to act in the agent's interest, so that it is proactive towards its need and its want.
 # Like the membrane it is not measured and stops nothing; it is held by the consciousness

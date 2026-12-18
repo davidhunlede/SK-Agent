@@ -1108,6 +1108,20 @@ SPECIALISTS["morphology_v18"] = PROMPTS["morphology_v18"] = SPECIALISTS["morphol
     "how admitting percepts from each part changed how much the agent knows of itself, summed")
 assert "how much the agent knows of itself, summed" in SPECIALISTS["morphology_v18"]
 
+# The designer's new membrane: the prompts that restate it say the new words (config.MEMBRANE).
+_OLD_CONDITION = ("the agent survives only while its body keeps, and keeps improving, its capacity to "
+                  "interact with the world and to manage its own internal processes.")
+_NEW_CONDITION = ("the agent survives only if its body keeps improving, its capacity to interact with the world "
+                  "grows and its understanding of itself expands.")
+SPECIALISTS["morphology_v19"] = PROMPTS["morphology_v19"] = SPECIALISTS["morphology_v18"].replace(
+    _OLD_CONDITION, _NEW_CONDITION)
+assert SPECIALISTS["morphology_v19"] != SPECIALISTS["morphology_v18"]
+BARE = BARE | {"morphology_v19"}
+_FORMAT_OF["morphology_v19"] = _FORMAT_OF["morphology_v18"]
+MODELER["modeler_v6"] = PROMPTS["modeler_v6"] = MODELER["modeler_v5"].replace(_OLD_CONDITION, _NEW_CONDITION)
+assert MODELER["modeler_v6"] != MODELER["modeler_v5"]
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:
