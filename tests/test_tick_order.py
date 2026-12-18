@@ -40,12 +40,12 @@ def test_designs_first_then_actions_then_speech(tmp_path: Path) -> None:
     loop.close(); bm.close()
 
 
-def test_the_self_module_gives_exactly_four_thoughts(tmp_path: Path) -> None:
+def test_the_self_module_gives_exactly_seven_thoughts(tmp_path: Path) -> None:
     bm = Bookmark(tmp_path / "data")
     loop = Loop(bm, MockLLM())
     asyncio.run(loop.run_ticks(3))
     thoughts = [e["payload"]["thoughts"] for e in bm.log if e["type"] == "self_thoughts"]
-    assert thoughts and all(len(t) == config.SELF_THOUGHTS == 4 for t in thoughts)
+    assert thoughts and all(len(t) == config.SELF_THOUGHTS == 7 for t in thoughts)
     audits = [e["payload"] for e in bm.log if e["type"] == "audit" and e["payload"]["kind"] == "self"]
     assert all(not a["problems"] for a in audits)
     loop.close(); bm.close()
@@ -59,6 +59,6 @@ def test_fewer_thoughts_are_logged_never_blocked(tmp_path: Path) -> None:
     loop = Loop(bm, MockLLM(overrides={"self": one}))
     asyncio.run(loop.run_ticks(2))
     audits = [e["payload"] for e in bm.log if e["type"] == "audit" and e["payload"]["kind"] == "self"]
-    assert audits and all("fewer than 4" in " ".join(a["problems"]) for a in audits)
+    assert audits and all("fewer than 7" in " ".join(a["problems"]) for a in audits)
     assert len(loop.state.thoughts) == 1  # still passed on to speech
     loop.close(); bm.close()

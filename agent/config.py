@@ -79,7 +79,7 @@ SHORT_TRACE = True
 # reading, at the same moment, never the report, and concludes about itself in a few
 # thoughts. They sit in a slot of their own; only speech receives them; the monitor
 # sees them in the next trace. Audited, never blocked. No past thoughts are kept.
-SELF_THOUGHTS = 4  # exactly this many each tick (the designer's choice); fewer or more is logged
+SELF_THOUGHTS = 7  # exactly this many each tick (the designer's choice, 4 before); fewer or more is logged
 # The utterance audit checks claims about the world against the agent's input:
 # the most recent world events up to the reply (its knowledge of the world).
 AUDIT_WORLD_EVENTS = 40
@@ -141,6 +141,11 @@ INVENTION = True
 # are cut. A reply to a message heard this tick that is cut to nothing says the notice instead.
 # False: what it says is audited after it is said, never blocked, as before.
 SPEECH_FILTER = True
+# The designer's: web_read is compulsory every tick, like answering the chat. While it is in the
+# body, action is told to propose a read_web every tick; the best one is admitted at the chat
+# floor and is always carried out (the consciousness gate never holds it). A tick where action
+# proposes none is logged as `missed_web_read`, never forced. False: an ordinary effector again.
+WEB_READ_EVERY_TICK = True
 SPEECH_FILTER_NOTICE = "(The agent's reply was cut: nothing in it could be shown to be true.)"
 INVENTED_MAX_CODE_CHARS = 8000
 INVENTED_TIMEOUT_SECONDS = 10.0  # how long a tick waits for an invented part's function

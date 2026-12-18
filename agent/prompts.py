@@ -1076,6 +1076,33 @@ that claims nothing is supported. Judge only truth, not style, tone or helpfulne
 Give one verdict for every sentence, by its number: what it is about, whether it is supported, the event ids \
 that support it ("sources") and why, in one line. Then say why overall, in one line."""
 PROMPTS["speech_filter_v1"] = SUPERMODULE["speech_filter_v1"]
+# The designer's: 7 thoughts, each what the agent now knows of itself from the information it
+# gathers, never a record of acts.
+_GATHERED = (
+    "A thought is for what the agent now knows about itself that it did not know before this tick, or knows "
+    "differently, from the information it gathers: what its senses read (the web, its folders and inbox, its "
+    "own meter, its note read back), what it hears, and the signs of its learning. Each thought says what that "
+    "information shows about the agent (what it can or cannot do, what changed in it, what it got wrong or did "
+    "not expect, how it learns) and cites the events that carry the information. An event is evidence for a "
+    "thought, not the thought: a thought that only records an act, what happened, or how an act was judged, is "
+    "not a thought about the agent. If the tick shows nothing new about the agent, say what the information "
+    "confirms or calls into question.")
+for _n, _o in (("supermodule_conclude_short_v3", "supermodule_conclude_short_v2"),
+               ("supermodule_conclude_v3", "supermodule_conclude_v2")):
+    _t = SUPERMODULE[_o]
+    _i = _t.index("A thought is for what the agent now knows")
+    _j = _t.index("calls into question.", _i) + len("calls into question.")
+    SUPERMODULE[_n] = _swap(_t[:_i] + _GATHERED + _t[_j:], [("write 4 thoughts, every tick,", "write 7 thoughts, every tick,")])
+    PROMPTS[_n] = SUPERMODULE[_n]
+
+# The designer's: web_read is compulsory every tick, like answering the chat.
+SPECIALISTS["action_v22"] = SPECIALISTS["action_v21"] + (
+    " When web_read is among your effectors, propose one read_web every tick, whatever else you propose: a "
+    "page on its approved domains that would add to what the agent knows. Like the reply to a message heard "
+    "this tick, it is always admitted and always carried out.")
+PROMPTS["action_v22"] = SPECIALISTS["action_v22"]
+BARE = BARE | {"action_v22"}
+_FORMAT_OF["action_v22"] = _FORMAT_OF["action_v21"]
 SPECIALISTS["morphology_v18"] = PROMPTS["morphology_v18"] = SPECIALISTS["morphology_v18"].replace(
     "how admitting percepts from each part changed the report's exactness, summed",
     "how admitting percepts from each part changed how much the agent knows of itself, summed")

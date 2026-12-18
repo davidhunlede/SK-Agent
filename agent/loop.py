@@ -301,6 +301,10 @@ class Loop:
             if s.name == "action" and not any(d.kind in ("action", "utterance") for d in kept):
                 log.append("passive", "machinery", {"specialist": "action", "proposed": len(out.bids),
                                                     "kept": len(kept)}, t)
+            # The designer's: a read_web every tick while web_read is in the body; logged, never forced.
+            if (s.name == "action" and config.WEB_READ_EVERY_TICK and "web_read" in self.body.parts()
+                    and not any(d.kind == "action" and getattr(d.action, "verb", None) == "read_web" for d in kept)):
+                log.append("missed_web_read", "machinery", {"specialist": "action", "kept": len(kept)}, t)
         # Observer notes enter as percepts from "observer", word for word.
         for e in arrived:
             if e["type"] == "observer_note":
@@ -393,7 +397,9 @@ class Loop:
         if conscious is not None:
             cres = await conscious
             self._usage(CONSCIOUSNESS_ROLE, cres.usage, t)
-            exempt = {r.bid["id"] for r in (ranked if bids else []) if r.floored and r.bid["kind"] == "utterance"}
+            # The chat-floor reply, and (the designer's) the floored read_web, are always carried out.
+            exempt = {r.bid["id"] for r in (ranked if bids else []) if r.floored
+                      and (r.bid["kind"] == "utterance" or (r.bid.get("action") or {}).get("verb") == "read_web")}
             cid, orientation, held = record_orientation(log, cres.output, conscious_payload, exempt, t)
             self._orientation = (cid, orientation)
 

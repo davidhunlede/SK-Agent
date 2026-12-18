@@ -249,7 +249,7 @@ def mock_self(payload: dict[str, Any]) -> dict[str, Any]:
     trace = payload["trace"]
     if not trace:
         return {"thoughts": []}
-    n = 4
+    n = config.SELF_THOUGHTS
     picks = [trace[min(len(trace) - 1, i * len(trace) // n)] for i in range(n)]
     return {"thoughts": [{"text": f"A {e['type']} came from {e['source']}.", "cites": [e["id"]]} for e in picks]}
 
