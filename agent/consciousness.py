@@ -32,9 +32,10 @@ from agent import config
 from agent.bookmark import EventLog
 from agent.llm import LLM, LLMResult
 from agent.schemas import ConsciousnessOut
-from agent.supermodule import SOURCE as SUPERMODULE, learning, learning_events, process, process_events
+from agent.supermodule import (SOURCE as SUPERMODULE, changes, changes_events, learning, learning_events, process,
+                               process_events, recent)
 
-PROMPT = "supermodule_judge_v3"  # under the survival membrane (the designer's)
+PROMPT = "supermodule_judge_v4"  # under the survival membrane (the designer's)
 ROLE = "consciousness"  # runs on the specialists' model and takes their tuning
 SOURCE = SUPERMODULE
 TYPE = "consciousness"
@@ -52,7 +53,7 @@ WANT = ("The agent's want: to know the world, and to know more of it, in proport
 
 def consciousness_input(log: EventLog, items: list[dict[str, Any]], thoughts: list[dict[str, Any]],
                         plan: list[dict[str, Any]], proposals: list[tuple[str, dict[str, Any]]],
-                        environment: dict[str, Any] | None = None) -> dict[str, Any]:
+                        environment: dict[str, Any] | None = None, tick: int | None = None) -> dict[str, Any]:
     """proposals: (bid event id, bid) for action's bids this tick, muted as the trace shows them."""
     return {
         "need": NEED,
@@ -65,6 +66,7 @@ def consciousness_input(log: EventLog, items: list[dict[str, Any]], thoughts: li
         "process": process(log),  # the supermodule's own latest runs: this tick's plan, its last judgment
         "learning": learning(log),  # the designer's: signs of its learning, read from the log
         "proposals": [{"event": ev, **bid} for ev, bid in proposals],
+        **({"changed": changes(log, tick)} if config.CHANGES and tick is not None else {}),  # the designer's digest
         **({"environment": environment} if environment is not None else {}),
     }
 
@@ -115,6 +117,7 @@ def given_events(payload: dict[str, Any]) -> set[str]:
     for b in payload["focus"]:
         ids.update(b.get("cites") or [])
     ids |= process_events(payload["process"]) | learning_events(payload.get("learning") or {})
+    ids |= changes_events(payload.get("changed") or [])
     return ids
 
 
@@ -156,6 +159,11 @@ def record(log: EventLog, out: ConsciousnessOut, payload: dict[str, Any], exempt
             problems.append(f"claim {i} cites events it wasn't given: {', '.join(stray)}")
         if not c["cites"]:
             problems.append(f"claim {i} cites no event")
+        elif config.CHANGES and not recent(log, c["cites"], tick):  # the designer's: orient by what is new
+            problems.append(f"claim {i} cites nothing from this tick or the last")
+    last = (payload["process"].get("judgment") or {}).get("orientation")
+    if config.CHANGES and orientation and last and [c["text"] for c in orientation] == [c.get("text") for c in last]:
+        problems.append("the orientation is unchanged from the last")
     log.append("audit", "machinery", {"of": ev["id"], "kind": "consciousness", "supported": not problems,
                                       "problems": problems}, tick)
     return ev["id"], tuple(copy.deepcopy(orientation)), held

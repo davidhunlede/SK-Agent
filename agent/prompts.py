@@ -1284,6 +1284,46 @@ BARE = BARE | {"action_v25"}
 _FORMAT_OF["action_v25"] = _FORMAT_OF["action_v24"]
 
 
+# The designer's: the digest of what changed, the audit flags, recent citations, concrete steps;
+# the thoughts' audit flags records of acts; the knowledge document quotes its sources.
+_CHANGED = (
+    '"changed" in your input is what is new since the last tick, read from the log by the machinery: pages read '
+    "and how far, effector uses that failed or were not allowed, proposals held back, refusals, body changes, the "
+    "note written or checked (with the claims that failed), knowledge recorded, the last credit, and what was "
+    "missed. Each item has its event id, which you may cite. Your record (\"process\") also carries, under "
+    '"audit", what the machinery\'s check of each of your last runs found; take it into account.')
+_RECENT = (" Each {unit} must cite at least one event from this tick or the last (from \"changed\", this tick's "
+           "readings or proposals, or your input's other recent events); one that cites only older events is flagged. "
+           "A {whole} identical to your last one is flagged as unchanged: carry on what still holds, and change what "
+           "the new events bear on.")
+SUPERMODULE["supermodule_plan_v5"] = PROMPTS["supermodule_plan_v5"] = SUPERMODULE["supermodule_plan_v4"] + (
+    "\n\n" + _CHANGED + _RECENT.format(unit="step", whole="plan") +
+    " Make each step concrete: name what it acts on, such as which page or link to read next (from what was read "
+    "and its links), which file to read, or what to add to the note, not only what the part is for.")
+SUPERMODULE["supermodule_judge_v4"] = PROMPTS["supermodule_judge_v4"] = SUPERMODULE["supermodule_judge_v3"] + (
+    "\n\n" + _CHANGED + _RECENT.format(unit="claim of your orientation", whole="orientation"))
+for _n, _o in (("supermodule_conclude_short_v6", "supermodule_conclude_short_v5"),
+               ("supermodule_conclude_v6", "supermodule_conclude_v5")):
+    SUPERMODULE[_n] = PROMPTS[_n] = SUPERMODULE[_o] + (
+        "\n\n" + _CHANGED + " Under \"audit\", your last conclusion shows which thoughts the check found "
+        "unsupported (\"unsupported_thoughts\") and which only recorded an act or described a single event "
+        "(\"act_records\", by number). A thought that only says what a part did, or restates one event, is flagged "
+        "that way; say instead what the events, taken together, show the agent about itself.")
+VERIFIER["thoughts_verifier_v1"] = PROMPTS["thoughts_verifier_v1"] = VERIFIER["verifier_v7"] + (
+    "\nThese claims are an agent's thoughts about itself (the last may be the thinking that connects them). For "
+    'each, also set "act_record": true if it only records an act or restates a single event (what a part did, '
+    "what was read, how something was judged) without saying what that shows about the agent; false if it says "
+    "what the agent now knows of itself, or knows differently, from its events.")
+SPECIALISTS["action_v26"] = PROMPTS["action_v26"] = SPECIALISTS["action_v25"] + (
+    " What you add to the note is lasting knowledge: what the agent can or cannot do, what it has found, what a "
+    "source says, what it got wrong, not what it is doing at the moment. Each entry of the knowledge document "
+    f'must quote, in double quotes, at least {_config.KNOWLEDGE_DOC_MIN_QUOTE} characters word for word from a '
+    "source it cites (one of the sources given with the claim in \"to_record\"); an entry without such a quote "
+    "fails. Say what the quoted words show that the claim alone does not.")
+BARE = BARE | {"action_v26"}
+_FORMAT_OF["action_v26"] = _FORMAT_OF["action_v25"]
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

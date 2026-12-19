@@ -11,6 +11,7 @@ addition is audited against its cited events alongside the next monitor, logged,
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +29,36 @@ _CHAT = frozenset({"user_message", "guest_message", "utterance"})
 
 def _norm(text: str) -> str:
     return " ".join(str(text).lower().split())
+
+
+def _strings(x: Any) -> list[str]:
+    if isinstance(x, str):
+        return [x]
+    if isinstance(x, dict):
+        return [s for v in x.values() for s in _strings(v)]
+    if isinstance(x, list):
+        return [s for v in x for s in _strings(v)]
+    return []
+
+
+def quoted(text: str) -> list[str]:
+    """The passages a text quotes in double quotes (straight or curly)."""
+    return [a or b for a, b in re.findall(r'"([^"]+)"|\u201c([^\u201d]+)\u201d', text)]
+
+
+def quotes_a_source(log: EventLog, knowledge: str, cites: list[str]) -> bool:
+    """The designer's: whether the knowledge quotes at least KNOWLEDGE_DOC_MIN_QUOTE characters,
+    word for word, from a source it cites (never the chat, which stays unreadable)."""
+    sources = []
+    for c in cites:
+        e = log.get(c)
+        if e is not None and e["type"] not in _CHAT and e["type"] not in PRIVATE_TYPES:
+            sources.append(_norm(" ".join(_strings(component_view(e)["payload"]))))
+    for q in quoted(knowledge):
+        q = _norm(q)
+        if len(q) >= config.KNOWLEDGE_DOC_MIN_QUOTE and any(q in s for s in sources):
+            return True
+    return False
 
 
 def entries(log: EventLog) -> list[dict[str, Any]]:
@@ -106,6 +137,9 @@ def record(log: EventLog, outbox: Path, args: dict[str, Any], tick: int | None) 
         missing = [c for c in cites if log.get(c) is None]
         if missing:
             raise ValueError(f"no such event: {', '.join(missing)}")
+        if config.KNOWLEDGE_DOC_MIN_QUOTE and not quotes_a_source(log, knowledge, cites):
+            raise ValueError(f"the entry for {claim[:60]!r} must quote, in double quotes, at least "
+                             f"{config.KNOWLEDGE_DOC_MIN_QUOTE} characters word for word from a source it cites")
         new.append({"claim": claim, "knowledge": knowledge, "cites": cites, "tick": tick})
     old = entries(log)
     if condense:

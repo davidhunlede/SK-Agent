@@ -48,7 +48,7 @@ from agent.monitor import write_report
 from agent.regulator import admit, compulsory, rank, score_twice
 from agent.schemas import SpecialistOut
 from agent.self_module import audit_and_log, conclude, self_view
-from agent.supermodule import learning, learning_events, process, process_events
+from agent.supermodule import changes, changes_events, learning, learning_events, process, process_events
 from agent.shared_state import SharedState, Slot
 from agent.specialists import (ACTION_VERBS, PROCESSOR_VERB, DESIGN_VERBS, STAGE_5, GatherContext, Specialist,
                                own_input_record, to_bid, validate)
@@ -378,7 +378,7 @@ class Loop:
                     mine.append((bid_events[b["id"]], shown))
             conscious_payload = consciousness_input(
                 log, focus, list(ctx.self_thoughts), list(ctx.plan), mine,
-                self.body.environment_map(self.present()) if config.ENVIRONMENT_MAP else None)
+                self.body.environment_map(self.present()) if config.ENVIRONMENT_MAP else None, t)
             log.append("consciousness_input", "machinery", {"prompt": CONSCIOUSNESS_PROMPT, "own": conscious_payload}, t)
             conscious = asyncio.ensure_future(orient(self.llm, conscious_payload))
 
@@ -557,13 +557,14 @@ class Loop:
             # The control run (the designer's): the self module sees none of the trace, its
             # process or the signs of its learning, only the body's changes (its plan).
             given = [component_view(e) for e in self.log._events if e["type"] == "body"]
-            seen, record, signs = self_view(given), None, None
+            seen, record, signs, changed = self_view(given), None, None, None
         else:
             given = trace
             seen = self_view(trace)
             record = process(self.log)  # the supermodule's own latest runs: this tick's plan and judgment
             signs = learning(self.log)  # the designer's: signs of its learning
-        calls = [write_report(self.llm, trace, self._past_reports()), conclude(self.llm, given, record, signs)]
+            changed = changes(self.log, t) if config.CHANGES else None  # the designer's digest
+        calls = [write_report(self.llm, trace, self._past_reports()), conclude(self.llm, given, record, signs, changed)]
         if note is not None:
             calls.append(knowledge.measure(self.log, self.llm, note, t))
         if doc is not None:  # the designer's: the knowledge document's additions, audited, never blocked
@@ -579,7 +580,8 @@ class Loop:
         check, thoughts = await asyncio.gather(
             check_and_log_report(self.log, self.llm, res.output, t, self.mode),
             audit_and_log(self.log, self.llm, sres.output, seen, t,
-                          frozenset() if self.blind else process_events(record) | learning_events(signs)))
+                          frozenset() if self.blind else process_events(record) | learning_events(signs)
+                          | changes_events(changed or [])))
         if check.usage:
             self._usage("verifier", check.usage, t)
         if thoughts.usage:

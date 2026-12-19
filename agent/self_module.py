@@ -24,8 +24,9 @@ from agent.llm import LLM, LLMResult, Usage
 from agent.schemas import SelfOut, VerifierOut
 from agent.supermodule import SOURCE as SUPERMODULE
 
-PROMPT = "supermodule_conclude_v5"  # the full trace, under the survival membrane (the designer's)
-SHORT_PROMPT = "supermodule_conclude_short_v5"  # the same, told its inputs are shortened, readings whole
+THOUGHTS_VERIFIER_PROMPT = "thoughts_verifier_v1"  # the verifier's check, and a flag on records of acts
+PROMPT = "supermodule_conclude_v6"  # the full trace, under the survival membrane (the designer's)
+SHORT_PROMPT = "supermodule_conclude_short_v6"  # the same, told its inputs are shortened, readings whole
 THOUGHTS_TYPE = "self_thoughts"
 
 
@@ -47,7 +48,7 @@ def self_view(trace: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 async def conclude(llm: LLM, trace: list[dict[str, Any]], record: dict[str, Any] | None = None,
-                   signs: dict[str, Any] | None = None) -> LLMResult:
+                   signs: dict[str, Any] | None = None, changed: list[dict[str, Any]] | None = None) -> LLMResult:
     # The designer's: the self module is told the agent's need and want, in the same words
     # the consciousness module is told, so they can be among what the agent knows of itself.
     payload: dict[str, Any] = {"trace": self_view(trace), "membrane": config.MEMBRANE}  # under the membrane (the designer's)
@@ -57,6 +58,8 @@ async def conclude(llm: LLM, trace: list[dict[str, Any]], record: dict[str, Any]
         payload["process"] = record
     if signs is not None:  # the designer's: signs of its learning, read from the log
         payload["learning"] = signs
+    if changed is not None:  # the designer's: what is new since the last tick
+        payload["changed"] = changed
     # The designer's: no tally of how its actions served them (perception still gets it).
     return await llm.call("self", SHORT_PROMPT if config.SHORT_TRACE else PROMPT, payload, SelfOut)
 
@@ -93,11 +96,12 @@ async def audit_and_log(log: EventLog, llm: LLM, out: SelfOut, seen: list[dict[s
                                                  **({"thinking": thinking} if thinking is not None else {})}, tick)
     usage = None
     unsupported: list[int] = []
+    act_records: list[int] = []
     thinking_supported: bool | None = None
     if thoughts:
         claims = thoughts + ([thinking] if thinking is not None else [])  # the thinking is checked as one more claim
         cited = {c: component_view(log.get(c)) for t in claims for c in t["cites"] if log.get(c) is not None}
-        res = await llm.call("verifier", VERIFIER_PROMPT, {
+        res = await llm.call("verifier", THOUGHTS_VERIFIER_PROMPT, {
             "report": " ".join(t["text"] for t in claims), "claims": claims, "cited_events": cited,
         }, VerifierOut)
         usage = res.usage
@@ -107,10 +111,13 @@ async def audit_and_log(log: EventLog, llm: LLM, out: SelfOut, seen: list[dict[s
                              | {i for i in range(len(thoughts)) if i not in judged})
         if thinking is not None:
             thinking_supported = any(v.index == len(thoughts) and v.supported for v in verdict.claims)
+        # The designer's: a thought that only records an act or describes one event, flagged.
+        act_records = sorted({v.index for v in verdict.claims if v.act_record and v.index < len(thoughts)})
     log.append("audit", "machinery", {
         "of": ev["id"], "kind": "self",
         "supported": not problems and not unsupported and thinking_supported is not False,
         "unsupported_thoughts": [i + 1 for i in unsupported], "problems": problems,
+        "act_records": [i + 1 for i in act_records],
         **({"thinking_supported": thinking_supported} if thinking is not None else {}),
     }, tick)
     return Thoughts(ev["id"], tuple(thoughts), usage, thinking)

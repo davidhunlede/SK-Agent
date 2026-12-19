@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from agent import config
 from agent.bookmark import EventLog
 
 PART = "supermodule"  # its name in the body
@@ -40,10 +41,86 @@ def process(log: EventLog, thinking: bool = False) -> dict[str, Any]:
                        {"orientation": p.get("orientation", []), "verdicts": p.get("verdicts", [])}
                        if run == "judgment" else {"thoughts": p.get("thoughts", []),
                                                   **({"thinking": p.get("thinking")} if thinking else {})})
-            latest[run] = {"event": e["id"], "tick": e["tick"], **content}
+            latest[run] = {"event": e["id"], "tick": e["tick"], **content, **_flags(log, e["id"])}
             if len(latest) == len(RUNS):
                 break
     return {run: latest.get(run) for run, _ in RUNS}
+
+
+def _flags(log: EventLog, event_id: str) -> dict[str, Any]:
+    """The designer's: what the machinery's audit of a run found, shown to the next run so it
+    learns from its own audit (problems, unsupported thoughts, thoughts that only record an act)."""
+    start = log.index_of(event_id) or 0
+    for e in log._events[start:start + 400]:
+        if e["type"] == "audit" and e["payload"].get("of") == event_id:
+            p = e["payload"]
+            found = {k: p[k] for k in ("problems", "unsupported_thoughts", "act_records") if p.get(k)}
+            return {"audit": {"event": e["id"], **found}} if found else {}
+    return {}
+
+
+def changes(log: EventLog, tick: int | None) -> list[dict[str, Any]]:
+    """The designer's digest: what is new since the last tick (that tick's acts and this tick so
+    far), read from the log each time, never stored (invariant 6). Each item has its event id,
+    which a run may cite. No chat text and no resource data."""
+    if tick is None:
+        return []
+    out: list[dict[str, Any]] = []
+    for e in log._events:
+        if e["tick"] is None or e["tick"] < tick - 1:
+            continue
+        p, t = e["payload"], e["type"]
+        item: dict[str, Any] | None = None
+        if t == "sense" and p.get("part") not in ("user_in", "self_meter"):
+            r = p.get("reading") or {}
+            if p.get("part") == "web_read":
+                item = {"read": "web_read", "url": r.get("url"), "from": r.get("from"), "to": r.get("to"),
+                        "of": r.get("of"), **({"again_from_start": True} if r.get("again_from_start") else {})}
+            elif isinstance(r, dict):
+                item = {"read": p.get("part"), **{k: r[k] for k in ("path", "name", "file", "written") if k in r}}
+            else:
+                item = {"read": p.get("part")}
+        elif t == "effector_result" and not p.get("ok"):
+            item = {"failed": p.get("bid_id"), "why": p.get("detail") or p.get("error")}
+        elif t == "effector" and not p.get("allowed"):
+            item = {"not_allowed": p.get("verb"), "bid": p.get("bid_id"), "why": p.get("reason")}
+        elif t == "held" and p.get("held"):
+            item = {"held": p.get("bid_id"), "why": p.get("why")}
+        elif t == "refusal":
+            item = {"refused": f"{p.get('verb')} {p.get('part')}", "why": p.get("reason")}
+        elif t == "body":
+            ch = p.get("change") or {}
+            item = {"body_changed": f"{ch.get('verb')} {ch.get('part')}"}
+        elif t == "note":
+            item = {"note_written": p.get("changed"), "how": p.get("how")}
+        elif t == "knowledge":
+            failed = [c["text"] for c in p.get("self_claims", []) + p.get("world_claims", []) if not c.get("holds")]
+            item = {"note_checked": {"knows_of_itself": p.get("need"), "knows_of_the_world": p.get("want")},
+                    **({"claims_failed": failed} if failed else {})}
+        elif t == "knowledge_doc":
+            item = {"knowledge_recorded": len(p.get("added", [])), "how": p.get("how")}
+        elif t == "credit" and p.get("measure") == "need":
+            item = {"credit": {"for_tick": p.get("for_tick"), "need_change": p.get("dE")}}
+        elif t in ("missed_web_read", "missed_knowledge_record", "passive"):
+            item = {"missed": t}
+        if item is not None:
+            out.append({"event": e["id"], "tick": e["tick"], **item})
+    return out[-config.CHANGES_MAX_ITEMS:]
+
+
+def changes_events(items: list[dict[str, Any]]) -> set[str]:
+    return {i["event"] for i in items}
+
+
+def recent(log: EventLog, cites: list[str], tick: int | None) -> bool:
+    """The designer's: whether a citation list includes an event of this tick or the last."""
+    if tick is None:
+        return True
+    for c in cites:
+        e = log.get(c)
+        if e is not None and e["tick"] is not None and e["tick"] >= tick - 1:
+            return True
+    return False
 
 
 def process_events(record: dict[str, Any]) -> set[str]:
