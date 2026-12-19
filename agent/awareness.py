@@ -24,10 +24,9 @@ from agent.body import spec_of
 from agent.bookmark import EventLog
 from agent.llm import LLM, LLMResult
 from agent.schemas import AwarenessOut
-from agent.supermodule import (SOURCE as SUPERMODULE, changes, changes_events, learning, learning_events, process,
-                               process_events, recent)
+from agent.supermodule import SOURCE as SUPERMODULE, learning, learning_events, process, process_events
 
-PROMPT = "supermodule_plan_v5"  # under the survival membrane (the designer's)
+PROMPT = "supermodule_plan_v4"  # under the survival membrane (the designer's)
 ROLE = "awareness"  # runs on the specialists' model and takes their tuning
 SOURCE = SUPERMODULE
 TYPE = "awareness"
@@ -80,7 +79,6 @@ def awareness_input(log: EventLog, parts: dict[str, dict[str, Any]], readings: l
         "process": process(log, thinking=True),  # its own latest runs, its last plan and thinking among them
         "learning": learning(log),  # the designer's: signs of its learning, read from the log
         "done_since": done,
-        **({"changed": changes(log, tick)} if config.CHANGES else {}),  # the designer's digest
         "interest": config.INTEREST,
         "membrane": config.MEMBRANE,  # the designer's: its job follows the membrane
         **({"environment": environment} if environment is not None else {}),
@@ -98,8 +96,6 @@ def record(log: EventLog, out: AwarenessOut, payload: dict[str, Any], parts: dic
     given = {r["event"] for r in payload["readings"]} | {m["event"] for m in payload["messages_arrived"]}
     given |= {d["event"] for d in payload["done_since"]}
     given |= process_events(payload["process"]) | learning_events(payload.get("learning") or {})
-    given |= changes_events(payload.get("changed") or [])
-    last = (payload["process"].get("plan") or {}).get("steps")
     ev = log.append(TYPE, SOURCE, {"steps": steps}, tick)
     problems = ([f"{len(out.steps)} steps, more than {config.AWARENESS_MAX_STEPS}; the rest were dropped"]
                 if len(out.steps) > config.AWARENESS_MAX_STEPS else [])
@@ -111,11 +107,6 @@ def record(log: EventLog, out: AwarenessOut, payload: dict[str, Any], parts: dic
         stray = [c for c in s["cites"] if c not in given]
         if stray:
             problems.append(f"step {i} cites events it wasn't given: {', '.join(stray)}")
-        if config.CHANGES and not recent(log, s["cites"], tick):  # the designer's: plan from what is new
-            problems.append(f"step {i} cites nothing from this tick or the last")
-    if config.CHANGES and steps and last and [(s["part"], s["what"]) for s in steps] == \
-            [(s.get("part"), s.get("what")) for s in last]:
-        problems.append("the plan is unchanged from the last")
     log.append("audit", "machinery", {"of": ev["id"], "kind": "awareness", "supported": not problems,
                                       "problems": problems}, tick)
     return ev["id"], tuple(steps)

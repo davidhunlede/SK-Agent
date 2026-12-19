@@ -232,7 +232,6 @@ class ClaimVerdict(BaseModel):
     index: int
     supported: bool
     why: str
-    act_record: bool | None = None  # the designer's, thoughts only: it only records an act or one event
 
 
 class UtteranceClaim(BaseModel):

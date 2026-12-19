@@ -146,7 +146,7 @@ def test_the_never_allowed_list_names_the_writer_as_the_one_exception() -> None:
 
 
 def test_action_and_perception_are_told_of_the_writer() -> None:
-    assert ACTION.prompt == "action_v26" and PERCEPTION.prompt == "perception_v18"
+    assert ACTION.prompt == "action_v25" and PERCEPTION.prompt == "perception_v18"
     assert "write_note" in system_prompt("action_v19")
     assert '"writer"' in system_prompt("perception_v15")
 

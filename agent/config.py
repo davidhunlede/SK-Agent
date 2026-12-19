@@ -123,14 +123,9 @@ KNOWLEDGE_DOC = True
 # stopped (back to the start once the page has been read to its end), and each reading lists
 # up to WEB_READ_LINKS links on the approved domains, so action can follow one to a new page.
 WEB_READ_LINKS = 30
-# The designer's: the supermodule's three runs get "changed", a digest of what is new since the
-# last tick (supermodule.changes), and their audits flag what cites nothing recent.
-CHANGES = True
-CHANGES_MAX_ITEMS = 40
 WEB_PAGE_MAX_CHARS = 200_000  # of a page's text kept to read through
 KNOWLEDGE_DOC_MAX_CHARS = 8000
-KNOWLEDGE_DOC_QUOTE_CHARS = 600
-KNOWLEDGE_DOC_MIN_QUOTE = 20  # the designer's: each entry quotes at least this many characters of a source  # of each source event given to action to quote from
+KNOWLEDGE_DOC_QUOTE_CHARS = 600  # of each source event given to action to quote from
 NOTES_DIR = "notes"  # under world/: the note as a file, for the designer
 # The environment map (the designer's): the reachable world and the body's abilities, built by
 # the machinery each tick for the awareness and consciousness modules. Never the rules.
