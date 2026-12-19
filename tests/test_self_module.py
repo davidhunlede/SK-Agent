@@ -128,7 +128,7 @@ def test_the_self_module_is_told_what_a_thought_is_for() -> None:
     # The designer's: a thought is what the agent now knows about itself, not a record of acts.
     from agent import self_module
     from agent.prompts import system_prompt
-    assert (self_module.PROMPT, self_module.SHORT_PROMPT) == ("supermodule_conclude_v6", "supermodule_conclude_short_v6")
+    assert (self_module.PROMPT, self_module.SHORT_PROMPT) == ("supermodule_conclude_v7", "supermodule_conclude_short_v7")
     for name in (self_module.PROMPT, self_module.SHORT_PROMPT):
         text = system_prompt(name)
         assert "A thought is for what the agent now knows about itself" in text

@@ -27,7 +27,7 @@ from agent.llm import LLM, LLMResult
 from agent.schemas import AwarenessOut
 from agent.supermodule import SOURCE as SUPERMODULE, learning, learning_events, process, process_events
 
-PROMPT = "supermodule_plan_v5"  # under the survival membrane (the designer's)
+PROMPT = "supermodule_plan_v6"  # the runs in the designer's order: plan, conclude, judge
 ROLE = "awareness"  # runs on the specialists' model and takes their tuning
 SOURCE = SUPERMODULE
 TYPE = "awareness"

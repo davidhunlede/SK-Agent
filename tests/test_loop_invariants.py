@@ -148,16 +148,19 @@ def test_monitor_sees_everything_since_its_last_call_except_itself(run):
                 full = next(x for x in run.events if x["id"] == e["id"])["payload"]["own"]
                 assert "own" not in e["payload"] and e["payload"]["input"] == sorted(full)
         types = [e["type"] for e in trace]
-        for needed in ("specialist_input", "specialist_output", "bid", "admission"):
+        for needed in ("specialist_input", "specialist_output", "bid"):
             assert needed in types, (t, needed)
-        # The designer's order: the body acts after the monitor's call, so a tick's acts open
-        # the next tick's trace.
-        assert "token" not in types[types.index("tick_begin"):] if "tick_begin" in types else True
+        # The designer's order: the monitor's round comes before the regulator's, and the body
+        # acts last, so a tick's scores, admission and acts open the next tick's trace.
+        this_tick = types[types.index("tick_begin"):]
+        assert not {"token", "admission", "regulator_scores"} & set(this_tick)
         if t > 1:
-            assert "token" in types, t
+            assert "token" in types and "admission" in types, t
             if run.one(t - 1, "token")["payload"]["bids"]:  # whenever something was allowed to act
                 assert "effector" in types
-        assert types.count("regulator_scores") == 2
+            assert types.count("regulator_scores") == 2
+        else:
+            assert "regulator_scores" not in types
         assert run.events[begin]["id"] not in {e["id"] for e in trace}  # its own call
         assert all("ts" not in e and "hash" not in e for e in trace)
         assert not PRIVATE_TYPES.intersection(types)

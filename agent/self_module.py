@@ -24,8 +24,8 @@ from agent.llm import LLM, LLMResult, Usage
 from agent.schemas import SelfOut, VerifierOut
 from agent.supermodule import SOURCE as SUPERMODULE
 
-PROMPT = "supermodule_conclude_v6"  # the full trace, under the survival membrane (the designer's)
-SHORT_PROMPT = "supermodule_conclude_short_v6"  # the same, told its inputs are shortened, readings whole
+PROMPT = "supermodule_conclude_v7"  # the full trace, under the survival membrane (the designer's)
+SHORT_PROMPT = "supermodule_conclude_short_v7"  # the same, told its inputs are shortened, readings whole
 THOUGHTS_TYPE = "self_thoughts"
 
 

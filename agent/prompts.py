@@ -1314,6 +1314,47 @@ BARE = BARE | {"personal_v1"}
 _FORMAT_OF["personal_v1"] = _FORMAT_OF["social_v12"]
 
 
+# The designer moved the conclude run before the judge: plan, conclude, judge. The judge reads the
+# thoughts just concluded this tick; the scores, the judgment and the modeler's decision reach the
+# conclude run in the next trace, as the acts do.
+_ORDER_OLD = ("second, once the specialists have proposed, you judge action's proposals against the agent's need and "
+              "want and orient its actions; third, once the tick is done, you read its whole trace and conclude about "
+              "the agent.")
+_ORDER_NEW = ("second, once the specialists have proposed, you read the trace since your last conclusion and conclude "
+              "about the agent; third, with that conclusion in hand, you judge action's proposals against the agent's "
+              "need and want and orient its actions.")
+
+
+def _reordered(text: str, *pairs: tuple[str, str]) -> str:
+    for old, new in ((_ORDER_OLD, _ORDER_NEW), *pairs):
+        assert old in text, old[:60]
+        text = text.replace(old, new)
+    return text
+
+
+SUPERMODULE["supermodule_plan_v6"] = PROMPTS["supermodule_plan_v6"] = _reordered(SUPERMODULE["supermodule_plan_v5"])
+SUPERMODULE["supermodule_judge_v5"] = PROMPTS["supermodule_judge_v5"] = _reordered(
+    SUPERMODULE["supermodule_judge_v4"],
+    ("This is your second run of the tick:", "This is your third run of the tick:"),
+    ('"self", the thoughts you concluded on your third run last tick; "plan", the plan you made on your first run last '
+     "tick; these three are what the specialist action had in front of it when it made this tick's proposals.",
+     '"self", the thoughts you concluded just now, on your second run this tick, which action did not have when it '
+     'made this tick\'s proposals; "plan", the plan you made on your first run last tick; the focus and the plan are '
+     "what the specialist action had in front of it when it made them."))
+for _n, _o in (("supermodule_conclude_short_v7", "supermodule_conclude_short_v6"),
+               ("supermodule_conclude_v7", "supermodule_conclude_v6")):
+    SUPERMODULE[_n] = PROMPTS[_n] = _reordered(
+        SUPERMODULE[_o],
+        ('"process" in your input is your own record: your plan and your judgment of this tick, and your conclusion '
+         "of last tick.",
+         '"process" in your input is your own record: your plan of this tick, and your judgment and your conclusion '
+         "of last tick. This tick's scores, judgment and body changes are not yet in your trace: you will read them "
+         "in the next one."),
+        ("Your thoughts go to action, and only to action, next tick, with your plan and your orientation;",
+         "Your thoughts go to your own third run this tick, which judges action's proposals with them in view, and "
+         "to action, and only to action among the specialists, next tick, with your plan and your orientation;"))
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

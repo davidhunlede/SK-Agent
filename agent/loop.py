@@ -58,6 +58,17 @@ MESSAGE_TYPES = frozenset({"user_message", "guest_message"})
 
 
 @dataclass(frozen=True)
+class _Reflection:
+    """The monitor's report and the supermodule's conclusion, written in one round and checked
+    in a later one (the designer's order)."""
+
+    report: Any
+    self_out: Any
+    seen: list[dict[str, Any]]
+    also: frozenset[str]
+
+
+@dataclass(frozen=True)
 class AdmittedRecord:
     bid_id: str
     source: str
@@ -211,7 +222,7 @@ class Loop:
             "purpose": "resume", "trace": f"tick {rs.last_tick}, reports removed",
         })
         self._last_monitor_begin = self.log.index_of(begin["id"])
-        await self._monitor_and_self(list(rs.last_trace), None, self.state.items)
+        await self._check(await self._monitor_and_self(list(rs.last_trace), None), None, self.state.items)
         self.bookmark.save()
 
     def _stopped_cleanly(self) -> bool:
@@ -353,6 +364,26 @@ class Loop:
             if b["action"] and b["action"]["verb"] == "invent":
                 self.body.invent(b, t)
         bids = [b for b in bids if b["kind"] != "design"]
+
+        # The monitor's round, moved before the regulator's by the designer: the monitor reads
+        # everything since its previous call began (this tick's bids, and the previous tick's
+        # scoring, judgment and acts, which came after that call), and at the same moment the
+        # supermodule concludes from the same trace. If the previous tick's acts wrote a note,
+        # the need and the want are measured alongside. The report is checked later (round 5).
+        mbegin = log.append("monitor_begin", "machinery", {"purpose": "tick"}, t)
+        mbegin_index = log.index_of(mbegin["id"])
+        window_start = self._last_monitor_begin + 1
+        trace = self._window(window_start, mbegin_index)
+        self._last_monitor_begin = mbegin_index
+        need_before = knowledge.amounts(log).need
+        note = doc = None
+        for e in reversed(log._events[window_start:mbegin_index]):
+            if e["type"] == "note" and note is None:
+                note = e
+            if e["type"] == knowledge_doc.TYPE and doc is None:
+                doc = e
+        reflection = await self._monitor_and_self(trace, t, note, doc)
+
         modeling = None
         if proposals:
             bid_events = {e["payload"]["id"]: e["id"] for e in log._events[begin_index:] if e["type"] == "bid"}
@@ -377,8 +408,9 @@ class Loop:
                     shown = copy.deepcopy(b)
                     _mute(shown, b["source"])  # the chat stays unreadable
                     mine.append((bid_events[b["id"]], shown))
-            conscious_payload = consciousness_input(
-                log, focus, list(ctx.self_thoughts), list(ctx.plan), mine,
+            fresh = [th.model_dump() for th in reflection.self_out.thoughts[: config.SELF_THOUGHTS]]
+            conscious_payload = consciousness_input(  # the designer's: this tick's fresh thoughts
+                log, focus, fresh, list(ctx.plan), mine,
                 self.body.environment_map(self.present()) if config.ENVIRONMENT_MAP else None,
                 what_the_agent_is(self.body.parts()) if config.SUPERMODULE_KNOWS_AGENT else None)
             log.append("consciousness_input", "machinery", {"prompt": CONSCIOUSNESS_PROMPT, "own": conscious_payload}, t)
@@ -460,24 +492,10 @@ class Loop:
                        "action": {"verb": PROCESSOR_VERB, "args": args}, "cites": meter[-1:]}
                 log.append("bid", "processor", bid, t)
                 processing.append(bid)
-        # 6. The monitor reads everything since its previous call began: this tick's thinking
-        # and the previous tick's acts, which were done after its last call (the designer's order).
-        begin = log.append("monitor_begin", "machinery", {"purpose": "tick"}, t)
-        begin_index = log.index_of(begin["id"])
-        window_start = self._last_monitor_begin + 1
-        trace = self._window(window_start, begin_index)
-        self._last_monitor_begin = begin_index
-        # 7. Verify and audit, record the new shared state (5). If the previous tick's acts wrote
-        # a note, the need and the want are measured alongside (the designer's), and the change
-        # is credited to the items admitted then, whose acts wrote it.
-        need_before = knowledge.amounts(log).need
-        note = doc = None
-        for e in reversed(log._events[window_start:begin_index]):
-            if e["type"] == "note" and note is None:
-                note = e
-            if e["type"] == knowledge_doc.TYPE and doc is None:
-                doc = e
-        await self._monitor_and_self(trace, t, tuple(admitted), note, doc)
+        # 5. Verify the report and audit the thoughts, and record the new shared state. The
+        # change in the need is credited to the items admitted at the previous tick, whose acts
+        # wrote the note measured above.
+        await self._check(reflection, t, tuple(admitted))
         self._credit_previous(t, need_before)
 
         # 8. Only once the report is verified and the thoughts audited does the body act
@@ -549,11 +567,10 @@ class Loop:
         return [component_view(e) for e in events if e["type"] not in PRIVATE_TYPES]
 
     async def _monitor_and_self(self, trace: list[dict[str, Any]], t: int | None,
-                                items: tuple[dict[str, Any], ...], note: dict[str, Any] | None = None,
-                                doc: dict[str, Any] | None = None) -> None:
+                                note: dict[str, Any] | None = None,
+                                doc: dict[str, Any] | None = None) -> "_Reflection":
         """The monitor writes its report and, at the same moment, the self module reads
-        the same trace (its live view) and concludes. The report is verified (enforced
-        or audited per INTEGRITY_MODE); the thoughts are audited, never blocked."""
+        the same trace (its live view) and concludes. Both are checked later, by _check."""
         trace = shortened(without_chat(trace))
         if self.blind:
             # The control run (the designer's): the self module sees none of the trace, its
@@ -563,7 +580,7 @@ class Loop:
         else:
             given = trace
             seen = self_view(trace)
-            record = process(self.log)  # the supermodule's own latest runs: this tick's plan and judgment
+            record = process(self.log)  # the supermodule's own latest runs: this tick's plan, the last judgment
             signs = learning(self.log)  # the designer's: signs of its learning
         calls = [write_report(self.llm, trace, self._past_reports()), conclude(self.llm, given, record, signs,
                                                                                   what_the_agent_is(self.body.parts())
@@ -579,11 +596,15 @@ class Loop:
             self._usage("verifier", extra[0], t)
         self._usage("monitor", res.usage, t)
         self._usage("self", sres.usage, t)
-        # The report's check and the thoughts' audit run together, in one round (the designer's).
+        return _Reflection(res.output, sres.output, seen,
+                           frozenset() if self.blind else process_events(record) | learning_events(signs))
+
+    async def _check(self, r: "_Reflection", t: int | None, items: tuple[dict[str, Any], ...]) -> None:
+        """The report is verified (enforced or audited per INTEGRITY_MODE); the thoughts are
+        audited, never blocked; together, in one round (the designer's)."""
         check, thoughts = await asyncio.gather(
-            check_and_log_report(self.log, self.llm, res.output, t, self.mode),
-            audit_and_log(self.log, self.llm, sres.output, seen, t,
-                          frozenset() if self.blind else process_events(record) | learning_events(signs)))
+            check_and_log_report(self.log, self.llm, r.report, t, self.mode),
+            audit_and_log(self.log, self.llm, r.self_out, r.seen, t, r.also))
         if check.usage:
             self._usage("verifier", check.usage, t)
         if thoughts.usage:
