@@ -188,3 +188,22 @@ def test_the_supermodule_runs_follow_the_membrane(tmp_path) -> None:
     llm = MockLLM()
     asyncio.run(self_module.conclude(llm, []))
     assert llm.calls[-1].payload["membrane"] == config.MEMBRANE
+
+
+def test_morphology_knows_the_bodys_code_and_the_modeler_does_not(tmp_path) -> None:
+    """The designer's: morphology is given body.py and invention.py in full, read from disk each
+    tick; the central modeler is not."""
+    from pathlib import Path
+    import agent
+    from agent import config
+    from agent.prompts import system_prompt
+    from agent.specialists import MORPHOLOGY
+    assert '"code" in your input is the current source' in system_prompt(MORPHOLOGY.prompt)
+    from tests.test_stage5_body import Harness
+    h = Harness(tmp_path)
+    h.ticks(1)
+    morph = [c for c in h.llm.calls if c.role == "specialist:morphology"]
+    here = Path(agent.__file__).parent
+    assert morph and morph[-1].payload["own"]["code"] == {
+        n: (here / n).read_text(encoding="utf-8") for n in config.MORPHOLOGY_CODE_FILES}
+    assert all("code" not in (c.payload.get("own") or c.payload) for c in h.llm.calls if c.role == "modeler")

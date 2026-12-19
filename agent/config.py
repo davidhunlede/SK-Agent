@@ -146,6 +146,9 @@ INTEREST = ("The agent acts in its own interest: towards knowing itself and, in 
 # agent's own process. False turns invention off: no new inventions, and invented parts
 # already grown stop running.
 INVENTION = True
+# The designer's: morphology is given the body's code in full every tick, read from disk, read-only
+# (morphology only: the central modeler does not get it). () turns it off.
+MORPHOLOGY_CODE_FILES: tuple[str, ...] = ("body.py", "invention.py")
 
 # The designer's speech filter (invariant 11, now enforced): before speech acts, each sentence
 # of what the agent would say is checked; a self claim against this tick's verified report and

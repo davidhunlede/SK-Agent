@@ -1194,6 +1194,18 @@ for _n, _o in (("supermodule_conclude_short_v4", "supermodule_conclude_short_v3"
 for _n in ("supermodule_plan_v3", "supermodule_judge_v3", "supermodule_conclude_short_v4", "supermodule_conclude_v4"):
     PROMPTS[_n] = SUPERMODULE[_n]
 
+# The designer's: morphology knows the body's current code.
+SPECIALISTS["morphology_v21"] = PROMPTS["morphology_v21"] = SPECIALISTS["morphology_v20"] + (
+    "\n\n\"code\" in your input is the current source of the machinery that builds and runs the body, in full, "
+    "read from disk every tick: \"body.py\" (the palette, the checks every design passes, the never-allowed "
+    "list, the builder, and how each part senses or acts, with its parameters and their bounds) and "
+    "\"invention.py\" (how an invented part's code is checked, and what it is given when it runs). It is "
+    "read-only: no part of the agent can change it. Use it to know exactly what each part does and what a "
+    "design can and cannot do, and to write an invented part's code against it. It is not an event: cite "
+    "events, never it.")
+BARE = BARE | {"morphology_v21"}
+_FORMAT_OF["morphology_v21"] = _FORMAT_OF["morphology_v20"]
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

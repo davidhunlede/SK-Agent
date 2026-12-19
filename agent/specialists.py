@@ -45,6 +45,7 @@ class GatherContext:
     readings: tuple[dict[str, Any], ...] = ()  # sense events for perception
     effectors: dict[str, Any] | None = None  # for action: what the body can do, speech included
     morphology: dict[str, Any] | None = None  # for morphology: palette, plan, history
+    code: dict[str, str] | None = None  # for morphology only (the designer's): the body's code in full
     self_thoughts: tuple[dict[str, Any], ...] = ()  # for action only: the self module's slot
     plan: tuple[dict[str, Any], ...] = ()  # for action only: the awareness module's slot
     orientation: tuple[dict[str, Any], ...] = ()  # for action only: the consciousness module's slot
@@ -88,7 +89,8 @@ def gather_action(ctx: GatherContext) -> dict[str, Any]:
 
 
 def gather_morphology(ctx: GatherContext) -> dict[str, Any]:
-    return ({"membrane": config.MEMBRANE, "interest": config.INTEREST, **(ctx.morphology or {})}
+    return ({"membrane": config.MEMBRANE, "interest": config.INTEREST, **(ctx.morphology or {}),
+             **({"code": dict(ctx.code)} if ctx.code else {})}
             if ctx.morphology else {})
 
 
@@ -96,7 +98,7 @@ SOCIAL = Specialist("social", "social_v12", gather_social)
 PERCEPTION = Specialist("perception", "perception_v17", gather_perception,
                         wants=lambda ctx: bool(ctx.readings or ctx.heard))
 ACTION = Specialist("action", "action_v22", gather_action)  # speech is always there
-MORPHOLOGY = Specialist("morphology", "morphology_v20", gather_morphology, every=config.MORPHOLOGY_EVERY)
+MORPHOLOGY = Specialist("morphology", "morphology_v21", gather_morphology, every=config.MORPHOLOGY_EVERY)
 STAGE_2: tuple[Specialist, ...] = (SOCIAL,)
 STAGE_3: tuple[Specialist, ...] = (SOCIAL, PERCEPTION, ACTION)  # hearing and speaking
 STAGE_5: tuple[Specialist, ...] = (SOCIAL, PERCEPTION, ACTION, MORPHOLOGY)

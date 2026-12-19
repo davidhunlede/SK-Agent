@@ -32,7 +32,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Protocol
 
-from agent.body import AS_CONFIGURED, Body
+from agent.body import AS_CONFIGURED, Body, body_code
 from agent.bookmark import PRIVATE_TYPES, Bookmark, component_view
 from agent.consciousness import PROMPT as CONSCIOUSNESS_PROMPT, ROLE as CONSCIOUSNESS_ROLE
 from agent.consciousness import SOURCE as CONSCIOUSNESS_PART, consciousness_input, orient
@@ -269,6 +269,7 @@ class Loop:
             present=self.present(),
             readings=tuple(readings), effectors=self.body.action_input(),
             morphology=self.body.morphology_input(t) if designing else None,
+            code=body_code() if designing and config.MORPHOLOGY_CODE_FILES else None,
             self_thoughts=tuple(self.state.for_action()),
             plan=tuple(self.state.plan_for_action()),
             orientation=tuple(self.state.orientation_for_action()),

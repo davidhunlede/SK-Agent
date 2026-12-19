@@ -1063,6 +1063,14 @@ class Body:
         }
 
 
+def body_code() -> dict[str, str]:
+    """The designer's: the current source of the body's machinery, read from disk each time
+    (MORPHOLOGY_CODE_FILES), for morphology only. Read-only: nothing can write it."""
+    from pathlib import Path
+    here = Path(__file__).parent
+    return {name: (here / name).read_text(encoding="utf-8") for name in config.MORPHOLOGY_CODE_FILES}
+
+
 def parse_alarm(text: str, now: datetime) -> datetime:
     text = text.strip()
     m = re.fullmatch(r"\+\s*(\d{1,4})(\s*(m|min|minutes?))?", text)
