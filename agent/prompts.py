@@ -1249,6 +1249,30 @@ SUPERMODULE["supermodule_plan_v4"] = PROMPTS["supermodule_plan_v4"] = _swap(SUPE
      'you worked its thoughts into, "thinking"; let your plan follow from that thinking where it bears on the '
      "body's use),")])
 
+# The designer's: the knowledge document, world/outbox/knowledge.md.
+_DOC_FULL = int(_config.KNOWLEDGE_DOC_MAX_CHARS * _config.WRITER_CONDENSE_AT)
+SPECIALISTS["action_v24"] = PROMPTS["action_v24"] = SPECIALISTS["action_v23"] + (
+    ' The writer also keeps its knowledge document: {"verb": "record_knowledge", "args": {"entries": [{"claim": '
+    '"...", "knowledge": "...", "cites": ["e-..."]}]}} adds to world/outbox/knowledge.md, for each claim of its '
+    "note that was found to hold, the knowledge that composes it: what the agent actually knows that makes the "
+    "claim true, in its own words, quoting what its sources say, citing those sources. The writer's "
+    '"record_knowledge" entry in "effectors" carries the document as it stands ("knowledge_document") and the '
+    'knowing still to record ("to_record": each claim that held and has no entry yet, with why it holds and what '
+    "each of its sources says). While \"to_record\" is not empty, propose one record_knowledge every tick, with an "
+    "entry for each claim in it (the claim as given): it is always carried out. Each entry is checked against "
+    "the events it cites, so quote and paraphrase only what they say. The document keeps what it holds; at "
+    f"{_config.KNOWLEDGE_DOC_MAX_CHARS} characters it is full, and once it holds at least {_DOC_FULL} you may "
+    'condense it ("condense": true with shorter entries that replace them all).')
+BARE = BARE | {"action_v24"}
+_FORMAT_OF["action_v24"] = _FORMAT_OF["action_v23"]
+SPECIALISTS["perception_v18"] = PROMPTS["perception_v18"] = SPECIALISTS["perception_v17"] + (
+    ' The writer\'s reading also carries its knowledge document ("knowledge_document"): the knowledge behind '
+    "each claim of its note that held, in its own words, with the events it rests on. It too is the agent's "
+    "own words, not news from the world.")
+BARE = BARE | {"perception_v18"}
+_FORMAT_OF["perception_v18"] = _FORMAT_OF["perception_v17"]
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

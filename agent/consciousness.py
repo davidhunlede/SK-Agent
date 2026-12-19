@@ -123,8 +123,9 @@ def record(log: EventLog, out: ConsciousnessOut, payload: dict[str, Any], exempt
     """Log the orientation and the verdicts, then the audit (logged, never blocked).
     Returns the event id, the orientation, and the bids held back (id -> why)."""
     orientation = [c.model_dump() for c in out.orientation[: config.CONSCIOUSNESS_MAX_CLAIMS]]
-    exempt_reasons = {p["id"]: "web" for p in payload["proposals"] if p["id"] in exempt
-                      and (p.get("action") or {}).get("verb") == "read_web"}
+    exempt_reasons = {p["id"]: {"read_web": "web", "record_knowledge": "knowledge"}[verb]
+                      for p in payload["proposals"] if p["id"] in exempt
+                      and (verb := (p.get("action") or {}).get("verb")) in ("read_web", "record_knowledge")}
     asked = {p["id"] for p in payload["proposals"]}
     verdicts = [v.model_dump() for v in out.verdicts if v.bid_id in asked]
     ev = log.append(TYPE, SOURCE, {"orientation": orientation, "verdicts": verdicts}, tick)
@@ -143,7 +144,8 @@ def record(log: EventLog, out: ConsciousnessOut, payload: dict[str, Any], exempt
         if v["serves"] == "neither" and v["bid_id"] in exempt:
             log.append("held", "machinery", {"bid_id": v["bid_id"], "held": False, "verdict": ev["id"],
                                              "why": "a read_web is always carried out" if exempt_reasons.get(v["bid_id"]) == "web"
-                                             else "the reply to a message heard this tick is always carried out"}, tick)
+                                             else "a record_knowledge is always carried out"
+                                             if exempt_reasons.get(v["bid_id"]) == "knowledge" else "the reply to a message heard this tick is always carried out"}, tick)
     given = given_events(payload)
     problems = []
     if len(out.orientation) > config.CONSCIOUSNESS_MAX_CLAIMS:

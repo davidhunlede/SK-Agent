@@ -124,8 +124,25 @@ class NoteSpec(BaseModel):
     args: NoteArgs
 
 
+class KnowledgeEntry(BaseModel):
+    claim: str  # a claim of its note that held
+    knowledge: str  # the knowledge behind it, in its own words, quoting its sources
+    cites: list[str] = Field(default_factory=list)  # the events it draws on
+
+
+class KnowledgeArgs(BaseModel):
+    entries: list[KnowledgeEntry]
+    condense: bool | None = None  # true replaces a full document with shorter entries
+
+
+class KnowledgeSpec(BaseModel):
+    """The writer's knowledge document (the designer's): adds what composes each held claim."""
+    verb: Literal["record_knowledge"]
+    args: KnowledgeArgs
+
+
 AnyAction = (ActionSpec | DesignSpec | InventSpec | AlarmSpec | OutboxSpec | WebSpec | FileSpec
-             | UseSpec | NoteSpec)  # set_thinking is the processor's own
+             | UseSpec | NoteSpec | KnowledgeSpec)  # set_thinking is the processor's own
 
 
 class BidDraft(BaseModel):

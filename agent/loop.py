@@ -43,9 +43,9 @@ from agent.modeler import PROMPT as MODELER_PROMPT, ROLE, SOURCE, decide, modele
 from agent.integrity import SPEECH_FILTER_ROLE, Integrity, audit_utterance, check_and_log_report, filter_utterance
 from agent.llm import LLM, Usage, describe_models
 from agent.metrics import exactness, learn_weights
-from agent import knowledge
+from agent import knowledge, knowledge_doc
 from agent.monitor import write_report
-from agent.regulator import admit, rank, score_twice
+from agent.regulator import admit, compulsory, rank, score_twice
 from agent.schemas import SpecialistOut
 from agent.self_module import audit_and_log, conclude, self_view
 from agent.supermodule import learning, learning_events, process, process_events
@@ -328,6 +328,12 @@ class Loop:
             if (s.name == "action" and config.WEB_READ_EVERY_TICK and "web_read" in self.body.parts()
                     and not any(d.kind == "action" and getattr(d.action, "verb", None) == "read_web" for d in kept)):
                 log.append("missed_web_read", "machinery", {"specialist": "action", "kept": len(kept)}, t)
+            # The designer's: record the knowing of a checked note; logged, never forced.
+            if (s.name == "action" and config.KNOWLEDGE_DOC and "writer" in self.body.parts()
+                    and not any(d.kind == "action" and getattr(d.action, "verb", None) == "record_knowledge"
+                                for d in kept)
+                    and (pending := knowledge_doc.to_record(log))):
+                log.append("missed_knowledge_record", "machinery", {"specialist": "action", "pending": len(pending)}, t)
         # Observer notes enter as percepts from "observer", word for word.
         for e in arrived:
             if e["type"] == "observer_note":
@@ -422,7 +428,7 @@ class Loop:
             self._usage(CONSCIOUSNESS_ROLE, cres.usage, t)
             # The chat-floor reply, and (the designer's) the floored read_web, are always carried out.
             exempt = {r.bid["id"] for r in (ranked if bids else []) if r.floored
-                      and (r.bid["kind"] == "utterance" or (r.bid.get("action") or {}).get("verb") == "read_web")}
+                      and (r.bid["kind"] == "utterance" or compulsory(r.bid))}
             cid, orientation, held = record_orientation(log, cres.output, conscious_payload, exempt, t)
             self._orientation = (cid, orientation)
 
@@ -463,12 +469,13 @@ class Loop:
         # a note, the need and the want are measured alongside (the designer's), and the change
         # is credited to the items admitted then, whose acts wrote it.
         need_before = knowledge.amounts(log).need
-        note = None
+        note = doc = None
         for e in reversed(log._events[window_start:begin_index]):
-            if e["type"] == "note":
+            if e["type"] == "note" and note is None:
                 note = e
-                break
-        await self._monitor_and_self(trace, t, tuple(admitted), note)
+            if e["type"] == knowledge_doc.TYPE and doc is None:
+                doc = e
+        await self._monitor_and_self(trace, t, tuple(admitted), note, doc)
         self._credit_previous(t, need_before)
 
         # 8. Only once the report is verified and the thoughts audited does the body act
@@ -540,7 +547,8 @@ class Loop:
         return [component_view(e) for e in events if e["type"] not in PRIVATE_TYPES]
 
     async def _monitor_and_self(self, trace: list[dict[str, Any]], t: int | None,
-                                items: tuple[dict[str, Any], ...], note: dict[str, Any] | None = None) -> None:
+                                items: tuple[dict[str, Any], ...], note: dict[str, Any] | None = None,
+                                doc: dict[str, Any] | None = None) -> None:
         """The monitor writes its report and, at the same moment, the self module reads
         the same trace (its live view) and concludes. The report is verified (enforced
         or audited per INTEGRITY_MODE); the thoughts are audited, never blocked."""
@@ -558,9 +566,13 @@ class Loop:
         calls = [write_report(self.llm, trace, self._past_reports()), conclude(self.llm, given, record, signs)]
         if note is not None:
             calls.append(knowledge.measure(self.log, self.llm, note, t))
-        res, sres, *measured = await asyncio.gather(*calls)
-        if measured:
-            self._usage(knowledge.ROLE, measured[0], t)
+        if doc is not None:  # the designer's: the knowledge document's additions, audited, never blocked
+            calls.append(knowledge_doc.audit(self.log, self.llm, doc, t))
+        res, sres, *extra = await asyncio.gather(*calls)
+        if note is not None:
+            self._usage(knowledge.ROLE, extra.pop(0), t)
+        if doc is not None and extra and extra[0] is not None:
+            self._usage("verifier", extra[0], t)
         self._usage("monitor", res.usage, t)
         self._usage("self", sres.usage, t)
         # The report's check and the thoughts' audit run together, in one round (the designer's).

@@ -36,7 +36,7 @@ from typing import Any, Callable
 from agent import config
 from agent.bookmark import Bookmark
 from agent.integrity import CURRENT_BID
-from agent import invention
+from agent import invention, knowledge_doc
 from agent.invention import INVENT_VERB, USE_VERB
 from agent.mesh import Mesh, MeshError
 from agent.mesh_servers import check_url, inbox_files
@@ -296,6 +296,8 @@ class Body:
                  if p in PALETTE and PALETTE[p].verb in table}
         if config.INVENTION and any(s.kind == "act" for s in self._invented_parts().values()):
             verbs[USE_VERB] = self._use
+        if config.KNOWLEDGE_DOC and "writer" in self.parts():  # the designer's knowledge document
+            verbs[knowledge_doc.VERB] = self._record_knowledge
         return verbs
 
     # --- invented parts (the designer's) -------------------------------------------
@@ -686,7 +688,10 @@ class Body:
         note = self.note()
         if note is None:  # nothing to read back yet; action is offered the writer all the same
             return None
-        return {"self": note["self"], "world": note["world"], "written": note["event"]}
+        reading = {"self": note["self"], "world": note["world"], "written": note["event"]}
+        if config.KNOWLEDGE_DOC and (doc := knowledge_doc.entries(self.log)):  # the designer's, read back with the note
+            reading["knowledge_document"] = doc
+        return reading
 
     def _sense_self_meter(self, params: dict[str, Any], tick: int) -> dict[str, Any]:
         now = _now()
@@ -928,6 +933,9 @@ class Body:
             f"## About the world\n\n{note['world']}\n", encoding="utf-8")
         return f"note {e['id']}: {'condensed' if condense else 'added to'} {' and '.join(sorted(given))}"
 
+    def _record_knowledge(self, args: dict[str, Any]) -> str:
+        return knowledge_doc.record(self.log, self.outbox, args, self._tick())
+
     def _read_web(self, args: dict[str, Any]) -> str:
         params = self.parts()["web_read"]
         url = str(args.get("url", "")).strip()
@@ -974,6 +982,19 @@ class Body:
                               **({"current_note": self._current_note()} if part == "writer" else {}),
                               **({"domains": params["domains"]} if part == "web_read" else {}),
                               **({"folder": params["folder"]} if part == "folder_read" else {})})
+        if config.KNOWLEDGE_DOC and "writer" in parts:  # the designer's knowledge document
+            offer.append({"part": "writer", "verb": knowledge_doc.VERB,
+                          "does": "Adds to its knowledge document (world/outbox/knowledge.md): for each claim of "
+                                  "its note that held, the knowledge behind it, quoting what its sources say",
+                          "args": {"entries": [{"claim": "a claim from to_record, as given",
+                                                "knowledge": "the knowledge that composes it, in its own words, "
+                                                             "quoting its sources",
+                                                "cites": ["the source event ids it draws on"]}],
+                                   "condense": f"true to replace a document holding at least "
+                                               f"{int(config.KNOWLEDGE_DOC_MAX_CHARS * config.WRITER_CONDENSE_AT)} "
+                                               f"characters with shorter entries (it holds at most "
+                                               f"{config.KNOWLEDGE_DOC_MAX_CHARS})"},
+                          **knowledge_doc.offer(self.log)})
         fired = {e["payload"]["alarm"] for e in self._events("alarm_set", "alarm_fired")
                  if e["type"] == "alarm_fired"}
         pending = [{"event": e["id"], "at": e["payload"]["local"]} for e in self._events("alarm_set")

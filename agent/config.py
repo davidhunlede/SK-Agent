@@ -112,6 +112,15 @@ WRITER_MAX_CHARS = 2000  # each section of the writer's note ("self" and "world"
 # The designer's: a write adds to a section; a section may be condensed (rewritten shorter) only once
 # it is at least this full.
 WRITER_CONDENSE_AT = 0.75
+# The designer's: the knowledge document, world/outbox/knowledge.md. After each checked note,
+# action is offered a compulsory record_knowledge (the writer's): for each claim that held and
+# is not yet recorded, the knowledge behind it, quoting its sources. It grows; past
+# KNOWLEDGE_DOC_MAX_CHARS it is full and may be condensed (once WRITER_CONDENSE_AT full).
+# Each addition is audited against its cited events alongside the next monitor, never blocked.
+# action and perception read it back each tick with the note. False turns it off.
+KNOWLEDGE_DOC = True
+KNOWLEDGE_DOC_MAX_CHARS = 8000
+KNOWLEDGE_DOC_QUOTE_CHARS = 600  # of each source event given to action to quote from
 NOTES_DIR = "notes"  # under world/: the note as a file, for the designer
 # The environment map (the designer's): the reachable world and the body's abilities, built by
 # the machinery each tick for the awareness and consciousness modules. Never the rules.

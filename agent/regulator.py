@@ -61,6 +61,14 @@ class Ranked:
 
 
 WEB_READ_VERB = "read_web"
+RECORD_VERB = "record_knowledge"  # the designer's knowledge document, compulsory when there is knowing to record
+
+
+def compulsory(bid: dict[str, Any]) -> bool:
+    """An action the designer made compulsory: a read_web, or a record_knowledge."""
+    verb = (bid.get("action") or {}).get("verb") if bid.get("kind") == "action" else None
+    return ((verb == WEB_READ_VERB and config.WEB_READ_EVERY_TICK)
+            or (verb == RECORD_VERB and config.KNOWLEDGE_DOC))
 
 
 def _floor_targets(bids: list[dict[str, Any]], scores: tuple[Score, ...], heard: frozenset[str]) -> set[int]:
@@ -77,7 +85,9 @@ def _floor_targets(bids: list[dict[str, Any]], scores: tuple[Score, ...], heard:
     # The designer's: the best read_web, compulsory every tick like answering the chat.
     reads = [i for i, b in enumerate(bids) if config.WEB_READ_EVERY_TICK and b["kind"] == "action"
              and (b.get("action") or {}).get("verb") == WEB_READ_VERB]
-    for group in (percepts, replies, reads) if config.USER_PRIORITY_FLOOR is not None else ():
+    records = [i for i, b in enumerate(bids) if config.KNOWLEDGE_DOC and b["kind"] == "action"
+               and (b.get("action") or {}).get("verb") == RECORD_VERB]
+    for group in (percepts, replies, reads, records) if config.USER_PRIORITY_FLOOR is not None else ():
         if group:
             lifted.add(max(group, key=lambda i: (scores[i].priority, -i)))
     return lifted
