@@ -1273,6 +1273,17 @@ BARE = BARE | {"perception_v18"}
 _FORMAT_OF["perception_v18"] = _FORMAT_OF["perception_v17"]
 
 
+# The designer's: web_read continues a page and lists its links.
+SPECIALISTS["action_v25"] = PROMPTS["action_v25"] = SPECIALISTS["action_v24"] + (
+    " Reading a page you have read before continues from where its last reading stopped, so the same URL again "
+    "gives the next part of the page; once a page has been read to its end, it starts again from the beginning. "
+    'The web_read entry in "effectors" lists the pages read most recently, each with how far it has been read '
+    '("read_to" of "of" characters), and the links on the last page read ("last_links"), all on the approved '
+    "domains: follow one to read a new page, or read on in the same one.")
+BARE = BARE | {"action_v25"}
+_FORMAT_OF["action_v25"] = _FORMAT_OF["action_v24"]
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

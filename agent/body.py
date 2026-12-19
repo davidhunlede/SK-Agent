@@ -116,7 +116,8 @@ PALETTE: dict[str, PartSpec] = {p.name: p for p in (
              {"max_chars": ParamSpec("int", 2000, 200, 4000, "characters read per file")}),
     PartSpec("outbox", "act", "inside", "Writes text files to `world/outbox/` for me",
              {"max_chars": ParamSpec("int", 2000, 100, 4000, "characters per file")}, verb="write_outbox"),
-    PartSpec("web_read", "sense", "outward", "Reads pages from domains I approve, read-only",
+    PartSpec("web_read", "sense", "outward", "Reads pages from domains I approve, read-only; a page read before "
+             "continues from where its last reading stopped, and each reading lists the page's links on those domains",
              {"domains": ParamSpec("domains", "", says="the domains it may read, comma-separated"),
               "max_chars": ParamSpec("int", 2000, 500, 4000, "characters read per page")}, verb="read_web"),
     PartSpec("folder_read", "sense", "outward", "Reads a folder I name, read-only",
@@ -941,11 +942,39 @@ class Body:
         url = str(args.get("url", "")).strip()
         allowed = [d for d in params["domains"].split(",") if d]
         check_url(url, allowed)  # checked here and again by the server
-        got = self._reach("web_read", "read_page", {"url": url, "domains": allowed, "max_chars": params["max_chars"]})
-        status, text = got["status"], got["text"]
-        self.log.append("sense", "web_read", {"part": "web_read", "via": "action",
-                                              "reading": {"url": url, "status": status, "text": text}}, self._tick())
-        return f"read {len(text)} characters"
+        # The designer's: a page read before continues from where its last reading stopped.
+        last = self._last_read(url)
+        start = last["next"] if last is not None and last["next"] < last["chars"] else 0
+        got = self._reach("web_read", "read_page", {"url": url, "domains": allowed,
+                                                     "max_chars": params["max_chars"], "start": start})
+        status, text, chars = got["status"], got["text"], got.get("chars", len(got["text"]))
+        reading = {"url": url, "status": status, "text": text, "from": start, "to": start + len(text),
+                   "of": chars, **({"again_from_start": True} if last is not None and start == 0 else {}),
+                   "links": got.get("links", [])}
+        self.log.append("sense", "web_read", {"part": "web_read", "via": "action", "reading": reading}, self._tick())
+        return f"read characters {start} to {start + len(text)} of {chars}"
+
+    def _last_read(self, url: str) -> dict[str, Any] | None:
+        """Where the last reading of this page stopped, from the log (so it survives a restart)."""
+        for e in reversed(self.log._events):
+            if e["type"] == "sense" and e["payload"].get("part") == "web_read":
+                r = e["payload"].get("reading") or {}
+                if r.get("url") == url:
+                    return {"next": r.get("to", len(r.get("text", ""))), "chars": r.get("of", len(r.get("text", "")))}
+        return None
+
+    def _web_reads(self) -> dict[str, Any]:
+        """The pages read most recently, each with how far, and the last reading's links."""
+        seen: dict[str, dict[str, Any]] = {}
+        links: list[str] | None = None
+        for e in reversed(self.log._events):
+            if e["type"] == "sense" and e["payload"].get("part") == "web_read":
+                r = e["payload"].get("reading") or {}
+                if links is None:
+                    links = r.get("links", [])
+                if r.get("url") and r["url"] not in seen and len(seen) < 10:
+                    seen[r["url"]] = {"url": r["url"], "read_to": r.get("to"), "of": r.get("of"), "event": e["id"]}
+        return {"pages_read": list(seen.values())[::-1], "last_links": links or []}
 
     def _read_file(self, args: dict[str, Any]) -> str:
         params = self.parts()["folder_read"]
@@ -980,7 +1009,7 @@ class Body:
                                  if part == "writer" else {}),
                               # the designer's: action sees the note it corrects, the latest only
                               **({"current_note": self._current_note()} if part == "writer" else {}),
-                              **({"domains": params["domains"]} if part == "web_read" else {}),
+                              **({"domains": params["domains"], **self._web_reads()} if part == "web_read" else {}),
                               **({"folder": params["folder"]} if part == "folder_read" else {})})
         if config.KNOWLEDGE_DOC and "writer" in parts:  # the designer's knowledge document
             offer.append({"part": "writer", "verb": knowledge_doc.VERB,
@@ -1145,7 +1174,28 @@ def parse_alarm(text: str, now: datetime) -> datetime:
 
 
 def _fetch(url: str, max_chars: int) -> tuple[int, str]:
-    """GET a page, read-only. Refuses hosts that resolve to this machine or a private network."""
+    """GET a page's text, read-only (see fetch_page)."""
+    status, text, _ = fetch_page(url)
+    return status, text[:max_chars]
+
+
+def page_links(html_text: str, base: str) -> list[str]:
+    """The pages a page links to, absolute, without fragments or queries, in order, once each;
+    namespace pages (a ':' in the last path segment, as Wikipedia's Special: or File:) left out."""
+    out: list[str] = []
+    for href in re.findall(r'(?i)<a\s[^>]*?href\s*=\s*["\']([^"\']+)["\']', html_text):
+        u = urllib.parse.urlsplit(urllib.parse.urljoin(base, html.unescape(href)))
+        if u.scheme not in ("http", "https") or u.query or ":" in u.path.rsplit("/", 1)[-1]:
+            continue
+        link = urllib.parse.urlunsplit((u.scheme, u.netloc, u.path, "", ""))
+        if link.rstrip("/") != base.split("#")[0].rstrip("/") and link not in out:
+            out.append(link)
+    return out
+
+
+def fetch_page(url: str) -> tuple[int, str, list[str]]:
+    """GET a page, read-only: its status, its text (up to WEB_PAGE_MAX_CHARS) and its links.
+    Refuses hosts that resolve to this machine or a private network."""
     host = urllib.parse.urlsplit(url).hostname or ""
     for info in socket.getaddrinfo(host, None):
         ip = ipaddress.ip_address(info[4][0])
@@ -1158,9 +1208,11 @@ def _fetch(url: str, max_chars: int) -> tuple[int, str]:
         ctype = resp.headers.get_content_type()
         status = resp.status
     text = raw.decode(charset, errors="replace")
+    links: list[str] = []
     if "html" in ctype:
+        links = page_links(text, url)
         text = _strip_html(text)
-    return status, text[:max_chars]
+    return status, text[:config.WEB_PAGE_MAX_CHARS], links
 
 
 def summarize_body(body: Body) -> str:

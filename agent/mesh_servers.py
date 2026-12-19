@@ -91,12 +91,27 @@ def build(part: str, fetch: Fetch | None = None) -> MCPServer:
     if part == "web_read":
         @s.tool(annotations=READ_ONLY)
         @_guard
-        def read_page(url: str, domains: list[str], max_chars: int) -> dict[str, Any]:
-            """GET a page on an approved domain, read-only; HTML is reduced to its text."""
-            from agent.body import _fetch
+        def read_page(url: str, domains: list[str], max_chars: int, start: int = 0) -> dict[str, Any]:
+            """GET a page on an approved domain, read-only; HTML is reduced to its text. Returns
+            max_chars of it from start, its whole length, and its links on the approved domains."""
+            from agent import config
+            from agent.body import fetch_page
             check_url(url, domains)
-            status, text = (fetch or _fetch)(url, max_chars)
-            return {"status": status, "text": text}
+            if fetch is not None:  # a test's stand-in for the web: text only
+                status, text = fetch(url, config.WEB_PAGE_MAX_CHARS)
+                links: list[str] = []
+            else:
+                status, text, links = fetch_page(url)
+            ok = []
+            for link in links:
+                try:
+                    check_url(link, domains)
+                except ValueError:
+                    continue
+                ok.append(link)
+            start = max(0, min(int(start), len(text)))
+            return {"status": status, "text": text[start:start + max_chars], "chars": len(text),
+                    "links": ok[:config.WEB_READ_LINKS]}
 
     elif part == "folder_read":
         @s.tool(annotations=READ_ONLY)

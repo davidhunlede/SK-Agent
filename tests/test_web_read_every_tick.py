@@ -84,7 +84,7 @@ def test_it_can_be_turned_off(h: Harness, monkeypatch: pytest.MonkeyPatch) -> No
 
 def test_action_is_told_to_read_every_tick() -> None:
     words = system_prompt(ACTION.prompt)
-    assert ACTION.prompt == "action_v24" and "propose one read_web every tick" in words
+    assert ACTION.prompt == "action_v25" and "propose one read_web every tick" in words
 
 
 def test_seven_thoughts_from_the_information_it_gathers() -> None:
@@ -94,3 +94,25 @@ def test_seven_thoughts_from_the_information_it_gathers() -> None:
         words = system_prompt(name)
         assert "write 7 thoughts, every tick," in words and "from the information it gathers" in words
         assert "only records an act" in words
+
+
+def test_a_page_read_again_continues_and_its_links_are_listed(h: Harness) -> None:
+    """The designer's: the same URL again gives the next part, back to the start at the end."""
+    from agent.body import page_links
+    page = "".join(f"word{i} " for i in range(1000))  # about 7,900 characters
+    h.loop.body.fetch = lambda url, n: (200, page[:n])
+    for _ in range(5):
+        h.actions[:] = [read()]
+        h.ticks(1)
+    got = [e["payload"]["reading"] for e in h.of("sense") if e["payload"]["part"] == "web_read"]
+    size = h.parts["web_read"]["max_chars"]
+    assert [r["from"] for r in got[:2]] == [0, size]
+    assert got[1]["text"] == page[size:2 * size] and all(r["of"] == len(page) for r in got)
+    assert any(r.get("again_from_start") and r["from"] == 0 for r in got)
+    offer = {e["verb"]: e for e in h.loop.body.action_input()["effectors"]}["read_web"]
+    assert offer["pages_read"][-1]["url"] == PAGE and "last_links" in offer
+    html_text = ('<a href="/wiki/Knowledge">K</a> <a href="/wiki/Special:Random">R</a> '
+                 '<a href="https://en.wikipedia.org/wiki/Belief#x">B</a> <a href="/w/index.php?title=X">X</a> '
+                 '<a href="#top">T</a> <a href="/wiki/Knowledge">K again</a>')
+    assert page_links(html_text, "https://en.wikipedia.org/wiki/Epistemology") == [
+        "https://en.wikipedia.org/wiki/Knowledge", "https://en.wikipedia.org/wiki/Belief"]
