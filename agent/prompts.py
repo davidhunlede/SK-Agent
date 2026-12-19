@@ -1284,6 +1284,21 @@ BARE = BARE | {"action_v25"}
 _FORMAT_OF["action_v25"] = _FORMAT_OF["action_v24"]
 
 
+# The designer's: the supermodule is told what the agent is, its whole architecture.
+_AGENT_IS = (
+    '"what_the_agent_is" in your input is the designer\'s account of what the agent is, its whole architecture as '
+    "designed: its definition (\"definition\"), its two layers (\"layers\"), how a tick runs (\"tick\"), every part "
+    "of its body with what it does and what it receives and gives (\"body\", read from its current body plan), the "
+    "rules it lives under (\"rules\"), how its need and want are measured and how it learns "
+    "(\"need_and_learning\"), and the membrane. It is true by design, and you are the one part of the agent told "
+    "it: know the agent by it, and set what its events show against it. It is not an event: cite events, never it.")
+SUPERMODULE["supermodule_plan_v5"] = PROMPTS["supermodule_plan_v5"] = SUPERMODULE["supermodule_plan_v4"] + "\n\n" + _AGENT_IS
+SUPERMODULE["supermodule_judge_v4"] = PROMPTS["supermodule_judge_v4"] = SUPERMODULE["supermodule_judge_v3"] + "\n\n" + _AGENT_IS
+for _n, _o in (("supermodule_conclude_short_v6", "supermodule_conclude_short_v5"),
+               ("supermodule_conclude_v6", "supermodule_conclude_v5")):
+    SUPERMODULE[_n] = PROMPTS[_n] = SUPERMODULE[_o] + "\n\n" + _AGENT_IS
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

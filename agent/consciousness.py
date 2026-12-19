@@ -34,7 +34,7 @@ from agent.llm import LLM, LLMResult
 from agent.schemas import ConsciousnessOut
 from agent.supermodule import SOURCE as SUPERMODULE, learning, learning_events, process, process_events
 
-PROMPT = "supermodule_judge_v3"  # under the survival membrane (the designer's)
+PROMPT = "supermodule_judge_v4"  # under the survival membrane (the designer's)
 ROLE = "consciousness"  # runs on the specialists' model and takes their tuning
 SOURCE = SUPERMODULE
 TYPE = "consciousness"
@@ -52,13 +52,15 @@ WANT = ("The agent's want: to know the world, and to know more of it, in proport
 
 def consciousness_input(log: EventLog, items: list[dict[str, Any]], thoughts: list[dict[str, Any]],
                         plan: list[dict[str, Any]], proposals: list[tuple[str, dict[str, Any]]],
-                        environment: dict[str, Any] | None = None) -> dict[str, Any]:
+                        environment: dict[str, Any] | None = None,
+                        agent_is: dict[str, Any] | None = None) -> dict[str, Any]:
     """proposals: (bid event id, bid) for action's bids this tick, muted as the trace shows them."""
     return {
         "need": NEED,
         "want": WANT,
         "interest": config.INTEREST,
         "membrane": config.MEMBRANE,  # the designer's: it judges need and want under the membrane
+        **({"what_the_agent_is": agent_is} if agent_is is not None else {}),  # the designer's
         "focus": items,
         "self": thoughts,
         "plan": plan,

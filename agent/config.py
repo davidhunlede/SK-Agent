@@ -119,6 +119,9 @@ WRITER_CONDENSE_AT = 0.75
 # Each addition is audited against its cited events alongside the next monitor, never blocked.
 # action and perception read it back each tick with the note. False turns it off.
 KNOWLEDGE_DOC = True
+# The designer's: the supermodule (all three runs) is told what the agent is, its whole
+# architecture as designed (anatomy.py), as "what_the_agent_is". No other part is told it.
+SUPERMODULE_KNOWS_AGENT = True
 # The designer's: reading a page already read continues from where the last reading of it
 # stopped (back to the start once the page has been read to its end), and each reading lists
 # up to WEB_READ_LINKS links on the approved domains, so action can follow one to a new page.

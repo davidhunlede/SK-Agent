@@ -38,6 +38,7 @@ from agent.consciousness import PROMPT as CONSCIOUSNESS_PROMPT, ROLE as CONSCIOU
 from agent.consciousness import SOURCE as CONSCIOUSNESS_PART, consciousness_input, orient
 from agent.consciousness import record as record_orientation, served_tally
 from agent.awareness import PROMPT as AWARENESS_PROMPT, ROLE as AWARENESS_ROLE, SOURCE as AWARENESS_PART
+from agent.anatomy import what_the_agent_is
 from agent.awareness import awareness_input, plan as plan_body, record as record_plan
 from agent.modeler import PROMPT as MODELER_PROMPT, ROLE, SOURCE, decide, modeler_input, record
 from agent.integrity import SPEECH_FILTER_ROLE, Integrity, audit_utterance, check_and_log_report, filter_utterance
@@ -378,7 +379,8 @@ class Loop:
                     mine.append((bid_events[b["id"]], shown))
             conscious_payload = consciousness_input(
                 log, focus, list(ctx.self_thoughts), list(ctx.plan), mine,
-                self.body.environment_map(self.present()) if config.ENVIRONMENT_MAP else None)
+                self.body.environment_map(self.present()) if config.ENVIRONMENT_MAP else None,
+                what_the_agent_is(self.body.parts()) if config.SUPERMODULE_KNOWS_AGENT else None)
             log.append("consciousness_input", "machinery", {"prompt": CONSCIOUSNESS_PROMPT, "own": conscious_payload}, t)
             conscious = asyncio.ensure_future(orient(self.llm, conscious_payload))
 
@@ -563,7 +565,9 @@ class Loop:
             seen = self_view(trace)
             record = process(self.log)  # the supermodule's own latest runs: this tick's plan and judgment
             signs = learning(self.log)  # the designer's: signs of its learning
-        calls = [write_report(self.llm, trace, self._past_reports()), conclude(self.llm, given, record, signs)]
+        calls = [write_report(self.llm, trace, self._past_reports()), conclude(self.llm, given, record, signs,
+                                                                                  what_the_agent_is(self.body.parts())
+                                                                                  if config.SUPERMODULE_KNOWS_AGENT else None)]
         if note is not None:
             calls.append(knowledge.measure(self.log, self.llm, note, t))
         if doc is not None:  # the designer's: the knowledge document's additions, audited, never blocked

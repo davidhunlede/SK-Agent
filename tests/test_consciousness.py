@@ -67,6 +67,7 @@ def test_it_is_told_the_need_and_want_in_words_and_the_measures_only_as_signs_of
     assert "know itself" in own["need"] and "world" in own["want"]
     # The designer's: the measures reach it only as the signs of its learning, read from the log.
     assert set(own.pop("learning")) == {"weights", "last_credit", "knowledge", "world_proportion"}
+    own.pop("what_the_agent_is")  # the designer's account of its design: no measured values (test_anatomy)
     sent = json.dumps(own)
     for measure in ('"E"', "dE", "world_proportion", "exactness", '"report"', "claims"):
         assert measure not in sent

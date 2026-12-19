@@ -59,7 +59,7 @@ def test_the_self_module_reads_the_monitors_trace_fresh_each_tick(tmp_path: Path
     assert len(selves) == len(monitor) == 6
     for m, s in zip(monitor, selves):
         assert s.payload["trace"] == self_view(m.payload["trace"])  # the same moment, the same trace
-        assert set(s.payload) <= {"trace", "need", "want", "process", "learning", "membrane"}  # the designer's additions, nothing else
+        assert set(s.payload) <= {"trace", "need", "want", "process", "learning", "membrane", "what_the_agent_is"}  # the designer's additions, nothing else
         for e in s.payload["trace"]:
             assert e["type"] not in ("report", "self_thoughts")  # no report, nothing it concluded before
             assert not (e["type"] == "integrity" and e["payload"].get("kind") == "report_rejected")
@@ -107,7 +107,7 @@ def test_after_a_resume_the_self_module_concludes_from_the_rebuilt_trace(tmp_pat
     rebuilt = [c for c in llm.calls if c.role == "monitor"][-1]
     concluded = [c for c in llm.calls if c.role == "self"][-1]
     assert concluded.payload["trace"] == self_view(rebuilt.payload["trace"])
-    assert set(concluded.payload) <= {"trace", "need", "want", "process", "learning", "membrane"}
+    assert set(concluded.payload) <= {"trace", "need", "want", "process", "learning", "membrane", "what_the_agent_is"}
     assert loop.state.thoughts and loop.state.thoughts_id
     loop.close(); bm.close()
 
@@ -128,7 +128,7 @@ def test_the_self_module_is_told_what_a_thought_is_for() -> None:
     # The designer's: a thought is what the agent now knows about itself, not a record of acts.
     from agent import self_module
     from agent.prompts import system_prompt
-    assert (self_module.PROMPT, self_module.SHORT_PROMPT) == ("supermodule_conclude_v5", "supermodule_conclude_short_v5")
+    assert (self_module.PROMPT, self_module.SHORT_PROMPT) == ("supermodule_conclude_v6", "supermodule_conclude_short_v6")
     for name in (self_module.PROMPT, self_module.SHORT_PROMPT):
         text = system_prompt(name)
         assert "A thought is for what the agent now knows about itself" in text

@@ -22,11 +22,12 @@ from typing import Any
 from agent import config
 from agent.body import spec_of
 from agent.bookmark import EventLog
+from agent.anatomy import what_the_agent_is
 from agent.llm import LLM, LLMResult
 from agent.schemas import AwarenessOut
 from agent.supermodule import SOURCE as SUPERMODULE, learning, learning_events, process, process_events
 
-PROMPT = "supermodule_plan_v4"  # under the survival membrane (the designer's)
+PROMPT = "supermodule_plan_v5"  # under the survival membrane (the designer's)
 ROLE = "awareness"  # runs on the specialists' model and takes their tuning
 SOURCE = SUPERMODULE
 TYPE = "awareness"
@@ -81,6 +82,7 @@ def awareness_input(log: EventLog, parts: dict[str, dict[str, Any]], readings: l
         "done_since": done,
         "interest": config.INTEREST,
         "membrane": config.MEMBRANE,  # the designer's: its job follows the membrane
+        **({"what_the_agent_is": what_the_agent_is(parts)} if config.SUPERMODULE_KNOWS_AGENT else {}),
         **({"environment": environment} if environment is not None else {}),
     }
 
