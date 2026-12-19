@@ -3,7 +3,7 @@
 `AnthropicLLM` calls the Claude API (stage 4), the default. `GeminiLLM` calls
 Google's Gemini API, a free option (`--models gemini`). `MockLLM` gives
 deterministic outputs, for the tests and for `python -m agent --mock`.
-A call names a role ("specialist:social", "regulator", "monitor", "verifier"),
+A call names a role ("specialist:personal", "regulator", "monitor", "verifier"),
 a static system prompt by name, a JSON payload and an output schema.
 """
 from __future__ import annotations
@@ -54,15 +54,17 @@ def _unit(*parts: Any) -> float:
     return int.from_bytes(digest[:8], "big") / 2**64
 
 
-def mock_social(payload: dict[str, Any]) -> dict[str, Any]:
-    own = payload["own"]
-    others = [p for p in own["present"] if p != "user"]
-    if not others:
-        items = payload["broadcast"]["items"]
-        content = "No one else is present." if not items else f"No one else is present; {len(items)} items hold attention."
-        return {"bids": [{"kind": "thought", "content": content, "cites": []}]}
-    names = ", ".join(others)
-    return {"bids": [{"kind": "thought", "content": f"Present besides the designer: {names}.", "cites": []}]}
+def mock_personal(payload: dict[str, Any]) -> dict[str, Any]:
+    items = payload["broadcast"]["items"]
+    grown = [g["part"] for g in payload["own"]["grown"]]
+    if items:  # names the item, never its words (they may carry the chat)
+        top = items[0]
+        content = f"Drawn back to {top.get('id', 'what is in focus')}."
+        cites = list(top.get("cites", []))[:2]
+    else:
+        content = "Drawn to " + (f"using {grown[0]}." if grown else "growing a first part.")
+        cites = []
+    return {"bids": [{"kind": "thought", "content": content, "cites": cites}]}
 
 
 def mock_perception(payload: dict[str, Any]) -> dict[str, Any]:
@@ -276,7 +278,7 @@ def mock_consciousness(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 DEFAULT_BEHAVIOURS: dict[str, Behaviour] = {
-    "specialist:social": mock_social,
+    "specialist:personal": mock_personal,
     "specialist:perception": mock_perception,
     "specialist:action": mock_action,
     "specialist:morphology": mock_morphology,

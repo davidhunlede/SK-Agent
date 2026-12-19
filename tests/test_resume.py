@@ -31,7 +31,7 @@ def live_a_little(data_dir: Path) -> None:
     bm.log.append("shared_state", "machinery", {"items": [bid["id"]], "slot": report["id"]}, tick=3)
     bm.log.append("usage", "machinery", {"input_tokens": 1200, "output_tokens": 300}, tick=3)
     weights = bm.weights
-    weights["social"] = 1.4
+    weights["personal"] = 1.4
     bm.record_weights(weights, tick=3)
     bm.record_body_plan({"parts": [*config.BIRTH_BODY_PLAN["parts"], {"part": "self_meter", "params": {}}]},
                         {"verb": "grow", "part": "self_meter"}, tick=3)
@@ -57,7 +57,7 @@ def test_resume_restores_state_without_any_report(data_dir):
     bm = Bookmark(data_dir)
     state = bm.resume_state()
     assert state.last_tick == 3 and state.last_tick_complete
-    assert state.weights["social"] == 1.4
+    assert state.weights["personal"] == 1.4
     assert [p["part"] for p in state.body_plan["parts"]] == [*config.BORN_PARTS, "self_meter"]
     assert state.head_id == bm.log.head_id
     # No report anywhere in what the new run starts from...
@@ -85,7 +85,7 @@ def test_resume_leaves_effectors_off_and_no_token(data_dir):
 
 
 @pytest.mark.parametrize("name,edit", [
-    ("weights.json", lambda d: d["weights"].update(social=4.0)),
+    ("weights.json", lambda d: d["weights"].update(personal=4.0)),
     ("body.json", lambda d: d["body_plan"]["parts"].append({"part": "web_read", "params": {}})),
 ])
 def test_edited_bookmark_file_restored_from_log(data_dir, name, edit):
@@ -98,7 +98,7 @@ def test_edited_bookmark_file_restored_from_log(data_dir, name, edit):
     restored = [e["payload"] for e in events_of(bm, "integrity") if e["payload"]["kind"] == "bookmark_file_restored"]
     assert restored == [{"kind": "bookmark_file_restored", "file": name, "reason": "disagreed with the log",
                          "detail": f"{name} disagreed with the log; rewritten from the log"}]
-    assert bm.weights["social"] == 1.4
+    assert bm.weights["personal"] == 1.4
     assert [p["part"] for p in bm.body_plan["parts"]] == [*config.BORN_PARTS, "self_meter"]
     assert json.loads(path.read_text()) != data
     bm.close()
@@ -108,20 +108,20 @@ def test_crash_between_append_and_save_is_not_an_alarm(data_dir):
     live_a_little(data_dir)
     bm = Bookmark(data_dir)
     weights = bm.weights
-    weights["social"] = 2.0
+    weights["personal"] = 2.0
     bm.record_weights(weights, tick=4)
     bm.log.sync()
     bm.log._fh.close()  # crash: the event is logged, the files were never saved
     bm2 = Bookmark(data_dir)
     assert not events_of(bm2, "integrity")
-    assert bm2.weights["social"] == 2.0
-    assert json.loads((data_dir / "weights.json").read_text())["weights"]["social"] == 2.0
+    assert bm2.weights["personal"] == 2.0
+    assert json.loads((data_dir / "weights.json").read_text())["weights"]["personal"] == 2.0
     bm2.close()
 
 
 def test_weights_outside_bounds_refused(bookmark):
     weights = bookmark.weights
-    weights["social"] = 9.0
+    weights["personal"] = 9.0
     with pytest.raises(ValueError):
         bookmark.record_weights(weights)
 

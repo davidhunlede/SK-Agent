@@ -85,7 +85,7 @@ PALETTE: dict[str, PartSpec] = {p.name: p for p in (
     PartSpec("processor", "act", "born",
              "By its own rule, from the share of the day's budget left, sets how much the whole body thinks "
              "and how long its replies may be, from the next tick; acts on the internal process that self_meter senses", verb="set_thinking"),
-    PartSpec("social", "architecture", "born", "A specialist: keeps track of who is present"),
+    PartSpec("personal", "architecture", "born", "A specialist: proposes what the agent itself is drawn to"),
     PartSpec("perception", "architecture", "born", "A specialist: reads the senses, user_in included"),
     PartSpec("action", "architecture", "born", "A specialist: proposes uses of the effectors, speech included"),
     PartSpec("morphology", "architecture", "born", "A specialist: proposes changes to the body, which go to the central modeler"),
@@ -288,6 +288,17 @@ class Body:
 
     def parts(self) -> dict[str, dict[str, Any]]:
         return {p["part"]: p["params"] for p in self.plan["parts"]}
+
+    def grown_parts(self) -> tuple[dict[str, Any], ...]:
+        """The parts grown onto the born architecture, each with what it does (for personal)."""
+        out = []
+        for name, params in self.parts().items():
+            if name in config.BORN_PARTS:
+                continue
+            spec = spec_of(name)
+            out.append({"part": name, "kind": spec.kind if spec else None, "reach": spec.reach if spec else None,
+                        "does": spec.does if spec else None, "params": params})
+        return tuple(out)
 
     def verbs(self) -> dict[str, Callable[[dict[str, Any]], Any]]:
         """Effectors of the grown parts (speech is the Runner's own)."""

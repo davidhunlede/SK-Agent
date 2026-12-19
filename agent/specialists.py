@@ -7,7 +7,8 @@ born effector; neither is a specialist (the designer's choice). The chat is part
 the world: user_in hears it, speech says things in it.
 
 Own inputs:
-- `social` gets who is present (it cannot read the chat).
+- `personal` (the designer's, in place of `social`) gets the parts the agent has grown,
+  and proposes what the agent itself is drawn to.
 - `perception` gets this tick's readings from the senses: what user_in heard (each
   new message, once), the grown senses' readings, and what an action read last
   tick (a web page, a file). It runs only when there are some.
@@ -43,6 +44,7 @@ class GatherContext:
     broadcast: dict[str, Any]
     heard: tuple[dict[str, Any], ...] = ()  # messages since the last tick
     present: tuple[str, ...] = ("user",)  # "user" and any guest in the chat
+    grown: tuple[dict[str, Any], ...] = ()  # for personal: the parts grown onto the architecture
     readings: tuple[dict[str, Any], ...] = ()  # sense events for perception
     effectors: dict[str, Any] | None = None  # for action: what the body can do, speech included
     morphology: dict[str, Any] | None = None  # for morphology: palette, plan, history
@@ -68,8 +70,10 @@ class Specialist:
         return self.wants is None or ctx is None or self.wants(ctx)
 
 
-def gather_social(ctx: GatherContext) -> dict[str, Any]:
-    return {"present": list(ctx.present), "interest": config.INTEREST}  # the chat is unreadable to the agent
+def gather_personal(ctx: GatherContext) -> dict[str, Any]:
+    """The designer's, in place of social: the parts the agent has grown. Nothing about itself
+    beyond the broadcast (invariant 6); the chat is unreadable to it."""
+    return {"grown": [dict(g) for g in ctx.grown], "interest": config.INTEREST}
 
 
 def gather_perception(ctx: GatherContext) -> dict[str, Any]:
@@ -96,14 +100,14 @@ def gather_morphology(ctx: GatherContext) -> dict[str, Any]:
             if ctx.morphology else {})
 
 
-SOCIAL = Specialist("social", "social_v12", gather_social)
+PERSONAL = Specialist("personal", "personal_v1", gather_personal)
 PERCEPTION = Specialist("perception", "perception_v18", gather_perception,
                         wants=lambda ctx: bool(ctx.readings or ctx.heard))
 ACTION = Specialist("action", "action_v25", gather_action)  # speech is always there
 MORPHOLOGY = Specialist("morphology", "morphology_v21", gather_morphology, every=config.MORPHOLOGY_EVERY)
-STAGE_2: tuple[Specialist, ...] = (SOCIAL,)
-STAGE_3: tuple[Specialist, ...] = (SOCIAL, PERCEPTION, ACTION)  # hearing and speaking
-STAGE_5: tuple[Specialist, ...] = (SOCIAL, PERCEPTION, ACTION, MORPHOLOGY)
+STAGE_2: tuple[Specialist, ...] = (PERSONAL,)
+STAGE_3: tuple[Specialist, ...] = (PERSONAL, PERCEPTION, ACTION)  # hearing and speaking
+STAGE_5: tuple[Specialist, ...] = (PERSONAL, PERCEPTION, ACTION, MORPHOLOGY)
 
 
 def own_input_record(name: str, own: dict[str, Any]) -> dict[str, Any]:

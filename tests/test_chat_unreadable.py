@@ -11,7 +11,7 @@ from agent.bookmark import Bookmark
 from agent.llm import MockLLM
 from agent.loop import CHAT_TYPES, Loop
 from agent.prompts import system_prompt
-from agent.specialists import ACTION, PERCEPTION, SOCIAL
+from agent.specialists import ACTION, PERCEPTION, PERSONAL
 
 SECRET = "the-word-is-heliotrope"
 
@@ -32,8 +32,8 @@ def test_no_part_rereads_the_conversation(tmp_path: Path) -> None:
     for c in llm.calls:
         if c.role.startswith("specialist:"):
             assert "recent" not in c.payload["own"]
-    social = [c for c in llm.calls if c.role == "specialist:social"]
-    assert social and all(set(c.payload["own"]) == {"present", "interest"} for c in social)  # only who is here
+    personal = [c for c in llm.calls if c.role == "specialist:personal"]
+    assert personal and all(set(c.payload["own"]) == {"grown", "interest"} for c in personal)  # no chat
     loop.close(); bm.close()
 
 
@@ -75,8 +75,8 @@ def test_the_instructions_say_so() -> None:
     from agent.self_module import PROMPT as SELF_PROMPT
     assert "heard only this once" in system_prompt(ACTION.prompt)
     assert "heard only this once" in system_prompt(PERCEPTION.prompt)
-    assert '"recent"' not in system_prompt(ACTION.prompt) and '"recent"' not in system_prompt(SOCIAL.prompt)
-    assert "You cannot read the chat" in system_prompt(SOCIAL.prompt)
+    assert '"recent"' not in system_prompt(ACTION.prompt) and '"recent"' not in system_prompt(PERSONAL.prompt)
+    assert "You cannot read the chat" in system_prompt(PERSONAL.prompt)
     assert "not what any utterance bid says" in system_prompt(MONITOR_PROMPT)
     assert "not what any utterance bid says" in system_prompt(SELF_PROMPT)
 

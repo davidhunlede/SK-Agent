@@ -103,7 +103,7 @@ def test_the_gemini_key_comes_from_the_env_file_not_the_shell(tmp_path: Path, mo
 async def test_each_role_gets_its_model_schema_prompt_and_no_stored_copy() -> None:
     api = FakeGemini()
     llm = GeminiLLM(client=client_for(api, key="g-secret"))
-    await llm.call("specialist:social", "social_v2", {"broadcast": {"items": [], "slot": None}, "own": {"present": ["user"], "recent": []}}, SpecialistOut)
+    await llm.call("specialist:personal", "personal_v1", {"broadcast": {"items": [], "slot": None}, "own": {"grown": [], "interest": "x"}}, SpecialistOut)
     await llm.call("regulator", "regulator_v2", {"bids": [], "report": None}, RegulatorOut)
     spec, reg = (r["body"] for r in api.requests)
     assert api.requests[0]["headers"]["x-goog-api-key"] == "g-secret"
@@ -112,7 +112,7 @@ async def test_each_role_gets_its_model_schema_prompt_and_no_stored_copy() -> No
     assert spec["generation_config"].get("thinking_level") == config.GEMINI_SPECIALIST_THINKING
     assert "thinking_level" not in reg["generation_config"]
     assert spec["store"] is False and reg["store"] is False
-    assert PROMPTS["social_v2"] in spec["system_instruction"]
+    assert PROMPTS["personal_v1"] in spec["system_instruction"]
     assert spec["response_format"]["mime_type"] == "application/json"
     assert spec["response_format"]["schema"] == SpecialistOut.model_json_schema()
 
@@ -211,7 +211,7 @@ async def test_the_processors_setting_reaches_every_gemini_call() -> None:
     api = FakeGemini()
     llm = GeminiLLM(client=client_for(api))
     llm.tuning = lambda: {"level": "minimal", "max_tokens": 700}
-    await llm.call("specialist:social", "social_v2", {"broadcast": {"items": [], "slot": None}, "own": {"present": ["user"], "recent": []}}, SpecialistOut)
+    await llm.call("specialist:personal", "personal_v1", {"broadcast": {"items": [], "slot": None}, "own": {"grown": [], "interest": "x"}}, SpecialistOut)
     await llm.call("regulator", "regulator_v2", {"bids": [], "report": None}, RegulatorOut)
     spec, reg = (r["body"] for r in api.requests)
     assert spec["model"] == config.GEMINI_SPECIALIST_MODEL  # the model never changes
@@ -232,7 +232,7 @@ async def test_a_model_without_minimal_thinks_at_low_on_the_lowest_step(monkeypa
     monkeypatch.setattr(config, "GEMINI_MONITOR_MODEL", "gemini-3.8-flash")
     llm.tuning = lambda: {"level": "minimal", "max_tokens": 512}
     await llm.call("monitor", MONITOR_PROMPT, {"trace": []}, MonitorOut)
-    await llm.call("specialist:social", "social_v2", {"broadcast": {"items": [], "slot": None}, "own": {"present": ["user"], "recent": []}}, SpecialistOut)
+    await llm.call("specialist:personal", "personal_v1", {"broadcast": {"items": [], "slot": None}, "own": {"grown": [], "interest": "x"}}, SpecialistOut)
     mon, spec = (r["body"] for r in api.requests)
     assert mon["model"] in config.GEMINI_MODELS_WITHOUT_MINIMAL
     assert mon["generation_config"]["thinking_level"] == "low"

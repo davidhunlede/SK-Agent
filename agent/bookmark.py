@@ -352,10 +352,14 @@ class Bookmark:
         weights = self._replay()[0]
         if set(weights) == set(config.SPECIALISTS):
             return
-        aligned = {s: float(weights.get(s, config.WEIGHT_INITIAL)) for s in config.SPECIALISTS}
+        renamed = {old: new for old, new in config.RENAMED_SPECIALISTS.items()
+                   if old in weights and new in config.SPECIALISTS and new not in weights}
+        carried = {**weights, **{new: weights[old] for old, new in renamed.items()}}
+        aligned = {s: float(carried.get(s, config.WEIGHT_INITIAL)) for s in config.SPECIALISTS}
         self.log.append("weights", "machinery", {"weights": aligned, "aligned": {
             "removed": sorted(set(weights) - set(config.SPECIALISTS)),
-            "added": sorted(set(config.SPECIALISTS) - set(weights))}}, None)
+            "added": sorted(set(config.SPECIALISTS) - set(weights)),
+            **({"renamed": renamed} if renamed else {})}}, None)
 
     def _align_body(self) -> None:
         """The body is the architecture (the designer's choice). A bookmark born with

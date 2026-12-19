@@ -21,8 +21,11 @@ MAX_BIDS_PER_SPECIALIST = 4
 # `user_in` and `speech` are no longer specialists (the designer's choice): user_in is
 # the agent's born sense, read by perception; speech its born effector, used by action.
 SPECIALISTS: tuple[str, ...] = (
-    "social", "perception", "action", "morphology",
+    "personal", "perception", "action", "morphology",
 )
+# The designer replaced `social` with `personal`: a bookmark that has social gives its
+# learned weight to personal on open, logged (the designer's choice).
+RENAMED_SPECIALISTS: dict[str, str] = {"social": "personal"}
 MORPHOLOGY_EVERY = 1  # ticks; was 5, the designer made it every tick
 REPORT_MAX_WORDS = 250
 
@@ -101,13 +104,14 @@ KNOWLEDGE_PROCESS_EVENTS = 80
 # it, its sense (user_in) and its effector (speech) included. The chat is not part of
 # its body: it is part of the world, which user_in and speech reach.
 BORN_PARTS: tuple[str, ...] = (
-    "user_in", "speech", "processor", "social", "perception", "action", "morphology",
+    "user_in", "speech", "processor", "personal", "perception", "action", "morphology",
     "regulator", "monitor", "central_modeler",
     "supermodule",  # the designer's: one module in place of the self, awareness and consciousness modules
     "writer",  # the designer's: one note about itself and the world, reread and corrected every tick
 )
 # Parts the designer took off the palette; a body that grew one has it pruned on open, logged.
-REMOVED_PARTS: tuple[str, ...] = ("clock", "self_module", "awareness_module", "consciousness_module")
+REMOVED_PARTS: tuple[str, ...] = ("clock", "self_module", "awareness_module", "consciousness_module",
+                                  "social")  # social: replaced by personal
 WRITER_MAX_CHARS = 2000  # each section of the writer's note ("self" and "world")
 # The designer's: a write adds to a section; a section may be condensed (rewritten shorter) only once
 # it is at least this full.

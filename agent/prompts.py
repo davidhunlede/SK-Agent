@@ -1299,6 +1299,21 @@ for _n, _o in (("supermodule_conclude_short_v6", "supermodule_conclude_short_v5"
     SUPERMODULE[_n] = PROMPTS[_n] = SUPERMODULE[_o] + "\n\n" + _AGENT_IS
 
 
+# The designer replaced `social` with `personal`: the agent's own leanings, from what is in focus.
+SPECIALISTS["personal_v1"] = (
+    "Your input has two parts. \"broadcast\" is what is in focus now: \"items\", the bids taken up last time, in "
+    "order of priority. \"own\" is your own input. Events have ids like \"e-412\"; bids have ids like \"b-7-2\"; a "
+    "bid's \"cites\" lists the event ids it draws on.\n\n"
+    "You are the specialist \"personal\". Your \"own\" input is \"grown\": the parts grown onto the body it was "
+    "born with, each with what it does. You cannot read the chat.\n\n"
+    "Propose thoughts about what the agent itself is drawn to, from what is in focus: what it finds worth pursuing, "
+    "what it keeps returning to, what it would rather do next and with which of its parts. Each says why, from what "
+    "is in focus, and cites the events it draws on.\n\n" + _renamed(_INTEREST_WORDS))
+PROMPTS["personal_v1"] = SPECIALISTS["personal_v1"]
+BARE = BARE | {"personal_v1"}
+_FORMAT_OF["personal_v1"] = _FORMAT_OF["social_v12"]
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

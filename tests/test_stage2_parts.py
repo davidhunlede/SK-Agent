@@ -184,11 +184,11 @@ def test_specialist_bids_are_capped_and_malformed_ones_dropped(tmp_path):
         ]}
 
     bm = Bookmark(tmp_path / "data")
-    loop = Loop(bm, MockLLM(overrides={"specialist:social": greedy}))
+    loop = Loop(bm, MockLLM(overrides={"specialist:personal": greedy}))
     asyncio.run(loop.tick())
-    out = [e for e in events_of(bm, "specialist_output") if e["source"] == "social"][0]["payload"]
+    out = [e for e in events_of(bm, "specialist_output") if e["source"] == "personal"][0]["payload"]
     assert [d["reason"] for d in out["dropped"]] == ["utterance bid without an action", "more than 4 bids"]
-    assert [e["payload"]["content"] for e in events_of(bm, "bid") if e["source"] == "social"] == ["one", "two", "three", "four"]
+    assert [e["payload"]["content"] for e in events_of(bm, "bid") if e["source"] == "personal"] == ["one", "two", "three", "four"]
     loop.close()
     bm.close()
 

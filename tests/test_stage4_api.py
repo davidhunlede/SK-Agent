@@ -185,7 +185,7 @@ async def test_the_request_carries_the_key_from_the_file(tmp_path: Path, monkeyp
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-from-the-shell")
     api = FakeAPI()
     llm = AnthropicLLM(client=client_for(api, key="sk-from-the-file"))
-    await llm.call("specialist:social", "social_v2", {"broadcast": {"items": [], "slot": None}, "own": {"present": ["user"], "recent": []}}, SpecialistOut)
+    await llm.call("specialist:personal", "personal_v1", {"broadcast": {"items": [], "slot": None}, "own": {"grown": [], "interest": "x"}}, SpecialistOut)
     headers = api.requests[0]["headers"]
     sent = headers.get("x-api-key") or headers.get("authorization", "")
     assert "sk-from-the-file" in sent and "sk-from-the-shell" not in json.dumps(headers)
@@ -259,7 +259,7 @@ async def test_no_usable_output_raises(stop_reason: str) -> None:
     else:
         llm = AnthropicLLM(client=client_for(api))
     with pytest.raises((LLMError, pydantic.ValidationError, ValueError)):
-        await llm.call("specialist:social", "social_v2", {"broadcast": {"items": [], "slot": None}, "own": {"present": ["user"], "recent": []}}, SpecialistOut)
+        await llm.call("specialist:personal", "personal_v1", {"broadcast": {"items": [], "slot": None}, "own": {"grown": [], "interest": "x"}}, SpecialistOut)
 
 
 # --- the whole agent on the API client ----------------------------------------------

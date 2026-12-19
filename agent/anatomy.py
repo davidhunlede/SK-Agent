@@ -30,7 +30,7 @@ LAYERS = {
 TICK = [
     "A tick starts on a message in the chat, a sense event, an alarm, or the idle timer.",
     "The body's senses read, and each reading is logged as a sense event.",
-    "The specialists (social, perception, action, morphology) each read the shared state broadcast from the last "
+    "The specialists (personal, perception, action, morphology) each read the shared state broadcast from the last "
     "tick and their own input, and bid. Alongside them the supermodule's plan run writes a plan.",
     "morphology's design proposals go to the central modeler, which decides at most one change to the body a tick.",
     "The regulator scores every bid twice, with the monitor's report and without it; bids are ranked by score "
@@ -48,7 +48,7 @@ TICK = [
 
 # Who receives and gives what, for the parts of the architecture.
 ROLES = {
-    "social": "Receives the shared state and who is present in the chat (never what was said); bids.",
+    "personal": "Receives the shared state and the parts the agent has grown; proposes what the agent itself is drawn to; bids.",
     "perception": "Receives the shared state and the senses' readings, the writer's note among them, and each new "
                   "chat message once, the tick it arrives; bids percepts.",
     "action": "Receives the shared state, its effectors and how to use them, the note, new chat messages once, and "

@@ -13,7 +13,7 @@ from agent.llm import MockLLM
 from agent.loop import Loop
 from agent.prompts import system_prompt
 
-PROPOSING = {"specialist:social", "specialist:perception", "specialist:action", "specialist:morphology",
+PROPOSING = {"specialist:personal", "specialist:perception", "specialist:action", "specialist:morphology",
              "awareness", "modeler", "consciousness"}
 NEUTRAL = {"regulator", "monitor", "self", "verifier", "auditor"}
 

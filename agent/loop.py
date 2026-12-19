@@ -267,7 +267,7 @@ class Loop:
         ctx = GatherContext(
             tick=t, broadcast=broadcast,
             heard=tuple(_message(e) for e in arrived if e["type"] in MESSAGE_TYPES),
-            present=self.present(),
+            present=self.present(), grown=self.body.grown_parts(),
             readings=tuple(readings), effectors=self.body.action_input(),
             morphology=self.body.morphology_input(t) if designing else None,
             code=body_code() if designing and config.MORPHOLOGY_CODE_FILES else None,

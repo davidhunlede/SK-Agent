@@ -108,7 +108,7 @@ def test_specialists_see_only_the_broadcast_and_their_own_input(run):
 def test_everything_in_the_shared_state_reaches_every_specialist(run):
     for t in TICK_RANGE:
         inputs = run.of(t, "specialist_input")
-        assert len(inputs) == len(STAGE_2) + 1  # social and the test's chatter
+        assert len(inputs) == len(STAGE_2) + 1  # personal and the test's chatter
         previous = None if t == 1 else run.one(t - 1, "shared_state")["id"]
         assert {e["payload"]["broadcast"] for e in inputs} == {previous}
 
