@@ -128,10 +128,35 @@ def test_the_self_module_is_told_what_a_thought_is_for() -> None:
     # The designer's: a thought is what the agent now knows about itself, not a record of acts.
     from agent import self_module
     from agent.prompts import system_prompt
-    assert (self_module.PROMPT, self_module.SHORT_PROMPT) == ("supermodule_conclude_v4", "supermodule_conclude_short_v4")
+    assert (self_module.PROMPT, self_module.SHORT_PROMPT) == ("supermodule_conclude_v5", "supermodule_conclude_short_v5")
     for name in (self_module.PROMPT, self_module.SHORT_PROMPT):
         text = system_prompt(name)
         assert "A thought is for what the agent now knows about itself" in text
         assert "An event is evidence for a thought, not the thought" in text
         assert "from what the trace shows it did" not in text
         assert "You have no given voice. Work out your own, and use it." in text  # its voice stays its own
+
+
+def test_the_thinking_module_works_its_thoughts_into_connected_thinking(tmp_path) -> None:
+    """The designer's: the conclude run also writes one piece of connected thinking, audited as one
+    more claim; it goes to action (as "self_thinking", with the thoughts) and to the plan run's record."""
+    from agent import self_module
+    from agent.prompts import system_prompt
+    from tests.test_stage5_body import Harness
+    assert 'Then think ("thinking")' in system_prompt(self_module.PROMPT)
+    assert 'Then think ("thinking")' in system_prompt(self_module.SHORT_PROMPT)
+    h = Harness(tmp_path)
+    try:
+        h.ticks(3)
+        rec = [e for e in h.bm.log if e["type"] == "self_thoughts"][-2]
+        assert rec["payload"]["thinking"]["text"] and rec["payload"]["thinking"]["cites"]
+        audit = [e for e in h.bm.log if e["type"] == "audit" and e["payload"].get("of") == rec["id"]][0]
+        assert "thinking_supported" in audit["payload"]
+        act = [c for c in h.llm.calls if c.role == "specialist:action"][-1].payload["own"]
+        assert act["self_thinking"] is not None and act["self"]
+        plan = [c for c in h.llm.calls if c.role == "awareness"][-1].payload["own"]
+        assert plan["process"]["conclusion"]["thinking"] is not None
+        judge = [c for c in h.llm.calls if c.role == "consciousness"][-1].payload["own"]
+        assert "thinking" not in (judge["process"]["conclusion"] or {})  # action and the plan run only
+    finally:
+        h.close()

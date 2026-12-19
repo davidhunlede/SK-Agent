@@ -15,9 +15,10 @@ from agent.specialists import ACTION, PERCEPTION
 from tests.test_stage5_body import BORN, Harness, design, first_tick_then  # noqa: F401
 
 
-def write(self_text: str | None = None, world: str | None = None) -> dict[str, Any]:
-    return {"kind": "action", "content": "correct the note", "cites": [],
-            "action": {"verb": "write_note", "args": {"self": self_text, "world": world}}}
+def write(self_text: str | None = None, world: str | None = None, condense: bool = False) -> dict[str, Any]:
+    return {"kind": "action", "content": "add to the note", "cites": [],
+            "action": {"verb": "write_note", "args": {"self": self_text, "world": world,
+                                                      **({"condense": True} if condense else {})}}}
 
 
 @pytest.fixture(autouse=True)
@@ -73,7 +74,7 @@ def test_an_old_body_loses_clock_and_gains_the_writer_as_the_designers_change(tm
 
 def test_action_is_offered_the_writer_and_nothing_is_read_back_before_a_note(h: Harness) -> None:
     offer = {e["verb"]: e for e in h.loop.body.action_input()["effectors"]}
-    assert set(offer["write_note"]["args"]) == {"self", "world"}
+    assert set(offer["write_note"]["args"]) == {"self", "world", "condense"}
     h.ticks(2)
     assert not [e for e in h.of("sense") if e["payload"]["part"] == "writer"]
 
@@ -94,12 +95,13 @@ def test_the_note_is_written_read_back_and_corrected(h: Harness) -> None:
     perceived = [e for e in h.of("specialist_input")
                  if e["payload"]["specialist"] == "perception" and e["tick"] == reading["tick"]][0]
     assert any(r["part"] == "writer" for r in perceived["payload"]["own"]["readings"])
-    # A correction to one section keeps the other.
+    # The designer's: a write adds to a section, keeping what it said, and keeps the other section.
     h.actions[:] = [write("I also speak unprompted.")]
     h.ticks(1)
     second = h.of("note")[-1]["payload"]
-    assert second["self"] == "I also speak unprompted." and second["world"] == "Wikipedia has a page on knowledge."
-    assert second["changed"] == ["self"]
+    assert second["self"] == "I answer when spoken to.\nI also speak unprompted."
+    assert second["world"] == "Wikipedia has a page on knowledge."
+    assert second["changed"] == ["self"] and second["how"] == "added"
 
 
 def test_the_note_survives_a_restart(h: Harness) -> None:
@@ -144,7 +146,7 @@ def test_the_never_allowed_list_names_the_writer_as_the_one_exception() -> None:
 
 
 def test_action_and_perception_are_told_of_the_writer() -> None:
-    assert ACTION.prompt == "action_v22" and PERCEPTION.prompt == "perception_v17"
+    assert ACTION.prompt == "action_v23" and PERCEPTION.prompt == "perception_v17"
     assert "write_note" in system_prompt("action_v19")
     assert '"writer"' in system_prompt("perception_v15")
 
@@ -157,9 +159,40 @@ def test_action_sees_the_note_it_corrects(h: Harness) -> None:
     h.ticks(1)
     note = h.of("note")[-1]
     assert offer()["current_note"] == {"event": note["id"], "self": "first about me",
-                                       "world": "first about the world"}
+                                       "world": "first about the world", "chars": {"self": 14, "world": 21}}
     h.ticks(1)
     own = [e for e in h.of("specialist_input") if e["payload"]["specialist"] == "action"][-1]["payload"]["own"]
     writer = {e["verb"]: e for e in own["effectors"]}["write_note"]
     assert writer["current_note"]["self"] == "first about me"  # the latest note, in full, in action's input
     assert "start from it" in system_prompt("action_v20")
+
+
+def test_a_full_section_fails_to_add_and_may_then_be_condensed(h: Harness) -> None:
+    """The designer's: adding past WRITER_MAX_CHARS fails; a section at least WRITER_CONDENSE_AT
+    full may be condensed, and only to something shorter; a section not yet that full cannot."""
+    h.ticks(1)
+    h.actions[:] = [write("short"), write("tiny", condense=True)]  # one action a tick
+    h.ticks(2)
+    assert h.of("note")[-1]["payload"]["self"] == "short"
+    failed = [e["payload"] for e in h.of("effector_result") if not e["payload"]["ok"]]
+    assert "can be condensed only once" in failed[-1]["detail"]
+    big = "x" * (config.WRITER_MAX_CHARS - 10)
+    h.actions[:] = [write(big, condense=False)]
+    h.ticks(1)
+    h.actions[:] = [write("one more line that does not fit")]
+    h.ticks(1)
+    assert "is full" in [e["payload"] for e in h.of("effector_result") if not e["payload"]["ok"]][-1]["detail"]
+    h.actions[:] = [write("all of it, shorter", condense=True)]
+    h.ticks(1)
+    last = h.of("note")[-1]["payload"]
+    assert last["self"] == "all of it, shorter" and last["how"] == "condensed"
+
+
+def test_adding_what_a_section_already_says_fails(h: Harness) -> None:
+    h.ticks(1)
+    h.actions[:] = [write("I answer.")]
+    h.ticks(1)
+    h.actions[:] = [write("I answer.")]
+    h.ticks(1)
+    assert len(h.of("note")) == 1
+    assert "already says this" in [e["payload"] for e in h.of("effector_result") if not e["payload"]["ok"]][-1]["detail"]

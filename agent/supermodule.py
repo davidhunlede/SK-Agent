@@ -26,8 +26,10 @@ RUNS: tuple[tuple[str, str], ...] = (("plan", "awareness"), ("judgment", "consci
                                      ("conclusion", "self_thoughts"))
 
 
-def process(log: EventLog) -> dict[str, Any]:
-    """The supermodule's own record: its latest run of each kind (or null before the first)."""
+def process(log: EventLog, thinking: bool = False) -> dict[str, Any]:
+    """The supermodule's own record: its latest run of each kind (or null before the first).
+    With `thinking` (the plan run only, by the designer's choice), its last conclusion carries
+    the connected thinking it worked its thoughts into."""
     latest: dict[str, dict[str, Any]] = {}
     wanted = {t: run for run, t in RUNS}
     for e in reversed(log._events):
@@ -36,7 +38,8 @@ def process(log: EventLog) -> dict[str, Any]:
             p = e["payload"]
             content = ({"steps": p.get("steps", [])} if run == "plan" else
                        {"orientation": p.get("orientation", []), "verdicts": p.get("verdicts", [])}
-                       if run == "judgment" else {"thoughts": p.get("thoughts", [])})
+                       if run == "judgment" else {"thoughts": p.get("thoughts", []),
+                                                  **({"thinking": p.get("thinking")} if thinking else {})})
             latest[run] = {"event": e["id"], "tick": e["tick"], **content}
             if len(latest) == len(RUNS):
                 break
@@ -50,7 +53,8 @@ def process_events(record: dict[str, Any]) -> set[str]:
         if not run:
             continue
         ids.add(run["event"])
-        for x in run.get("steps", []) + run.get("orientation", []) + run.get("thoughts", []):
+        for x in run.get("steps", []) + run.get("orientation", []) + run.get("thoughts", []) + (
+                [run["thinking"]] if run.get("thinking") else []):
             ids.update(x.get("cites") or [])
     return ids
 

@@ -24,8 +24,8 @@ from agent.llm import LLM, LLMResult, Usage
 from agent.schemas import SelfOut, VerifierOut
 from agent.supermodule import SOURCE as SUPERMODULE
 
-PROMPT = "supermodule_conclude_v4"  # the full trace, under the survival membrane (the designer's)
-SHORT_PROMPT = "supermodule_conclude_short_v4"  # the same, told its inputs are shortened, readings whole
+PROMPT = "supermodule_conclude_v5"  # the full trace, under the survival membrane (the designer's)
+SHORT_PROMPT = "supermodule_conclude_short_v5"  # the same, told its inputs are shortened, readings whole
 THOUGHTS_TYPE = "self_thoughts"
 
 
@@ -66,6 +66,7 @@ class Thoughts:
     event_id: str
     thoughts: tuple[dict[str, Any], ...]  # {"text", "cites"}
     usage: Usage | None
+    thinking: dict[str, Any] | None = None  # the designer's: the thoughts worked into connected thinking
 
 
 async def audit_and_log(log: EventLog, llm: LLM, out: SelfOut, seen: list[dict[str, Any]],
@@ -77,27 +78,39 @@ async def audit_and_log(log: EventLog, llm: LLM, out: SelfOut, seen: list[dict[s
         problems.append(f"{len(out.thoughts)} thoughts, more than {config.SELF_THOUGHTS}; the rest were dropped")
     elif len(out.thoughts) < config.SELF_THOUGHTS:
         problems.append(f"{len(out.thoughts)} thoughts, fewer than {config.SELF_THOUGHTS}")
+    thinking = out.thinking.model_dump() if out.thinking is not None else None
+    if thinking is None:
+        problems.append("no thinking")
     seen_ids = {e["id"] for e in seen} | set(also)  # and its own record
     for i, t in enumerate(thoughts):
         if not t["cites"]:
             problems.append(f"thought {i + 1} cites no event")
         elif any(c not in seen_ids for c in t["cites"]):
             problems.append(f"thought {i + 1} cites an event outside what it was given")
-    ev = log.append(THOUGHTS_TYPE, SUPERMODULE, {"thoughts": thoughts, "read": [e["id"] for e in seen]}, tick)
+    if thinking is not None and any(c not in seen_ids for c in thinking["cites"]):
+        problems.append("the thinking cites an event outside what it was given")
+    ev = log.append(THOUGHTS_TYPE, SUPERMODULE, {"thoughts": thoughts, "read": [e["id"] for e in seen],
+                                                 **({"thinking": thinking} if thinking is not None else {})}, tick)
     usage = None
     unsupported: list[int] = []
+    thinking_supported: bool | None = None
     if thoughts:
-        cited = {c: component_view(log.get(c)) for t in thoughts for c in t["cites"] if log.get(c) is not None}
+        claims = thoughts + ([thinking] if thinking is not None else [])  # the thinking is checked as one more claim
+        cited = {c: component_view(log.get(c)) for t in claims for c in t["cites"] if log.get(c) is not None}
         res = await llm.call("verifier", VERIFIER_PROMPT, {
-            "report": " ".join(t["text"] for t in thoughts), "claims": thoughts, "cited_events": cited,
+            "report": " ".join(t["text"] for t in claims), "claims": claims, "cited_events": cited,
         }, VerifierOut)
         usage = res.usage
         verdict: VerifierOut = res.output
         judged = {v.index for v in verdict.claims}
-        unsupported = sorted({v.index for v in verdict.claims if not v.supported}
+        unsupported = sorted({v.index for v in verdict.claims if not v.supported and v.index < len(thoughts)}
                              | {i for i in range(len(thoughts)) if i not in judged})
+        if thinking is not None:
+            thinking_supported = any(v.index == len(thoughts) and v.supported for v in verdict.claims)
     log.append("audit", "machinery", {
-        "of": ev["id"], "kind": "self", "supported": not problems and not unsupported,
+        "of": ev["id"], "kind": "self",
+        "supported": not problems and not unsupported and thinking_supported is not False,
         "unsupported_thoughts": [i + 1 for i in unsupported], "problems": problems,
+        **({"thinking_supported": thinking_supported} if thinking is not None else {}),
     }, tick)
-    return Thoughts(ev["id"], tuple(thoughts), usage)
+    return Thoughts(ev["id"], tuple(thoughts), usage, thinking)

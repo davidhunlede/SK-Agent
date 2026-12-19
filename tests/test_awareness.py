@@ -109,4 +109,4 @@ def test_it_is_told_the_processor_acts_by_its_own_rule() -> None:
     proc = next(e for e in view["born"]["effectors"] if e["part"] == "processor")
     speech = next(e for e in view["born"]["effectors"] if e["part"] == "speech")
     assert "budget" in proc["acts_by_its_own_rule"] and "acts_by_its_own_rule" not in speech
-    assert "plan no step that uses it" in system_prompt(PROMPT) and PROMPT == "supermodule_plan_v3"
+    assert "plan no step that uses it" in system_prompt(PROMPT) and PROMPT == "supermodule_plan_v4"

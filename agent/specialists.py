@@ -47,6 +47,7 @@ class GatherContext:
     morphology: dict[str, Any] | None = None  # for morphology: palette, plan, history
     code: dict[str, str] | None = None  # for morphology only (the designer's): the body's code in full
     self_thoughts: tuple[dict[str, Any], ...] = ()  # for action only: the self module's slot
+    thinking: dict[str, Any] | None = None  # for action only (the designer's): the thoughts' connected thinking
     plan: tuple[dict[str, Any], ...] = ()  # for action only: the awareness module's slot
     orientation: tuple[dict[str, Any], ...] = ()  # for action only: the consciousness module's slot
     served: dict[str, Any] | None = None  # for perception: how its actions served its need and want
@@ -84,7 +85,7 @@ def gather_action(ctx: GatherContext) -> dict[str, Any]:
     hears what came this tick, once, so speech can answer it."""
     may_address = ["user"] + (["guest"] if len(ctx.present) > 1 else [])
     return {**dict(ctx.effectors or {}), "may_address": may_address, "present": list(ctx.present),
-            "heard": list(ctx.heard), "self": list(ctx.self_thoughts), "plan": list(ctx.plan),
+            "heard": list(ctx.heard), "self": list(ctx.self_thoughts), "self_thinking": ctx.thinking, "plan": list(ctx.plan),
             "orientation": list(ctx.orientation), "interest": config.INTEREST}
 
 
@@ -97,7 +98,7 @@ def gather_morphology(ctx: GatherContext) -> dict[str, Any]:
 SOCIAL = Specialist("social", "social_v12", gather_social)
 PERCEPTION = Specialist("perception", "perception_v17", gather_perception,
                         wants=lambda ctx: bool(ctx.readings or ctx.heard))
-ACTION = Specialist("action", "action_v22", gather_action)  # speech is always there
+ACTION = Specialist("action", "action_v23", gather_action)  # speech is always there
 MORPHOLOGY = Specialist("morphology", "morphology_v21", gather_morphology, every=config.MORPHOLOGY_EVERY)
 STAGE_2: tuple[Specialist, ...] = (SOCIAL,)
 STAGE_3: tuple[Specialist, ...] = (SOCIAL, PERCEPTION, ACTION)  # hearing and speaking

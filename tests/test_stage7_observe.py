@@ -207,9 +207,9 @@ def test_the_page_shows_the_need_growing_measure_by_measure(tmp_path: Path) -> N
         h.bm.log.append("user_message", "user", {"text": "hello"}, None)
         h.ticks(1)
         for n in range(1, 4):
-            selfs = " ".join(f"I can do thing {i}." for i in range(n * 2))
+            selfs = " ".join(f"I can do thing {i}." for i in range(n * 2 - 2, n * 2))  # each write adds two
             h.actions.append({"kind": "action", "content": "note", "cites": [],
-                              "action": {"verb": "write_note", "args": {"self": selfs, "world": "The user is here."}}})
+                              "action": {"verb": "write_note", "args": {"self": selfs, **({"world": "The user is here."} if n == 1 else {})}}})
         h.ticks(4)
         run = observe.Run(Path("."), list(h.bm.log), "the hash chain verifies")
         run.by_id = {e["id"]: e for e in run.events}

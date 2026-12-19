@@ -144,9 +144,9 @@ def test_the_loop_moves_it_by_each_ticks_dE_and_the_regulator_gets_the_new_value
         h.bm.log.append("user_message", "user", {"text": "hello"}, None)  # something from the world
         h.ticks(1)  # effectors are off on the first tick after a start
         for n in range(1, 5):
-            selfs = " ".join(f"I can do thing {i}." for i in range(n * 2))
+            selfs = " ".join(f"I can do thing {i}." for i in range(n * 2 - 2, n * 2))  # each write adds two
             h.actions.append({"kind": "action", "content": "note", "cites": [],
-                              "action": {"verb": "write_note", "args": {"self": selfs, "world": "The user is here."}}})
+                              "action": {"verb": "write_note", "args": {"self": selfs, **({"world": "The user is here."} if n == 1 else {})}}})
         h.ticks(5)  # each note is measured the tick after it is written
         events = list(h.bm.log)
         measured = [e for e in events if e["type"] == "knowledge"]

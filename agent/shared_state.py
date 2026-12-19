@@ -31,6 +31,7 @@ class SharedState:
     event_id: str | None = None  # the shared_state event that recorded it
     thoughts: tuple[dict[str, Any], ...] = ()  # the self module's slot: its latest thoughts
     thoughts_id: str | None = None  # the self_thoughts event they were logged as
+    thinking: dict[str, Any] | None = None  # the designer's: the thoughts worked into connected thinking
     plan: tuple[dict[str, Any], ...] = ()  # the awareness module's slot: its latest plan
     plan_id: str | None = None  # the awareness event it was logged as
     orientation: tuple[dict[str, Any], ...] = ()  # the consciousness module's slot: its latest orientation
@@ -44,6 +45,10 @@ class SharedState:
     def for_action(self) -> list[dict[str, Any]]:
         """The self module's slot, which only action receives (it proposes what speech says)."""
         return copy.deepcopy(list(self.thoughts))
+
+    def thinking_for_action(self) -> dict[str, Any] | None:
+        """The designer's: the self module's thinking, in its slot, for action (and the plan run, from the log)."""
+        return copy.deepcopy(self.thinking)
 
     def plan_for_action(self) -> list[dict[str, Any]]:
         """The awareness module's slot, which only action receives."""

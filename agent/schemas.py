@@ -113,12 +113,13 @@ class UseSpec(BaseModel):
 
 
 class NoteArgs(BaseModel):
-    self: str | None = None  # what it has learned about itself
-    world: str | None = None  # what it has learned about the world
+    self: str | None = None  # what it has newly learned about itself, added to that section
+    world: str | None = None  # what it has newly learned about the world, added to that section
+    condense: bool | None = None  # the designer's: true replaces a full section with a shorter text
 
 
 class NoteSpec(BaseModel):
-    """The writer (the designer's): rewrites its note; a section left out stays."""
+    """The writer (the designer's): adds to its note; a full section may be condensed; one left out stays."""
     verb: Literal["write_note"]
     args: NoteArgs
 
@@ -166,6 +167,8 @@ class MonitorOut(BaseModel):
 class SelfOut(BaseModel):
     """The self module's conclusions: a few thoughts, each citing the events it draws on."""
     thoughts: list[Claim]
+    # The designer's: the thoughts worked into one piece of connected thinking, for the next tick.
+    thinking: Claim | None = None
 
 
 class PlanStep(BaseModel):

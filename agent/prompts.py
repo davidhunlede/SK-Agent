@@ -1206,6 +1206,49 @@ SPECIALISTS["morphology_v21"] = PROMPTS["morphology_v21"] = SPECIALISTS["morphol
 BARE = BARE | {"morphology_v21"}
 _FORMAT_OF["morphology_v21"] = _FORMAT_OF["morphology_v20"]
 
+# The designer's: the writer adds to its note (condensing a full section), and the self module
+# works its thoughts into connected thinking, for action and the plan run.
+from agent import config as _config  # noqa: E402
+_FULL = int(_config.WRITER_MAX_CHARS * _config.WRITER_CONDENSE_AT)
+SPECIALISTS["action_v23"] = PROMPTS["action_v23"] = _swap(SPECIALISTS["action_v22"], [
+    ('{"verb": "write_note", "args": {"self": "...", "world": "..."}} rewrites its note, in its own words: '
+     '"self", what it has learned about itself; "world", what it has learned about the world. Give one section '
+     "or both; one you leave out stays as it was. Perception reads the note back every tick, so write it to "
+     "correct what it no longer finds true and to keep what it does.",
+     '{"verb": "write_note", "args": {"self": "...", "world": "..."}} adds to its note, in its own words: '
+     '"self", what it has newly learned about itself; "world", what it has newly learned about the world. What '
+     "you give is added to the end of that section, and the note keeps what it already says; give one section or "
+     f"both. Each section holds at most {_config.WRITER_MAX_CHARS} characters, and an addition that would go past "
+     'that fails: the section is full. To make room, condense it: {"verb": "write_note", "args": {"self": "...", '
+     '"condense": true}} replaces the section(s) you give with a shorter text that keeps what is still true of '
+     f"it, and is allowed only once a section holds at least {_FULL} characters. Perception reads the whole note "
+     "back every tick, so add only what you newly know, never what it already says."),
+    ("To correct it, start from it: keep what you still find true, change or add only what you no longer do or "
+     "have learned since, and leave a section out to keep it as it is. Write only when something in it needs "
+     "correcting.",
+     "with how many characters each section holds (\"chars\"). Add only what it does not already say; if "
+     "something in it is no longer true, add what you now know instead, and condense the section once it is "
+     "full. Write only when you have something to add."),
+]) + (' "self_thinking" in your input is the connected thinking the self module worked its thoughts ("self") '
+      "into, citing events: how they bear on one another and what follows from them for this tick.")
+BARE = BARE | {"action_v23"}
+_FORMAT_OF["action_v23"] = _FORMAT_OF["action_v22"]
+_THINKING = (
+    'Then think ("thinking"): you are also the agent\'s thinking module. Work your 7 thoughts into one piece of '
+    "connected thinking: how they bear on one another, what they add up to about the agent, and what follows "
+    'from them for the next tick. It is one text, with "cites" listing the events it rests on (from the trace or '
+    "your own record), and it is checked against them like your thoughts. Your thinking goes with your thoughts "
+    "to action next tick, and to your own first run (the plan) next tick.")
+for _n, _o in (("supermodule_conclude_short_v5", "supermodule_conclude_short_v4"),
+               ("supermodule_conclude_v5", "supermodule_conclude_v4")):
+    SUPERMODULE[_n] = PROMPTS[_n] = _swap(SUPERMODULE[_o], [
+        ("confirms or calls into question.", "confirms or calls into question.\n\n" + _THINKING)])
+SUPERMODULE["supermodule_plan_v4"] = PROMPTS["supermodule_plan_v4"] = _swap(SUPERMODULE["supermodule_plan_v3"], [
+    ('"process", your own record (your last plan among it),',
+     '"process", your own record (your last plan among it, and your last conclusion with the connected thinking '
+     'you worked its thoughts into, "thinking"; let your plan follow from that thinking where it bears on the '
+     "body's use),")])
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

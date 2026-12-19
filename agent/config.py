@@ -109,6 +109,9 @@ BORN_PARTS: tuple[str, ...] = (
 # Parts the designer took off the palette; a body that grew one has it pruned on open, logged.
 REMOVED_PARTS: tuple[str, ...] = ("clock", "self_module", "awareness_module", "consciousness_module")
 WRITER_MAX_CHARS = 2000  # each section of the writer's note ("self" and "world")
+# The designer's: a write adds to a section; a section may be condensed (rewritten shorter) only once
+# it is at least this full.
+WRITER_CONDENSE_AT = 0.75
 NOTES_DIR = "notes"  # under world/: the note as a file, for the designer
 # The environment map (the designer's): the reachable world and the body's abilities, built by
 # the machinery each tick for the awareness and consciousness modules. Never the rules.

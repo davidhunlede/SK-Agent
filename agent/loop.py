@@ -271,6 +271,7 @@ class Loop:
             morphology=self.body.morphology_input(t) if designing else None,
             code=body_code() if designing and config.MORPHOLOGY_CODE_FILES else None,
             self_thoughts=tuple(self.state.for_action()),
+            thinking=self.state.thinking_for_action(),
             plan=tuple(self.state.plan_for_action()),
             orientation=tuple(self.state.orientation_for_action()),
             served=served_tally(log),
@@ -571,13 +572,14 @@ class Loop:
             self._usage("verifier", check.usage, t)
         if thoughts.usage:
             self._usage("verifier", thoughts.usage, t)
-        self._set_state(items, check.slot, t, thoughts.thoughts, thoughts.event_id)
+        self._set_state(items, check.slot, t, thoughts.thoughts, thoughts.event_id, thoughts.thinking)
 
     def _set_state(self, items: tuple[dict[str, Any], ...], slot: Slot | None, t: int | None,
-                   thoughts: tuple[dict[str, Any], ...] = (), thoughts_id: str | None = None) -> None:
+                   thoughts: tuple[dict[str, Any], ...] = (), thoughts_id: str | None = None,
+                   thinking: dict[str, Any] | None = None) -> None:
         plan_id, plan = self._plan
         orientation_id, orientation = self._orientation
-        extra = dict(thoughts=thoughts, thoughts_id=thoughts_id, plan=plan, plan_id=plan_id,
+        extra = dict(thoughts=thoughts, thoughts_id=thoughts_id, thinking=thinking, plan=plan, plan_id=plan_id,
                      orientation=orientation, orientation_id=orientation_id)
         state = SharedState(items=items, slot=slot, **extra)
         ev = self.log.append("shared_state", "machinery", state.record(), t)

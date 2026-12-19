@@ -102,7 +102,8 @@ PALETTE: dict[str, PartSpec] = {p.name: p for p in (
              "Receives morphology's proposals, analyzes the body's capacity, and grows, prunes or tunes its palette parts"),
     PartSpec("writer", "act", "born",
              "Writes one note in its own words, a section about itself and one about the world, saved in "
-             "`world/notes/`; each tick perception reads back its latest note, and each write corrects it",
+             "`world/notes/`; each tick perception reads back its latest note, and each write adds to it "
+             "(a full section is condensed)",
              verb="write_note"),
     # Grown from the palette. (clock was taken off by the designer: REMOVED_PARTS in config.py.)
     PartSpec("self_meter", "sense", "inside", "Its own token use, call latency, ticks today and budget left",
@@ -678,7 +679,8 @@ class Body:
 
     def _current_note(self) -> dict[str, Any] | None:
         note = self.note()
-        return None if note is None else {"event": note["event"], "self": note["self"], "world": note["world"]}
+        return None if note is None else {"event": note["event"], "self": note["self"], "world": note["world"],
+                                          "chars": {"self": len(note["self"]), "world": len(note["world"])}}
 
     def _sense_writer(self, params: dict[str, Any], tick: int) -> dict[str, Any] | None:
         note = self.note()
@@ -890,24 +892,41 @@ class Body:
         return path.name
 
     def _write_note(self, args: dict[str, Any]) -> str:
-        """Correct the note: a section given replaces that section; one left out stays."""
+        """Add to the note (the designer's): what a section is given is added to its end, and what it
+        said stays. A section is full at WRITER_MAX_CHARS; with `condense`, a section at least
+        WRITER_CONDENSE_AT full is replaced by a shorter text. A section left out stays."""
         given = {k: str(args[k]).strip() for k in ("self", "world") if args.get(k) is not None}
         given = {k: v for k, v in given.items() if v}
         if not given:
             raise ValueError('give "self", "world" or both')
-        for k, v in given.items():
-            if len(v) > config.WRITER_MAX_CHARS:
-                raise ValueError(f"{k} longer than {config.WRITER_MAX_CHARS} characters")
+        condense = args.get("condense") in (True, "true", "True", 1, "1")
         last = self.note() or {"self": "", "world": ""}
-        note = {"self": given.get("self", last["self"]), "world": given.get("world", last["world"])}
-        if note == {"self": last["self"], "world": last["world"]}:
-            raise ValueError("the note already says this")
-        e = self.log.append("note", "writer", {**note, "changed": sorted(given)}, self._tick())
+        note = {"self": last["self"], "world": last["world"]}
+        full_at = int(config.WRITER_MAX_CHARS * config.WRITER_CONDENSE_AT)
+        for k, v in given.items():
+            old = last[k]
+            if condense:
+                if len(old) < full_at:
+                    raise ValueError(f"the {k} section holds {len(old)} characters: it can be condensed only once "
+                                     f"it holds {full_at}; add to it instead")
+                if len(v) >= len(old):
+                    raise ValueError(f"condensing {k} must make it shorter than its {len(old)} characters")
+                note[k] = v
+            else:
+                if v in old:
+                    raise ValueError(f"the {k} section already says this")
+                new = f"{old}\n{v}" if old else v
+                if len(new) > config.WRITER_MAX_CHARS:
+                    raise ValueError(f"the {k} section is full ({len(old)} of {config.WRITER_MAX_CHARS} characters): "
+                                     'condense it first, with "condense": true and a shorter text')
+                note[k] = new
+        e = self.log.append("note", "writer", {**note, "changed": sorted(given),
+                                               "how": "condensed" if condense else "added"}, self._tick())
         self.notes.mkdir(parents=True, exist_ok=True)
         (self.notes / "note.md").write_text(
             f"# The agent's note ({e['id']}, tick {e['tick']})\n\n## About itself\n\n{note['self']}\n\n"
             f"## About the world\n\n{note['world']}\n", encoding="utf-8")
-        return f"note {e['id']}: rewrote {' and '.join(sorted(given))}"
+        return f"note {e['id']}: {'condensed' if condense else 'added to'} {' and '.join(sorted(given))}"
 
     def _read_web(self, args: dict[str, Any]) -> str:
         params = self.parts()["web_read"]
@@ -944,8 +963,12 @@ class Body:
                 continue
             if spec.verb and part != "processor":  # the processor acts by its own rule (the designer's)
                 offer.append({"part": part, "verb": spec.verb, "does": spec.does,
-                              **({"args": {"self": f"about itself, up to {config.WRITER_MAX_CHARS} characters",
-                                           "world": f"about the world, up to {config.WRITER_MAX_CHARS} characters"}}
+                              **({"args": {"self": "what it newly knows of itself, added to that section",
+                                           "world": "what it newly knows of the world, added to that section",
+                                           "condense": f"true to replace a section holding at least "
+                                                       f"{int(config.WRITER_MAX_CHARS * config.WRITER_CONDENSE_AT)} "
+                                                       f"characters with a shorter text (each holds at most "
+                                                       f"{config.WRITER_MAX_CHARS})"}}
                                  if part == "writer" else {}),
                               # the designer's: action sees the note it corrects, the latest only
                               **({"current_note": self._current_note()} if part == "writer" else {}),

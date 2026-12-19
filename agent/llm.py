@@ -251,7 +251,9 @@ def mock_self(payload: dict[str, Any]) -> dict[str, Any]:
         return {"thoughts": []}
     n = config.SELF_THOUGHTS
     picks = [trace[min(len(trace) - 1, i * len(trace) // n)] for i in range(n)]
-    return {"thoughts": [{"text": f"A {e['type']} came from {e['source']}.", "cites": [e["id"]]} for e in picks]}
+    return {"thoughts": [{"text": f"A {e['type']} came from {e['source']}.", "cites": [e["id"]]} for e in picks],
+            "thinking": {"text": f"Taken together, {n} events came from {len({e['source'] for e in picks})} sources.",
+                         "cites": sorted({e["id"] for e in picks})}}
 
 
 def mock_awareness(payload: dict[str, Any]) -> dict[str, Any]:
