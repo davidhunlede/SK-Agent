@@ -24,8 +24,8 @@ from agent.llm import LLM, LLMResult, Usage
 from agent.schemas import SelfOut, VerifierOut
 from agent.supermodule import SOURCE as SUPERMODULE
 
-PROMPT = "supermodule_conclude_v3"  # the full trace (the designer's supermodule)
-SHORT_PROMPT = "supermodule_conclude_short_v3"  # the same, told its inputs are shortened, readings whole
+PROMPT = "supermodule_conclude_v4"  # the full trace, under the survival membrane (the designer's)
+SHORT_PROMPT = "supermodule_conclude_short_v4"  # the same, told its inputs are shortened, readings whole
 THOUGHTS_TYPE = "self_thoughts"
 
 
@@ -50,7 +50,7 @@ async def conclude(llm: LLM, trace: list[dict[str, Any]], record: dict[str, Any]
                    signs: dict[str, Any] | None = None) -> LLMResult:
     # The designer's: the self module is told the agent's need and want, in the same words
     # the consciousness module is told, so they can be among what the agent knows of itself.
-    payload: dict[str, Any] = {"trace": self_view(trace)}
+    payload: dict[str, Any] = {"trace": self_view(trace), "membrane": config.MEMBRANE}  # under the membrane (the designer's)
     if config.SELF_KNOWS_NEED_AND_WANT:
         payload |= {"need": NEED, "want": WANT}
     if record is not None:  # the supermodule's own latest runs (the designer's): its whole process

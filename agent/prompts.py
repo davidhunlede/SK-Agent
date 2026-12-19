@@ -1166,6 +1166,34 @@ REGULATOR["regulator_v10"] = PROMPTS["regulator_v10"] = _swap(REGULATOR["regulat
 ])
 
 
+# The designer's: the supermodule's three runs follow the survival membrane.
+_MEMBRANE_WORDS = (
+    "A survival membrane surrounds the agent's body. Its condition, given word for word in your input as "
+    '"membrane", holds every tick: the agent survives only if its body keeps improving, its capacity to interact '
+    "with the world grows and its understanding of itself expands. Each of your three runs serves that condition. "
+    "It is a condition, not an event: cite events, never it.")
+SUPERMODULE["supermodule_plan_v3"] = _swap(SUPERMODULE["supermodule_plan_v2"], [
+    (_LEARNING_WORDS, _LEARNING_WORDS + "\n\n" + _MEMBRANE_WORDS),
+    ("you coordinate the body's parts by their use, and plan, in steps, how to use them;",
+     "you coordinate the body's parts by their use, and plan, in steps, how to use them so that the body keeps "
+     "improving, its capacity to interact with the world grows and its understanding of itself expands;")])
+SUPERMODULE["supermodule_judge_v3"] = _swap(SUPERMODULE["supermodule_judge_v2"], [
+    (_LEARNING_WORDS, _LEARNING_WORDS + "\n\n" + _MEMBRANE_WORDS),
+    ("and you judge whether what it proposes to do serves them.",
+     "and you judge whether what it proposes to do serves them. You do so under the membrane's condition: the "
+     "need is the agent's understanding of itself expanding, and the want its capacity to interact with the "
+     "world growing.")])
+for _n, _o in (("supermodule_conclude_short_v4", "supermodule_conclude_short_v3"),
+               ("supermodule_conclude_v4", "supermodule_conclude_v3")):
+    SUPERMODULE[_n] = _swap(SUPERMODULE[_o], [
+        (_LEARNING_WORDS, _LEARNING_WORDS + "\n\n" + _MEMBRANE_WORDS),
+        ("From the trace, conclude yourself:",
+         "Your conclusion is how the agent's understanding of itself expands, under the membrane's condition: "
+         "what it now knows of itself, in the light of whether its body is improving, its capacity to interact "
+         "with the world growing and its understanding of itself expanding. From the trace, conclude yourself:")])
+for _n in ("supermodule_plan_v3", "supermodule_judge_v3", "supermodule_conclude_short_v4", "supermodule_conclude_v4"):
+    PROMPTS[_n] = SUPERMODULE[_n]
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

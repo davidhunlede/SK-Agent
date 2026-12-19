@@ -26,7 +26,7 @@ from agent.llm import LLM, LLMResult
 from agent.schemas import AwarenessOut
 from agent.supermodule import SOURCE as SUPERMODULE, learning, learning_events, process, process_events
 
-PROMPT = "supermodule_plan_v2"  # with the signs of its learning (the designer's)
+PROMPT = "supermodule_plan_v3"  # under the survival membrane (the designer's)
 ROLE = "awareness"  # runs on the specialists' model and takes their tuning
 SOURCE = SUPERMODULE
 TYPE = "awareness"
@@ -80,6 +80,7 @@ def awareness_input(log: EventLog, parts: dict[str, dict[str, Any]], readings: l
         "learning": learning(log),  # the designer's: signs of its learning, read from the log
         "done_since": done,
         "interest": config.INTEREST,
+        "membrane": config.MEMBRANE,  # the designer's: its job follows the membrane
         **({"environment": environment} if environment is not None else {}),
     }
 

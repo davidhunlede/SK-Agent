@@ -168,3 +168,23 @@ def test_the_regulator_scores_need_and_want_under_the_membrane(tmp_path) -> None
     asyncio.run(score_twice(llm, [], None))
     regs = [c for c in llm.calls if c.role == "regulator"]
     assert len(regs) == 2 and all(c.payload["membrane"] == config.MEMBRANE for c in regs)
+
+
+def test_the_supermodule_runs_follow_the_membrane(tmp_path) -> None:
+    """The designer's: each of the supermodule's three runs gets the membrane word for word; the plan
+    aims at its three aims, the judge keeps need and want verdicts under it, the conclusion is how the
+    agent's understanding of itself expands. The gate is unchanged (invariant 8)."""
+    from agent import awareness, config, consciousness, self_module
+    from agent.prompts import system_prompt
+    tail = "survives only if " + config.MEMBRANE.split("survives only if ", 1)[1]
+    for name in (awareness.PROMPT, consciousness.PROMPT, self_module.PROMPT, self_module.SHORT_PROMPT):
+        assert tail in system_prompt(name), name
+        assert 'given word for word in your input as "membrane"' in system_prompt(name)
+    assert "plan, in steps, how to use them so that the body keeps improving" in system_prompt(awareness.PROMPT)
+    judge = system_prompt(consciousness.PROMPT)
+    assert "the need is the agent's understanding of itself expanding, and the want its capacity" in judge
+    assert "whether it serves the need, the want, both, or neither" in judge
+    assert "Your conclusion is how the agent's understanding of itself expands" in system_prompt(self_module.PROMPT)
+    llm = MockLLM()
+    asyncio.run(self_module.conclude(llm, []))
+    assert llm.calls[-1].payload["membrane"] == config.MEMBRANE
