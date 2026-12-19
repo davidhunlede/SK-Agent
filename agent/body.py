@@ -38,6 +38,8 @@ from agent.bookmark import Bookmark
 from agent.integrity import CURRENT_BID
 from agent import invention
 from agent.invention import INVENT_VERB, USE_VERB
+from agent.mesh import Mesh, MeshError
+from agent.mesh_servers import check_url, inbox_files
 
 Notify = Callable[[str], None]
 
@@ -268,6 +270,8 @@ class Body:
         self.max_tokens_per_day = max_tokens_per_day or config.MAX_TOKENS_PER_DAY
         self.max_ticks_per_hour = max_ticks_per_hour or config.MAX_TICKS_PER_HOUR
         self.fetch = fetch or _fetch
+        # The designer's: outward parts reach through MCP servers (a test's fetch stands in for the web).
+        self.mesh = Mesh(fetch=lambda: None if self.fetch is _fetch else self.fetch)
         self._on_change: Callable[[], None] = lambda: None
         self._loaded: dict[str, dict[str, Any]] = {}  # an invented part's code, run once, by its hash
         INVENTED.clear()
@@ -713,38 +717,55 @@ class Body:
             "ticks_left_this_hour": max(0, self.max_ticks_per_hour - ticks_hour),
         }
 
+    # --- the MCP mesh (the designer's): how the outward parts reach ----------------------
+
+    def _reach(self, part: str, tool: str, args: dict[str, Any]) -> Any:
+        """Call an outward part's MCP server. Its first connection in a run is logged with its
+        tools; a refusal or failure raises MeshError (a sense logs it and reads nothing)."""
+        result, tools = self.mesh.call(part, tool, args)
+        if tools is not None:
+            self.log.append("mesh_connect", "machinery", {"part": part, "transport": self.mesh.transport,
+                                                          "tools": tools, "read_only": True}, self._tick())
+        return result
+
+    def _sense_reach(self, part: str, tool: str, args: dict[str, Any], tick: int) -> Any:
+        try:
+            return self._reach(part, tool, args)
+        except MeshError as exc:
+            self.log.append("mesh_error", "machinery", {"part": part, "tool": tool, "error": str(exc)[:500]}, tick)
+            return None
+
+    def close(self) -> None:
+        self.mesh.close()
+
     def _sense_chat_rhythm(self, params: dict[str, Any], tick: int) -> dict[str, Any] | None:
-        now = _now()
         msgs = [e for e in self.log._events if e["type"] == "user_message"][-params["window_messages"]:]
         if not msgs:
             return None
-        times = [datetime.fromisoformat(e["ts"]) for e in msgs]
-        gaps = [int((b - a).total_seconds()) for a, b in zip(times, times[1:])]
-        return {"messages": [{"seconds_ago": int((now - t).total_seconds()), "chars": len(e["payload"]["text"])}
-                             for e, t in zip(msgs, times)],
-                "mean_gap_seconds": round(sum(gaps) / len(gaps)) if gaps else None}
+        return self._sense_reach("chat_rhythm", "rhythm", {  # when and how long, never the words
+            "messages": [{"ts": e["ts"], "chars": len(e["payload"]["text"])} for e in msgs],
+            "now": _now().isoformat()}, tick)
 
     def _sense_inbox(self, params: dict[str, Any], tick: int) -> dict[str, Any] | None:
-        files = self._inbox_files()
+        listed = self._sense_reach("inbox", "list_files", {"folder": str(self.inbox)}, tick)
+        if listed is None:
+            return None
+        files: dict[str, str] = listed["files"]
         seen = self._inbox_seen()
         new = [(n, sig) for n, sig in files.items() if seen.get(n) != sig]
         if not new and set(files) == set(seen):
             return None
         reads = []
         for name, sig in new[:3]:
-            text = (self.inbox / name).read_text(encoding="utf-8", errors="replace")
-            reads.append({"file": name, "sig": sig, "chars": len(text), "text": text[:params["max_chars"]]})
+            got = self._sense_reach("inbox", "read_file", {"folder": str(self.inbox), "name": name,
+                                                           "max_chars": params["max_chars"]}, tick)
+            if got is not None:
+                reads.append({"file": name, "sig": sig, "chars": got["chars"], "text": got["text"]})
         return {"files": sorted(files), "new_or_changed": reads}
 
     def _inbox_files(self) -> dict[str, str]:
-        if not self.inbox.is_dir():
-            return {}
-        out = {}
-        for f in sorted(self.inbox.iterdir()):
-            if f.is_file() and not f.name.startswith(".") and f.suffix.lower() in (".txt", ".md", ""):
-                st = f.stat()
-                out[f.name] = f"{st.st_size}:{int(st.st_mtime)}"
-        return out
+        # The scheduler's own check between ticks (inbox_changed), not the part reaching.
+        return inbox_files(self.inbox)
 
     def _inbox_seen(self) -> dict[str, str]:
         seen: dict[str, str] = {}
@@ -765,13 +786,10 @@ class Body:
 
     def _sense_folder_read(self, params: dict[str, Any], tick: int) -> dict[str, Any] | None:
         folder = Path(params["folder"]).expanduser()
-        if not folder.is_dir():
-            listing: list[str] = []
-            note = "the folder does not exist"
-        else:
-            listing = sorted(str(p.relative_to(folder)) for p in folder.rglob("*")
-                             if p.is_file() and not any(x.startswith(".") for x in p.relative_to(folder).parts))[:100]
-            note = None
+        got = self._sense_reach("folder_read", "list_files", {"folder": str(folder)}, tick)
+        if got is None:
+            return None
+        listing, note = got["files"], got.get("note")
         last = next((e["payload"]["reading"] for e in reversed(self._events("sense"))
                      if e["payload"]["part"] == "folder_read" and e["payload"]["via"] == "tick"), None)
         reading = {"folder": str(folder), "files": listing, **({"note": note} if note else {})}
@@ -894,13 +912,10 @@ class Body:
     def _read_web(self, args: dict[str, Any]) -> str:
         params = self.parts()["web_read"]
         url = str(args.get("url", "")).strip()
-        u = urllib.parse.urlsplit(url)
-        host = (u.hostname or "").lower()
         allowed = [d for d in params["domains"].split(",") if d]
-        if u.scheme not in ("https", "http") or not any(host == d or host.endswith("." + d) for d in allowed):
-            raise ValueError(f"{host or url!r} is not in the approved domains")
-        _check_domain(host)
-        status, text = self.fetch(url, params["max_chars"])
+        check_url(url, allowed)  # checked here and again by the server
+        got = self._reach("web_read", "read_page", {"url": url, "domains": allowed, "max_chars": params["max_chars"]})
+        status, text = got["status"], got["text"]
         self.log.append("sense", "web_read", {"part": "web_read", "via": "action",
                                               "reading": {"url": url, "status": status, "text": text}}, self._tick())
         return f"read {len(text)} characters"
@@ -909,13 +924,8 @@ class Body:
         params = self.parts()["folder_read"]
         folder = Path(params["folder"]).expanduser().resolve()
         rel = str(args.get("path", "")).strip().lstrip("/")
-        path = (folder / rel).resolve()
-        if folder not in path.parents or any(x.startswith(".") for x in path.relative_to(folder).parts):
-            raise ValueError("outside the folder, or a hidden file")
-        raw = path.read_bytes()[:200_000]
-        if b"\x00" in raw:
-            raise ValueError("not a text file")
-        text = raw.decode("utf-8", errors="replace")[:params["max_chars"]]
+        text = self._reach("folder_read", "read_file", {"folder": str(folder), "path": rel,
+                                                         "max_chars": params["max_chars"]})["text"]
         self.log.append("sense", "folder_read", {"part": "folder_read", "via": "action",
                                                  "reading": {"path": rel, "text": text}}, self._tick())
         return f"read {len(text)} characters"

@@ -628,6 +628,7 @@ class Loop:
             await self.tick(trigger)
 
     def close(self) -> None:
+        self.body.close()  # the designer's: the mesh's servers end with the loop
         self.integrity.close()
 
 

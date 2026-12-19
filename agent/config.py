@@ -148,7 +148,12 @@ INTEREST = ("The agent acts in its own interest: towards knowing itself and, in 
 INVENTION = True
 # The designer's: morphology is given the body's code in full every tick, read from disk, read-only
 # (morphology only: the central modeler does not get it). () turns it off.
-MORPHOLOGY_CODE_FILES: tuple[str, ...] = ("body.py", "invention.py")
+MORPHOLOGY_CODE_FILES: tuple[str, ...] = ("body.py", "invention.py", "mesh.py", "mesh_servers.py")
+# The designer's MCP mesh: the outward parts (web_read, folder_read, inbox, chat_rhythm) are each an
+# MCP server with read-only tools, which the body calls through one client (mesh.py). "stdio": each
+# server is its own process, started when first called; "memory": in this process (tests).
+MCP_TRANSPORT = "stdio"
+MCP_CALL_TIMEOUT_SECONDS = 30  # to start a server, or for one call
 
 # The designer's speech filter (invariant 11, now enforced): before speech acts, each sentence
 # of what the agent would say is checked; a self claim against this tick's verified report and

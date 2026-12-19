@@ -30,6 +30,14 @@ class Recorder:
         return "ok"
 
 
+@pytest.fixture(autouse=True)
+def _mesh_in_memory(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The MCP mesh's servers run in this process over MCP's in-memory transport, so a test
+    doesn't start processes; tests/test_mesh.py also runs them over stdio."""
+    from agent import config
+    monkeypatch.setattr(config, "MCP_TRANSPORT", "memory")
+
+
 @pytest.fixture
 def data_dir(tmp_path: Path) -> Path:
     return tmp_path / "data"
