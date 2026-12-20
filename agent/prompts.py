@@ -1399,6 +1399,14 @@ SUPERMODULE["supermodule_judge_v7"] = PROMPTS["supermodule_judge_v7"] = SUPERMOD
     _RUN_KINDS, '("judgment", "conclusion"; on this run you are not given your plan)')
 
 
+# The judge cited bid ids (b-...) for personal's bids; its claims cite event ids only.
+_J7_OLD = "and each claim cites the personal bids it follows."
+assert SUPERMODULE["supermodule_judge_v7"].count(_J7_OLD) == 1
+SUPERMODULE["supermodule_judge_v8"] = PROMPTS["supermodule_judge_v8"] = SUPERMODULE["supermodule_judge_v7"].replace(
+    _J7_OLD, "and each claim cites the event ids (\"event\", e-...) of the personal bids it follows, never their bid "
+             "ids (b-...): every claim cites events only.")
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:
