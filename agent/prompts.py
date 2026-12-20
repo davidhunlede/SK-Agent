@@ -1375,6 +1375,30 @@ SUPERMODULE["supermodule_plan_v7"] = PROMPTS["supermodule_plan_v7"] = SUPERMODUL
     "updated, rewritten or corrected.")
 
 
+# The designer's: the judge gets no plan, and takes what personal is drawn to as its direction.
+_J6 = SUPERMODULE["supermodule_judge_v6"]
+_J_PERSONAL_OLD = _J6[_J6.index('\n\n"personal" in your input is'):]
+SUPERMODULE["supermodule_judge_v7"] = PROMPTS["supermodule_judge_v7"] = _reordered(
+    _J6[: -len(_J_PERSONAL_OLD)].replace(_ORDER_NEW, _ORDER_OLD),
+    ("This is your third run of the tick: you orient the agent's actions towards its need and its want, and you "
+     "judge whether what it proposes to do serves them.",
+     "This is your third run of the tick: you orient the agent's actions in the direction of what it is drawn to, "
+     "towards its need and its want, and you judge whether what it proposes to do serves them."),
+    ('; "plan", the plan you made on your first run last tick; the focus and the plan are what the specialist action '
+     "had in front of it when it made them.",
+     '; "personal", what the specialist personal bid this tick: what the agent itself is drawn to, each with its '
+     "event id and bid id. You are not given a plan."),
+    ('"process", your own record: your plan of this tick, your last judgment and your last conclusion.',
+     '"process", your own record: your last judgment and your last conclusion.'),
+) + ("\n\nWhat personal is drawn to is your direction. Your orientation turns the agent's actions towards it, so "
+     "far as that serves the need or the want, and each claim cites the personal bids it follows. It is not a "
+     "proposal, so give it no verdict; judge action's proposals by the need and the want, as before.")
+_RUN_KINDS = '("plan", "judgment", "conclusion")'
+assert SUPERMODULE["supermodule_judge_v7"].count(_RUN_KINDS) == 1
+SUPERMODULE["supermodule_judge_v7"] = PROMPTS["supermodule_judge_v7"] = SUPERMODULE["supermodule_judge_v7"].replace(
+    _RUN_KINDS, '("judgment", "conclusion"; on this run you are not given your plan)')
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

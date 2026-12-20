@@ -118,7 +118,23 @@ def test_the_prompts_and_the_palette_say_the_note_only_grows() -> None:
     assert ACTION.prompt == "action_v26"
     words = system_prompt(ACTION.prompt)
     assert '"note_due": true' in words and "The note only grows" in words
-    assert '"personal" in your input is what the specialist personal bid this tick' in system_prompt(JUDGE_PROMPT)
+    assert "What personal is drawn to is your direction" in system_prompt(JUDGE_PROMPT)
     assert "The writer only adds to its note" in system_prompt(PLAN_PROMPT)
     does = PALETTE["writer"].does
     assert does.startswith("Adds to one note") and "never rewrites" in does and "correct" not in does
+
+
+def test_the_judge_gets_no_plan_and_may_cite_personal(tmp_path: Path) -> None:
+    from agent.consciousness import given_events
+    bm = Bookmark(tmp_path / "data")
+    loop = Loop(bm, MockLLM())
+    asyncio.run(loop.run_ticks(3))
+    for e in bm.log:
+        if e["type"] == "consciousness_input":
+            own = e["payload"]["own"]
+            assert "plan" not in own and "plan" not in own["process"]
+            assert {b["event"] for b in own["personal"]} <= given_events(own)
+    words = system_prompt(JUDGE_PROMPT)
+    assert "You are not given a plan" in words and '"plan", the plan you made' not in words
+    loop.close()
+    bm.close()

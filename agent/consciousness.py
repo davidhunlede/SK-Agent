@@ -4,10 +4,11 @@ the self, awareness and consciousness modules one supermodule: supermodule.py).
 It orients the agent's actions towards its need and its want, told in words only (never
 the measures: exactness, its changes and the world proportion stay with the machinery).
 Each tick, after the specialists have bid and alongside the regulator, it reads the items
-in focus, the self module's thoughts and the awareness module's plan (what action had in
-front of it), its own last orientation, and action's proposals this tick as the trace
-shows them (an utterance: whom it is for and what it cites, never its words: the chat
-stays unreadable).
+in focus, the self module's thoughts concluded this tick, what the specialist personal bid
+this tick (by the designer's choice its direction: it orients the agent's actions towards
+what the agent is drawn to), its own last orientation, and action's proposals this tick as
+the trace shows them (an utterance: whom it is for and what it cites, never its words: the
+chat stays unreadable). By the designer's choice it gets no plan.
 
 It writes two things:
 - an orientation: claims, each citing events, of what the agent's actions should be
@@ -34,7 +35,7 @@ from agent.llm import LLM, LLMResult
 from agent.schemas import ConsciousnessOut
 from agent.supermodule import SOURCE as SUPERMODULE, learning, learning_events, process, process_events
 
-PROMPT = "supermodule_judge_v6"  # after the conclude run, with its fresh thoughts (the designer's)
+PROMPT = "supermodule_judge_v7"  # after the conclude run, with its fresh thoughts (the designer's)
 ROLE = "consciousness"  # runs on the specialists' model and takes their tuning
 SOURCE = SUPERMODULE
 TYPE = "consciousness"
@@ -51,7 +52,7 @@ WANT = ("The agent's want: to know the world, and to know more of it, in proport
 
 
 def consciousness_input(log: EventLog, items: list[dict[str, Any]], thoughts: list[dict[str, Any]],
-                        plan: list[dict[str, Any]], proposals: list[tuple[str, dict[str, Any]]],
+                        proposals: list[tuple[str, dict[str, Any]]],
                         environment: dict[str, Any] | None = None,
                         agent_is: dict[str, Any] | None = None,
                         personal: list[dict[str, Any]] | None = None) -> dict[str, Any]:
@@ -64,8 +65,7 @@ def consciousness_input(log: EventLog, items: list[dict[str, Any]], thoughts: li
         **({"what_the_agent_is": agent_is} if agent_is is not None else {}),  # the designer's
         "focus": items,
         "self": thoughts,
-        "plan": plan,
-        "process": process(log),  # the supermodule's own latest runs: this tick's plan, its last judgment
+        "process": process(log, without=("plan",)),  # its last judgment and conclusion; no plan (the designer's)
         "learning": learning(log),  # the designer's: signs of its learning, read from the log
         "proposals": [{"event": ev, **bid} for ev, bid in proposals],
         **({"personal": personal} if personal is not None else {}),  # the designer's: what it is drawn to
@@ -114,8 +114,11 @@ def given_events(payload: dict[str, Any]) -> set[str]:
     for p in payload["proposals"]:
         ids.add(p["event"])
         ids.update(p.get("cites") or [])
-    for x in payload["self"] + payload["plan"]:
+    for x in payload["self"]:
         ids.update(x.get("cites") or [])
+    for b in payload.get("personal") or []:  # the designer's: personal's bids, its direction
+        ids.add(b["event"])
+        ids.update(b.get("cites") or [])
     for b in payload["focus"]:
         ids.update(b.get("cites") or [])
     ids |= process_events(payload["process"]) | learning_events(payload.get("learning") or {})

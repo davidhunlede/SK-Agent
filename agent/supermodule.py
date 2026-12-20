@@ -26,12 +26,13 @@ RUNS: tuple[tuple[str, str], ...] = (("plan", "awareness"), ("judgment", "consci
                                      ("conclusion", "self_thoughts"))
 
 
-def process(log: EventLog, thinking: bool = False) -> dict[str, Any]:
+def process(log: EventLog, thinking: bool = False, without: tuple[str, ...] = ()) -> dict[str, Any]:
     """The supermodule's own record: its latest run of each kind (or null before the first).
     With `thinking` (the plan run only, by the designer's choice), its last conclusion carries
-    the connected thinking it worked its thoughts into."""
+    the connected thinking it worked its thoughts into. `without` leaves runs out (the judge
+    gets no plan, by the designer's choice)."""
     latest: dict[str, dict[str, Any]] = {}
-    wanted = {t: run for run, t in RUNS}
+    wanted = {t: run for run, t in RUNS if run not in without}
     for e in reversed(log._events):
         run = wanted.get(e["type"])
         if run is not None and run not in latest:
@@ -41,9 +42,9 @@ def process(log: EventLog, thinking: bool = False) -> dict[str, Any]:
                        if run == "judgment" else {"thoughts": p.get("thoughts", []),
                                                   **({"thinking": p.get("thinking")} if thinking else {})})
             latest[run] = {"event": e["id"], "tick": e["tick"], **content}
-            if len(latest) == len(RUNS):
+            if len(latest) == len(wanted):
                 break
-    return {run: latest.get(run) for run, _ in RUNS}
+    return {run: latest.get(run) for run, _ in RUNS if run not in without}
 
 
 def process_events(record: dict[str, Any]) -> set[str]:
