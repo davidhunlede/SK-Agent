@@ -229,9 +229,12 @@ def mock_auditor(payload: dict[str, Any]) -> dict[str, Any]:
 
 def mock_knowledge(payload: dict[str, Any]) -> dict[str, Any]:
     """Deterministic: each sentence of a section is a claim; it holds when there is any
-    evidence for that section."""
+    evidence for that section, and is circular when the same claim is already compiled."""
+    compiled = {" ".join(x["claim"].lower().split()) for x in payload.get("compiled") or []}
+
     def claims(text: str, evidence: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        return [{"text": s.strip(), "sources": [e["id"] for e in evidence[-1:]], "holds": bool(evidence), "why": "mock"}
+        return [{"text": s.strip(), "sources": [e["id"] for e in evidence[-1:]], "holds": bool(evidence), "why": "mock",
+                 "circular": " ".join(s.strip().lower().split()) in compiled}
                 for s in re.split(r"(?<=[.!?])\s+", text or "") if s.strip()]
     return {"self_claims": claims(payload["about_itself"], payload["its_process"]),
             "world_claims": claims(payload["about_the_world"], payload["world_input"])}

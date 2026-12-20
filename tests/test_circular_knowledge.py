@@ -1,17 +1,19 @@
-"""The designer's: knowing that rests only on the agent's own writing (its note, the knowledge
-document, the writer's acts, or reading them back) is circular. It is not offered for
-recording, an entry citing only such events is refused, and the checked note's circular
-claims are logged."""
+"""The designer's: the knowledge check is given the knowledge document and marks a note claim
+circular when it has already been compiled as knowledge. A circular claim is not offered for
+recording, recording it is refused, and each measure's circular claims are logged; the
+amounts are counted as before."""
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 import pytest
 
 from agent import config, knowledge_doc
+from agent.knowledge import PROMPT, ROLE
+from agent.prompts import system_prompt
 from tests.test_knowledge_doc import checked_note, record
 from tests.test_stage5_body import Harness
+from tests.test_writer import write
 
 
 @pytest.fixture(autouse=True)
@@ -26,63 +28,56 @@ def h(tmp_path: Path):
     harness.close()
 
 
-def knowledge_with(h: Harness, sources: list[str]) -> None:
-    """A checked note whose one self claim holds on these sources."""
-    note = h.of("note")[-1]["id"]
-    h.bm.log.append("knowledge", "machinery", {
-        "note": note, "need": 1, "want": 0, "world_claims": [],
-        "self_claims": [{"text": "I learned something.", "sources": sources, "holds": True, "why": "test"}]})
-
-
-def test_what_counts_as_its_own_writing(h: Harness) -> None:
+def compile_first_claim(h: Harness) -> str:
+    """Check a note, then record its first held claim; returns that claim."""
     checked_note(h)
-    log = h.bm.log
-    own = [h.of("note")[-1]["id"]]
-    own += [e["id"] for e in h.of("bid") if (e["payload"].get("action") or {}).get("verb") == "write_note"][:1]
-    own += [e["id"] for e in h.of("effector") if e["payload"]["verb"] == "write_note"][:1]
-    write_bid = next(e["payload"]["bid_id"] for e in h.of("effector") if e["payload"]["verb"] == "write_note")
-    own += [e["id"] for e in h.of("effector_result") if e["payload"]["bid_id"] == write_bid][:1]
-    assert len(own) == 4 and all(knowledge_doc.circular(log, x) for x in own)
-    other = log.append("sense", "web_read", {"part": "web_read", "via": "action", "reading": {"text": "x"}})
-    assert not knowledge_doc.circular(log, other["id"])
-    assert knowledge_doc.only_own_writing(log, own)
-    assert not knowledge_doc.only_own_writing(log, own + [other["id"]])  # one outside source is enough
-    assert not knowledge_doc.only_own_writing(log, [])
+    claim = knowledge_doc.to_record(h.bm.log)[0]["claim"]
+    src = h.of("note")[-1]["id"]
+    h.actions[:] = [record([{"claim": claim, "knowledge": "what my note rests on", "cites": [src]}])]
+    h.ticks(1)
+    assert h.of("knowledge_doc")
+    return claim
 
 
-def test_circular_knowing_is_not_offered_and_is_logged(h: Harness) -> None:
-    checked_note(h)
-    note = h.of("note")[-1]["id"]
-    knowledge_with(h, [note])
-    assert knowledge_doc.to_record(h.bm.log) == []
+def test_the_check_is_given_the_document_and_told_what_circular_is(h: Harness) -> None:
+    claim = compile_first_claim(h)
+    h.actions[:] = [write(f"{claim} I read about epistemology.", None)]
+    h.ticks(2)
+    call = [c for c in h.llm.calls if c.role == ROLE][-1]
+    assert [x["claim"] for x in call.payload["compiled"]] == [claim]
+    assert "already been compiled as knowledge" in system_prompt(PROMPT) and PROMPT == "knowledge_v3"
+
+
+def test_a_claim_already_compiled_is_marked_not_offered_and_logged(h: Harness) -> None:
+    claim = compile_first_claim(h)
+    h.actions[:] = [write("I read about epistemology.", None)]  # the old line stays; a new one is added
+    h.ticks(2)
+    k = h.of("knowledge")[-1]["payload"]
+    marks = {c["text"]: c["circular"] for c in k["self_claims"]}
+    assert marks[claim] is True and marks["I read about epistemology."] is False
+    assert k["need"] == sum(c["holds"] for c in k["self_claims"])  # still counted as before
+    pending = [x["claim"] for x in knowledge_doc.to_record(h.bm.log)]
+    assert claim not in pending and "I read about epistemology." in pending
     offer = {e["verb"]: e for e in h.loop.body.action_input()["effectors"]}["record_knowledge"]
-    assert offer["not_offered_circular"] == ["I learned something."] and offer["to_record"] == []
-    reading = h.bm.log.append("sense", "web_read", {"part": "web_read", "via": "action", "reading": {"text": "x"}})
-    knowledge_with(h, [note, reading["id"]])
-    assert [x["claim"] for x in knowledge_doc.to_record(h.bm.log)] == ["I learned something."]
+    logged = h.of("circular_knowledge")[-1]["payload"]
+    assert [c["claim"] for c in logged["claims"]] == [claim] == offer["not_offered_circular"]
 
 
-def test_each_measure_logs_its_circular_claims(h: Harness) -> None:
-    checked_note(h)  # the mock's check cites the note itself
-    logged = h.of("circular_knowledge")
-    assert logged and logged[-1]["payload"]["note"] == h.of("note")[-1]["id"]
-    assert all(c["sources"] for c in logged[-1]["payload"]["claims"])
-
-
-def test_an_entry_citing_only_its_own_writing_is_refused(h: Harness) -> None:
-    checked_note(h)
-    note = h.of("note")[-1]["id"]
-    h.actions[:] = [record([{"claim": "I answer when spoken to.", "knowledge": "I said so in my note.",
-                             "cites": [note]}])]
+def test_recording_a_circular_claim_is_refused(h: Harness) -> None:
+    claim = compile_first_claim(h)
+    h.actions[:] = [write("I read about epistemology.", None)]
+    h.ticks(2)
+    src = h.of("note")[-1]["id"]
+    h.actions[:] = [record([{"claim": claim.upper(), "knowledge": "again", "cites": [src]}])]
     h.ticks(1)
     failed = [e for e in h.of("effector_result") if not e["payload"]["ok"]]
-    assert failed and "only the agent's own writing" in failed[-1]["payload"]["detail"]
-    assert not h.of("knowledge_doc")
+    assert failed and "already been compiled as knowledge" in failed[-1]["payload"]["detail"]
 
 
 def test_it_can_be_turned_off(h: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(config, "KNOWLEDGE_DOC_NO_CIRCULAR", False)
-    checked_note(h)
-    knowledge_with(h, [h.of("note")[-1]["id"]])
-    assert [x["claim"] for x in knowledge_doc.to_record(h.bm.log)] == ["I learned something."]
-    assert knowledge_doc.circular_claims(h.bm.log) == []
+    compile_first_claim(h)
+    h.actions[:] = [write("I read about epistemology.", None)]
+    h.ticks(2)
+    assert "compiled" not in [c for c in h.llm.calls if c.role == ROLE][-1].payload
+    assert knowledge_doc.circular_claims(h.bm.log) == [] and not h.of("circular_knowledge")

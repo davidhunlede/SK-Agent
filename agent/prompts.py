@@ -1426,6 +1426,16 @@ SUPERMODULE["supermodule_plan_v8"] = PROMPTS["supermodule_plan_v8"] = SUPERMODUL
     "on as it was: change it so the problem is gone.")
 
 
+# The designer's: the check marks a claim circular when it is already compiled as knowledge.
+_K2_END = 'Write "self_claims" and "world_claims"; either may be empty.'
+assert PROMPTS["knowledge_v2"].count(_K2_END) == 1
+PROMPTS["knowledge_v3"] = PROMPTS["knowledge_v2"].replace(_K2_END, (
+    '"compiled", when given, is the agent\'s knowledge document: the knowing already compiled, each a claim '
+    'with the knowledge behind it. Mark a claim "circular" when it has already been compiled as knowledge: '
+    'it says what one of these already says, however it is worded, so it adds no knowing that is not '
+    'compiled. Judge "holds" as before, whether or not it is circular.\n\n') + _K2_END)
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

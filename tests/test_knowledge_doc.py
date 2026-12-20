@@ -17,9 +17,6 @@ from tests.test_writer import write
 @pytest.fixture(autouse=True)
 def no_standing_approval(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(config, "STANDING_APPROVAL", {})
-    # these test the document's own workings with the mock's sources, the note itself;
-    # tests/test_circular_knowledge.py tests that circular knowing is held back
-    monkeypatch.setattr(config, "KNOWLEDGE_DOC_NO_CIRCULAR", False)
 
 
 @pytest.fixture

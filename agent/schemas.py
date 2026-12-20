@@ -247,6 +247,8 @@ class NoteClaim(BaseModel):
     sources: list[str] = Field(default_factory=list)  # event ids in the evidence that support it
     holds: bool
     why: str
+    # The designer's: it restates knowing already compiled in the knowledge document
+    circular: bool = False
 
 
 class KnowledgeOut(BaseModel):

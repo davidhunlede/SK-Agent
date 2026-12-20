@@ -1033,9 +1033,8 @@ class Body:
             offer.append({"part": "writer", "verb": knowledge_doc.VERB,
                           "does": "Adds to its knowledge document (world/outbox/knowledge.md): for each claim of "
                                   "its note that held, the knowledge behind it, quoting what its sources say"
-                                  + ("; a claim whose only sources are its own writing (its note, this document, "
-                                     "the writer's acts) is circular and is not offered (not_offered_circular), "
-                                     "and an entry citing only such events is refused"
+                                  + ("; a claim already compiled as knowledge is circular and is not offered "
+                                     "(not_offered_circular), and recording it is refused"
                                      if config.KNOWLEDGE_DOC_NO_CIRCULAR else ""),
                           "args": {"entries": [{"claim": "a claim from to_record, as given",
                                                 "knowledge": "the knowledge that composes it, in its own words, "

@@ -23,7 +23,7 @@ from agent.bookmark import PRIVATE_TYPES, EventLog, component_view, is_world_inp
 from agent.llm import LLM, Usage
 from agent.schemas import KnowledgeOut
 
-PROMPT = "knowledge_v2"  # self claims may also draw on the signs of its learning
+PROMPT = "knowledge_v3"  # the designer's: also marks a claim already compiled as knowledge circular
 ROLE = "knowledge"  # on the verifier's model and settings
 TYPE = "knowledge"
 # Never evidence of its process: the monitor's report (hidden from the agent) and its bookkeeping.
@@ -74,6 +74,8 @@ async def measure(log: EventLog, llm: LLM, note: dict[str, Any], tick: int | Non
     res = await llm.call(ROLE, PROMPT, {
         "about_itself": note["payload"]["self"], "its_process": process, "its_learning": learning(log),
         "about_the_world": note["payload"]["world"], "world_input": world,
+        **({"compiled": [{"claim": x["claim"], "knowledge": x["knowledge"]} for x in compiled(log)]}
+           if config.KNOWLEDGE_DOC and config.KNOWLEDGE_DOC_NO_CIRCULAR else {}),
     }, KnowledgeOut)
     out: KnowledgeOut = res.output
     selfc = [c.model_dump() for c in out.self_claims]
@@ -83,6 +85,12 @@ async def measure(log: EventLog, llm: LLM, note: dict[str, Any], tick: int | Non
         "self_claims": selfc, "world_claims": worldc,
     }, tick)
     return res.usage
+
+
+def compiled(log: EventLog) -> list[dict[str, Any]]:
+    """The knowledge document as it stands (the latest knowledge_doc event's entries)."""
+    e = next((e for e in reversed(log._events) if e["type"] == "knowledge_doc"), None)
+    return [] if e is None else list(e["payload"]["entries"])
 
 
 def proportion(a: Amounts) -> float:

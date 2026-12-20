@@ -133,10 +133,11 @@ WEB_READ_LINKS = 30
 WEB_PAGE_MAX_CHARS = 200_000  # of a page's text kept to read through
 KNOWLEDGE_DOC_MAX_CHARS = 8000
 KNOWLEDGE_DOC_QUOTE_CHARS = 600  # of each source event given to action to quote from
-# The designer's: a claim that rests only on the agent's own writing (its note, the knowledge
-# document, the writer's acts or reading them back) is circular: it is not offered for
-# recording, an entry citing only such events is refused, and each checked note's circular
-# claims are logged (`circular_knowledge`). False offers and accepts them as before.
+# The designer's: the knowledge check is given the document and marks a note claim circular when
+# it has already been compiled as knowledge (it says what an entry already says, however worded).
+# A circular claim is not offered for recording, recording it is refused, and each checked
+# note's circular claims are logged (`circular_knowledge`). The amounts are counted as before.
+# False gives the check no document and marks nothing circular.
 KNOWLEDGE_DOC_NO_CIRCULAR = True
 NOTES_DIR = "notes"  # under world/: the note as a file, for the designer
 # The environment map (the designer's): the reachable world and the body's abilities, built by
