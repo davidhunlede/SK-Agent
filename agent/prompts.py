@@ -1436,6 +1436,19 @@ PROMPTS["knowledge_v3"] = PROMPTS["knowledge_v2"].replace(_K2_END, (
     'compiled. Judge "holds" as before, whether or not it is circular.\n\n') + _K2_END)
 
 
+# The designer's: circular claims (already compiled as knowledge) are not counted in the amounts.
+_R10_NEED = "hold against what its process shows."
+_R10_WANT = "hold against what has reached it from there."
+_R10_DE = "in claims about itself in its note that hold ("
+for _x in (_R10_NEED, _R10_WANT, _R10_DE):
+    assert PROMPTS["regulator_v10"].count(_x) == 1, _x
+PROMPTS["regulator_v11"] = PROMPTS["regulator_v10"].replace(
+    _R10_NEED, "hold against what its process shows and are not already compiled as knowledge (in its knowledge "
+               "document); a claim already compiled is circular and does not count.").replace(
+    _R10_WANT, "hold against what has reached it from there and are not already compiled as knowledge.").replace(
+    _R10_DE, "in claims about itself in its note that hold and are not already compiled (")
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

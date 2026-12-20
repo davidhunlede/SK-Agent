@@ -14,7 +14,7 @@ from agent import config
 from agent.llm import LLM, Usage
 from agent.schemas import RegulatorOut, Score
 
-PROMPT = "regulator_v10"  # the designer's: under the membrane
+PROMPT = "regulator_v11"  # the designer's: under the membrane; circular claims not counted
 
 
 @dataclass(frozen=True)

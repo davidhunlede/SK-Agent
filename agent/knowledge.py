@@ -33,8 +33,8 @@ _INPUTS = ("specialist_input", "awareness_input", "consciousness_input")
 
 @dataclass(frozen=True)
 class Amounts:
-    need: int  # claims about itself that hold
-    want: int  # claims about the world that hold
+    need: int  # claims about itself that hold and are not already compiled as knowledge
+    want: int  # claims about the world that hold and are not already compiled as knowledge
 
 
 def amounts(log: EventLog) -> Amounts:
@@ -81,10 +81,16 @@ async def measure(log: EventLog, llm: LLM, note: dict[str, Any], tick: int | Non
     selfc = [c.model_dump() for c in out.self_claims]
     worldc = [c.model_dump() for c in out.world_claims]
     log.append(TYPE, "machinery", {
-        "note": note["id"], "need": sum(c["holds"] for c in selfc), "want": sum(c["holds"] for c in worldc),
+        # the designer's: a claim already compiled as knowledge (circular) is not counted
+        "note": note["id"], "need": counted(selfc), "want": counted(worldc),
         "self_claims": selfc, "world_claims": worldc,
     }, tick)
     return res.usage
+
+
+def counted(claims: list[dict[str, Any]]) -> int:
+    """How many claims hold and are not circular (already compiled as knowledge)."""
+    return sum(1 for c in claims if c["holds"] and not c.get("circular"))
 
 
 def compiled(log: EventLog) -> list[dict[str, Any]]:

@@ -1,7 +1,7 @@
 """The designer's: the knowledge check is given the knowledge document and marks a note claim
 circular when it has already been compiled as knowledge. A circular claim is not offered for
-recording, recording it is refused, and each measure's circular claims are logged; the
-amounts are counted as before."""
+recording, recording it is refused, each measure's circular claims are logged, and they
+are not counted in the need or the want."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -55,7 +55,8 @@ def test_a_claim_already_compiled_is_marked_not_offered_and_logged(h: Harness) -
     k = h.of("knowledge")[-1]["payload"]
     marks = {c["text"]: c["circular"] for c in k["self_claims"]}
     assert marks[claim] is True and marks["I read about epistemology."] is False
-    assert k["need"] == sum(c["holds"] for c in k["self_claims"])  # still counted as before
+    assert k["need"] == sum(c["holds"] and not c["circular"] for c in k["self_claims"])  # not counted
+    assert k["need"] < sum(c["holds"] for c in k["self_claims"])
     pending = [x["claim"] for x in knowledge_doc.to_record(h.bm.log)]
     assert claim not in pending and "I read about epistemology." in pending
     offer = {e["verb"]: e for e in h.loop.body.action_input()["effectors"]}["record_knowledge"]
@@ -81,3 +82,11 @@ def test_it_can_be_turned_off(h: Harness, monkeypatch: pytest.MonkeyPatch) -> No
     h.ticks(2)
     assert "compiled" not in [c for c in h.llm.calls if c.role == ROLE][-1].payload
     assert knowledge_doc.circular_claims(h.bm.log) == [] and not h.of("circular_knowledge")
+
+
+def test_the_regulator_and_the_supermodule_are_told_circular_claims_do_not_count() -> None:
+    from agent.anatomy import NEED_AND_LEARNING
+    from agent.regulator import PROMPT as REGULATOR_PROMPT
+    assert REGULATOR_PROMPT == "regulator_v11"
+    assert "already compiled is circular and does not count" in system_prompt(REGULATOR_PROMPT)
+    assert "is circular and is not counted" in NEED_AND_LEARNING

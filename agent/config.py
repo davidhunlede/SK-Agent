@@ -136,7 +136,8 @@ KNOWLEDGE_DOC_QUOTE_CHARS = 600  # of each source event given to action to quote
 # The designer's: the knowledge check is given the document and marks a note claim circular when
 # it has already been compiled as knowledge (it says what an entry already says, however worded).
 # A circular claim is not offered for recording, recording it is refused, and each checked
-# note's circular claims are logged (`circular_knowledge`). The amounts are counted as before.
+# note's circular claims are logged (`circular_knowledge`). A circular claim is not counted in
+# the need or the want, so they measure knowing not yet compiled.
 # False gives the check no document and marks nothing circular.
 KNOWLEDGE_DOC_NO_CIRCULAR = True
 NOTES_DIR = "notes"  # under world/: the note as a file, for the designer
