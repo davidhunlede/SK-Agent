@@ -53,21 +53,67 @@ def _excerpt(log: EventLog, eid: str) -> dict[str, Any] | None:
             "says": text if len(text) <= cut else text[:cut] + "…"}
 
 
-def to_record(log: EventLog) -> list[dict[str, Any]]:
-    """The knowing not yet recorded: each claim of the latest checked note that held and has no
-    entry, with what its sources say."""
+# The designer's: knowing that rests only on the agent's own writing (its note, this document,
+# the writer's acts, or reading them back) is circular. It shows only that something was
+# written, not the knowledge behind it, so it is not offered for recording and can't be recorded.
+WRITER_VERBS = frozenset({"write_note", VERB})
+
+
+def circular(log: EventLog, eid: str) -> bool:
+    """Whether an event is the agent's own writing: the note, this document, a writer act (its
+    bid, the gate's record, the result) or the writer's reading of them back."""
+    e = log.get(eid)
+    if e is None:
+        return False
+    p = e["payload"] if isinstance(e["payload"], dict) else {}
+    if e["type"] in ("note", TYPE):
+        return True
+    if e["type"] == "sense":
+        return p.get("part") == "writer"
+    if e["type"] == "bid":
+        return p.get("part") == "writer" or (p.get("action") or {}).get("verb") in WRITER_VERBS
+    if e["type"] == "effector":
+        return p.get("verb") in WRITER_VERBS
+    if e["type"] == "effector_result":
+        return any(x["type"] == "effector" and x["payload"].get("bid_id") == p.get("bid_id")
+                   and x["payload"].get("verb") in WRITER_VERBS for x in log._events)
+    return False
+
+
+def only_own_writing(log: EventLog, sources: list[str]) -> bool:
+    """A claim is circular when it has sources and every one is the agent's own writing."""
+    return bool(sources) and all(circular(log, s) for s in sources)
+
+
+def _held(log: EventLog) -> list[tuple[str, dict[str, Any]]]:
+    """The claims of the latest checked note that held and have no entry yet."""
     k = next((e for e in reversed(log._events) if e["type"] == "knowledge"), None)
     if k is None:
         return []
     done = {_norm(x["claim"]) for x in entries(log)}
+    return [(section, c) for section, key in (("self", "self_claims"), ("world", "world_claims"))
+            for c in k["payload"].get(key, []) if c.get("holds") and _norm(c["text"]) not in done]
+
+
+def circular_claims(log: EventLog) -> list[dict[str, Any]]:
+    """The claims that held but rest only on the agent's own writing: not offered."""
+    if not config.KNOWLEDGE_DOC_NO_CIRCULAR:
+        return []
+    return [{"claim": c["text"], "section": section, "sources": list(c.get("sources", []))}
+            for section, c in _held(log) if only_own_writing(log, list(c.get("sources", [])))]
+
+
+def to_record(log: EventLog) -> list[dict[str, Any]]:
+    """The knowing not yet recorded: each claim of the latest checked note that held and has no
+    entry, with what its sources say; with the designer's KNOWLEDGE_DOC_NO_CIRCULAR, not a
+    claim that rests only on the agent's own writing."""
     pending = []
-    for section, key in (("self", "self_claims"), ("world", "world_claims")):
-        for c in k["payload"].get(key, []):
-            if not c.get("holds") or _norm(c["text"]) in done:
-                continue
-            sources = {s: x for s in c.get("sources", []) if (x := _excerpt(log, s)) is not None}
-            pending.append({"claim": c["text"], "section": section, "why_it_holds": c.get("why", ""),
-                            "sources": sources})
+    for section, c in _held(log):
+        if config.KNOWLEDGE_DOC_NO_CIRCULAR and only_own_writing(log, list(c.get("sources", []))):
+            continue
+        sources = {s: x for s in c.get("sources", []) if (x := _excerpt(log, s)) is not None}
+        pending.append({"claim": c["text"], "section": section, "why_it_holds": c.get("why", ""),
+                        "sources": sources})
     return pending
 
 
@@ -76,7 +122,8 @@ def offer(log: EventLog) -> dict[str, Any]:
     items = entries(log)
     return {"knowledge_document": {"entries": items, "chars": size(items),
                                    "max_chars": config.KNOWLEDGE_DOC_MAX_CHARS},
-            "to_record": to_record(log)}
+            "to_record": to_record(log),
+            **({"not_offered_circular": [x["claim"] for x in circ]} if (circ := circular_claims(log)) else {})}
 
 
 def render(items: list[dict[str, Any]], event_id: str, tick: int | None) -> str:
@@ -106,6 +153,10 @@ def record(log: EventLog, outbox: Path, args: dict[str, Any], tick: int | None) 
         missing = [c for c in cites if log.get(c) is None]
         if missing:
             raise ValueError(f"no such event: {', '.join(missing)}")
+        if config.KNOWLEDGE_DOC_NO_CIRCULAR and only_own_writing(log, cites):
+            raise ValueError(f"the entry for {claim[:60]!r} cites only the agent's own writing (its note, this "
+                             "document or the writer's acts): that shows something was written, not the "
+                             "knowledge behind it; cite what it was learned from")
         new.append({"claim": claim, "knowledge": knowledge, "cites": cites, "tick": tick})
     old = entries(log)
     if condense:

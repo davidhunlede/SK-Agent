@@ -603,6 +603,9 @@ class Loop:
         res, sres, *extra = await asyncio.gather(*calls)
         if note is not None:
             self._usage(knowledge.ROLE, extra.pop(0), t)
+            if config.KNOWLEDGE_DOC and (circ := knowledge_doc.circular_claims(self.log)):
+                # the designer's: knowing that rests only on its own writing is not offered; logged
+                self.log.append("circular_knowledge", "machinery", {"note": note["id"], "claims": circ}, t)
         if doc is not None and extra and extra[0] is not None:
             self._usage("verifier", extra[0], t)
         self._usage("monitor", res.usage, t)
