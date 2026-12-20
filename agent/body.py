@@ -97,13 +97,13 @@ PALETTE: dict[str, PartSpec] = {p.name: p for p in (
              "Runs three times a tick and so keeps track of the agent's whole process: it plans, in steps, how to use "
              "the body's senses and effectors; it judges each of action's proposals against the need and the want "
              "(one that serves neither is not carried out) and orients action; and it reads the tick's whole trace "
-             "and concludes about the agent in 4 thoughts. Only action receives its plan, orientation and thoughts"),
+             "and concludes about the agent in 7 thoughts. Only action receives its plan, orientation and thoughts"),
     PartSpec("central_modeler", "architecture", "born",
              "Receives morphology's proposals, analyzes the body's capacity, and grows, prunes or tunes its palette parts"),
     PartSpec("writer", "act", "born",
-             "Writes one note in its own words, a section about itself and one about the world, saved in "
-             "`world/notes/`; each tick perception reads back its latest note, and each write adds to it "
-             "(a full section is condensed)",
+             "Adds to one note in its own words, a section about itself and one about the world, saved in "
+             "`world/notes/`: each write adds what it newly knows to the end of a section and keeps what it said; it "
+             "never rewrites the note (only a full section may be condensed). Each tick perception reads it back",
              verb="write_note"),
     # Grown from the palette. (clock was taken off by the designer: REMOVED_PARTS in config.py.)
     PartSpec("self_meter", "sense", "inside", "Its own token use, call latency, ticks today and budget left",
@@ -999,8 +999,11 @@ class Body:
 
     # --- what the specialists get ---------------------------------------------------
 
-    def action_input(self) -> dict[str, Any]:
+    def action_input(self, new_readings: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        """new_readings (the designer's): this tick's web_read readings; when there are any, the
+        writer's entry carries them, and adding what they teach to the note is due."""
         parts = self.parts()
+        due = bool(new_readings) and config.NOTE_EVERY_READING
         offer = []
         for part, params in parts.items():
             spec = spec_of(part)
@@ -1020,6 +1023,10 @@ class Body:
                                  if part == "writer" else {}),
                               # the designer's: action sees the note it corrects, the latest only
                               **({"current_note": self._current_note()} if part == "writer" else {}),
+                              **({"note_due": True, "learned_from": [
+                                  {"event": r["id"], "url": r["payload"]["reading"].get("url"),
+                                   "text": r["payload"]["reading"].get("text", "")} for r in new_readings or []]}
+                                 if part == "writer" and due else {}),
                               **({"domains": params["domains"], **self._web_reads()} if part == "web_read" else {}),
                               **({"folder": params["folder"]} if part == "folder_read" else {})})
         if config.KNOWLEDGE_DOC and "writer" in parts:  # the designer's knowledge document

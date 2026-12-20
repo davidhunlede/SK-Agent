@@ -1355,6 +1355,26 @@ for _n, _o in (("supermodule_conclude_short_v7", "supermodule_conclude_short_v6"
          "to action, and only to action among the specialists, next tick, with your plan and your orientation;"))
 
 
+# The designer's: the note grows by additions only, and on a tick a page was read, adding what it taught
+# is compulsory; the judge also reads what personal is drawn to.
+SPECIALISTS["action_v26"] = PROMPTS["action_v26"] = SPECIALISTS["action_v25"] + (
+    "\n\nOn a tick a web page was read, the writer's entry in \"effectors\" carries \"note_due\": true and "
+    "\"learned_from\": each new reading, with its event id, its URL and its text. Then propose one write_note, citing "
+    "those readings: add to \"world\" what the text teaches that the note does not already say, in your own words, "
+    "and to \"self\" what reading it shows you about the agent that the note does not already say. It is always "
+    "carried out. The note only grows: add, never restate what it says or rewrite it; condense only a full section.")
+BARE = BARE | {"action_v26"}
+_FORMAT_OF["action_v26"] = _FORMAT_OF["action_v25"]
+SUPERMODULE["supermodule_judge_v6"] = PROMPTS["supermodule_judge_v6"] = SUPERMODULE["supermodule_judge_v5"] + (
+    "\n\n\"personal\" in your input is what the specialist personal bid this tick: what the agent itself is drawn "
+    "to, each with its event id and bid id. It is not a proposal, so give it no verdict; weigh it in your "
+    "orientation, and orient the agent's actions towards what it is drawn to where that serves the need or the want, "
+    "citing it.")
+SUPERMODULE["supermodule_plan_v7"] = PROMPTS["supermodule_plan_v7"] = SUPERMODULE["supermodule_plan_v6"] + (
+    "\n\nThe writer only adds to its note: a step that uses it says what to add, never that the note is to be "
+    "updated, rewritten or corrected.")
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

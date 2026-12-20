@@ -190,6 +190,10 @@ SPEECH_FILTER = True
 # floor and is always carried out (the consciousness gate never holds it). A tick where action
 # proposes none is logged as `missed_web_read`, never forced. False: an ordinary effector again.
 WEB_READ_EVERY_TICK = True
+# The designer's: each tick a web page was read, action adds what it learned to the note
+# (write_note), floored like the chat and never held by the gate; a tick without one is
+# logged as missed_note. action is given the new reading's text to write from.
+NOTE_EVERY_READING = True
 SPEECH_FILTER_NOTICE = "(The agent's reply was cut: nothing in it could be shown to be true.)"
 INVENTED_MAX_CODE_CHARS = 8000
 INVENTED_TIMEOUT_SECONDS = 10.0  # how long a tick waits for an invented part's function

@@ -34,7 +34,7 @@ from agent.llm import LLM, LLMResult
 from agent.schemas import ConsciousnessOut
 from agent.supermodule import SOURCE as SUPERMODULE, learning, learning_events, process, process_events
 
-PROMPT = "supermodule_judge_v5"  # after the conclude run, with its fresh thoughts (the designer's)
+PROMPT = "supermodule_judge_v6"  # after the conclude run, with its fresh thoughts (the designer's)
 ROLE = "consciousness"  # runs on the specialists' model and takes their tuning
 SOURCE = SUPERMODULE
 TYPE = "consciousness"
@@ -53,7 +53,8 @@ WANT = ("The agent's want: to know the world, and to know more of it, in proport
 def consciousness_input(log: EventLog, items: list[dict[str, Any]], thoughts: list[dict[str, Any]],
                         plan: list[dict[str, Any]], proposals: list[tuple[str, dict[str, Any]]],
                         environment: dict[str, Any] | None = None,
-                        agent_is: dict[str, Any] | None = None) -> dict[str, Any]:
+                        agent_is: dict[str, Any] | None = None,
+                        personal: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """proposals: (bid event id, bid) for action's bids this tick, muted as the trace shows them."""
     return {
         "need": NEED,
@@ -67,6 +68,7 @@ def consciousness_input(log: EventLog, items: list[dict[str, Any]], thoughts: li
         "process": process(log),  # the supermodule's own latest runs: this tick's plan, its last judgment
         "learning": learning(log),  # the designer's: signs of its learning, read from the log
         "proposals": [{"event": ev, **bid} for ev, bid in proposals],
+        **({"personal": personal} if personal is not None else {}),  # the designer's: what it is drawn to
         **({"environment": environment} if environment is not None else {}),
     }
 

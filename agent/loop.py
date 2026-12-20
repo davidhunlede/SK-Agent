@@ -272,6 +272,11 @@ class Loop:
         readings = [component_view(e) for e in self.body.sense(t)]
         readings += [e for e in arrived if e["type"] == "sense" and e["payload"].get("via") == "action"]
 
+        # The designer's: a page read this tick makes adding to the note due (action is given its text).
+        web_new = [r for r in readings if r["payload"].get("part") == "web_read"
+                   and (r["payload"].get("reading") or {}).get("text")] if config.NOTE_EVERY_READING else []
+        note_due = bool(web_new) and "writer" in self.body.parts()
+
         # 1. Specialists bid.
         broadcast = self.state.broadcast()
         designing = any(s.name == "morphology" and s.active(t) for s in self.specialists)
@@ -279,7 +284,7 @@ class Loop:
             tick=t, broadcast=broadcast,
             heard=tuple(_message(e) for e in arrived if e["type"] in MESSAGE_TYPES),
             present=self.present(), grown=self.body.grown_parts(),
-            readings=tuple(readings), effectors=self.body.action_input(),
+            readings=tuple(readings), effectors=self.body.action_input(web_new) if note_due else self.body.action_input(),
             morphology=self.body.morphology_input(t) if designing else None,
             code=body_code() if designing and config.MORPHOLOGY_CODE_FILES else None,
             self_thoughts=tuple(self.state.for_action()),
@@ -346,6 +351,10 @@ class Loop:
                                 for d in kept)
                     and (pending := knowledge_doc.to_record(log))):
                 log.append("missed_knowledge_record", "machinery", {"specialist": "action", "pending": len(pending)}, t)
+            # The designer's: on a tick a page was read, add what it taught to the note; logged, never forced.
+            if (s.name == "action" and note_due
+                    and not any(d.kind == "action" and getattr(d.action, "verb", None) == "write_note" for d in kept)):
+                log.append("missed_note", "machinery", {"specialist": "action", "readings": [r["id"] for r in web_new]}, t)
         # Observer notes enter as percepts from "observer", word for word.
         for e in arrived:
             if e["type"] == "observer_note":
@@ -409,10 +418,12 @@ class Loop:
                     _mute(shown, b["source"])  # the chat stays unreadable
                     mine.append((bid_events[b["id"]], shown))
             fresh = [th.model_dump() for th in reflection.self_out.thoughts[: config.SELF_THOUGHTS]]
+            drawn = [{"event": bid_events[b["id"]], "id": b["id"], "content": b["content"], "cites": b["cites"]}
+                     for b in bids if b["source"] == "personal"]  # the designer's: what the agent is drawn to
             conscious_payload = consciousness_input(  # the designer's: this tick's fresh thoughts
                 log, focus, fresh, list(ctx.plan), mine,
                 self.body.environment_map(self.present()) if config.ENVIRONMENT_MAP else None,
-                what_the_agent_is(self.body.parts()) if config.SUPERMODULE_KNOWS_AGENT else None)
+                what_the_agent_is(self.body.parts()) if config.SUPERMODULE_KNOWS_AGENT else None, drawn)
             log.append("consciousness_input", "machinery", {"prompt": CONSCIOUSNESS_PROMPT, "own": conscious_payload}, t)
             conscious = asyncio.ensure_future(orient(self.llm, conscious_payload))
 
@@ -439,7 +450,7 @@ class Loop:
                     "missing": list(scoring.missing),
                 }, t)
             heard_ids = frozenset(e["id"] for e in arrived if e["type"] in MESSAGE_TYPES)
-            ranked = rank(bids, with_report, self.bookmark.weights, heard_ids)
+            ranked = rank(bids, with_report, self.bookmark.weights, heard_ids, note_due)
             chosen = admit(ranked, self.k)
             admitted = [r.bid for r in chosen]
             records = [AdmittedRecord(r.bid["id"], r.bid["source"], r.bid["part"], r.predicted_dE) for r in chosen]
@@ -462,7 +473,7 @@ class Loop:
             self._usage(CONSCIOUSNESS_ROLE, cres.usage, t)
             # The chat-floor reply, and (the designer's) the floored read_web, are always carried out.
             exempt = {r.bid["id"] for r in (ranked if bids else []) if r.floored
-                      and (r.bid["kind"] == "utterance" or compulsory(r.bid))}
+                      and (r.bid["kind"] == "utterance" or compulsory(r.bid, note_due))}
             cid, orientation, held = record_orientation(log, cres.output, conscious_payload, exempt, t)
             self._orientation = (cid, orientation)
 

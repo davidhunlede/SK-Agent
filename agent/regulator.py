@@ -64,14 +64,20 @@ WEB_READ_VERB = "read_web"
 RECORD_VERB = "record_knowledge"  # the designer's knowledge document, compulsory when there is knowing to record
 
 
-def compulsory(bid: dict[str, Any]) -> bool:
-    """An action the designer made compulsory: a read_web, or a record_knowledge."""
+NOTE_VERB = "write_note"  # the designer's: compulsory each tick a web page was read
+
+
+def compulsory(bid: dict[str, Any], note_due: bool = False) -> bool:
+    """An action the designer made compulsory: a read_web, a record_knowledge, or, on a tick a
+    web page was read, a write_note."""
     verb = (bid.get("action") or {}).get("verb") if bid.get("kind") == "action" else None
     return ((verb == WEB_READ_VERB and config.WEB_READ_EVERY_TICK)
-            or (verb == RECORD_VERB and config.KNOWLEDGE_DOC))
+            or (verb == RECORD_VERB and config.KNOWLEDGE_DOC)
+            or (verb == NOTE_VERB and note_due and config.NOTE_EVERY_READING))
 
 
-def _floor_targets(bids: list[dict[str, Any]], scores: tuple[Score, ...], heard: frozenset[str]) -> set[int]:
+def _floor_targets(bids: list[dict[str, Any]], scores: tuple[Score, ...], heard: frozenset[str],
+                   note_due: bool = False) -> set[int]:
     """Which bids the chat floor lifts: the best-scored percept of a heard message,
     and the best-scored reply (an utterance citing a message heard this tick).
     At most one of each, so at least one slot is always left to compete for."""
@@ -87,17 +93,20 @@ def _floor_targets(bids: list[dict[str, Any]], scores: tuple[Score, ...], heard:
              and (b.get("action") or {}).get("verb") == WEB_READ_VERB]
     records = [i for i, b in enumerate(bids) if config.KNOWLEDGE_DOC and b["kind"] == "action"
                and (b.get("action") or {}).get("verb") == RECORD_VERB]
-    for group in (percepts, replies, reads, records) if config.USER_PRIORITY_FLOOR is not None else ():
+    notes = [i for i, b in enumerate(bids) if note_due and config.NOTE_EVERY_READING and b["kind"] == "action"
+             and (b.get("action") or {}).get("verb") == NOTE_VERB]
+    for group in (percepts, replies, reads, records, notes) if config.USER_PRIORITY_FLOOR is not None else ():
         if group:
             lifted.add(max(group, key=lambda i: (scores[i].priority, -i)))
     return lifted
 
 
 def rank(bids: list[dict[str, Any]], scoring: Scoring, weights: dict[str, float],
-         heard: frozenset[str] = frozenset()) -> list[Ranked]:
+         heard: frozenset[str] = frozenset(), note_due: bool = False) -> list[Ranked]:
     """Order bids by the regulator's priority times the weights. `heard` holds the
-    event ids of the chat messages that arrived this tick, for the chat floor."""
-    lifted = _floor_targets(bids, scoring.scores, heard)
+    event ids of the chat messages that arrived this tick, for the chat floor; `note_due`
+    whether a web page was read this tick, so a write_note is compulsory (the designer's)."""
+    lifted = _floor_targets(bids, scoring.scores, heard, note_due)
     ranked = []
     for order, (bid, s) in enumerate(zip(bids, scoring.scores)):
         priority = s.priority

@@ -33,13 +33,16 @@ TICK = [
     "The specialists (personal, perception, action, morphology) each read the shared state broadcast from the last "
     "tick and their own input, and bid. Alongside them the supermodule's plan run writes a plan.",
     "morphology's design proposals go to the central modeler, which decides at most one change to the body a tick.",
-    "The regulator scores every bid twice, with the monitor's report and without it; bids are ranked by score "
-    "times each specialist's learned weight. Alongside it the supermodule's judge run gives a verdict on each of "
-    "action's proposals (need, want, both or neither) and writes an orientation.",
-    "The monitor reads the full trace since its last call and writes a report that only the regulator reads. At "
-    "the same moment the supermodule's conclude run reads the same trace and writes 7 thoughts and its thinking.",
+    "The monitor reads the full trace since its last call (this tick's bids and plan, and the last tick's scores, "
+    "judgment, body change and acts) and writes a report that only the regulator reads. At the same moment the "
+    "supermodule's conclude run reads the same trace and writes 7 thoughts and its thinking.",
+    "The regulator scores every bid twice, with the last tick's verified report and without it; bids are ranked by "
+    "score times each specialist's learned weight. Alongside it the supermodule's judge run, with the thoughts it "
+    "has just concluded and what personal is drawn to this tick, gives a verdict on each of action's proposals "
+    "(need, want, both or neither) and writes an orientation.",
     "The report is verified (a rejected report is replaced by an integrity notice) and the thoughts, plan and "
-    "orientation are audited; if the last tick wrote a note, the need and the want are measured.",
+    "orientation are audited. If the last tick wrote a note, the need and the want were measured alongside the "
+    "monitor.",
     "The body acts last: the speech filter cuts what speech can't show true, then, under this tick's token, the "
     "central modeler's decision, the processor's setting, actions, and what speech says. A proposal the judge "
     "found to serve neither need nor want is held back.",
@@ -73,7 +76,7 @@ RULES = [
     "The body acts only through the loop: every effector runs only what this tick's token lists. A watchdog turns "
     "every effector off if a tick runs too long; after a crash they stay off until a tick completes.",
     "The supermodule's judge holds back any proposal of action's that serves neither the need nor the want, except "
-    "the reply to a message heard that tick and the compulsory web read and knowledge record.",
+    "the reply to a message heard that tick and the compulsory web read, knowledge record and, on a tick a page was read, the addition to the note.",
     "What speech says is checked before it is said; sentences that can't be shown true are cut.",
     "The chat is unreadable to the agent: no part rereads the conversation, and the trace has the chat taken out.",
     "The monitor's report is hidden from every part but the regulator.",
