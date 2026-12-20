@@ -109,4 +109,21 @@ def test_it_is_told_the_processor_acts_by_its_own_rule() -> None:
     proc = next(e for e in view["born"]["effectors"] if e["part"] == "processor")
     speech = next(e for e in view["born"]["effectors"] if e["part"] == "speech")
     assert "budget" in proc["acts_by_its_own_rule"] and "acts_by_its_own_rule" not in speech
-    assert "plan no step that uses it" in system_prompt(PROMPT) and PROMPT == "supermodule_plan_v7"
+    assert "plan no step that uses it" in system_prompt(PROMPT) and PROMPT == "supermodule_plan_v8"
+
+
+def test_a_writer_step_that_rewrites_the_note_is_flagged_and_shown_back(tmp_path: Path) -> None:
+    from agent.awareness import rewrites
+    assert rewrites("Write updated self and world notes") == "updated"
+    assert rewrites("Rewrite the self section") == "rewrite" and rewrites("correct the world note") == "correct"
+    assert rewrites("add to the note what the reading on epistemology taught") == ""
+    bad = {"steps": [{"part": "writer", "use": "effector", "what": "Write updated self and world notes", "cites": []},
+                     {"part": "speech", "use": "effector", "what": "update the user on progress", "cites": []}]}
+    bm, llm, loop = run(tmp_path, ticks=2, llm=MockLLM(overrides={ROLE: lambda p: bad}))
+    audits = [e["payload"] for e in bm.log if e["type"] == "audit" and e["payload"].get("kind") == "awareness"]
+    assert 'step 1: the writer only adds to its note; this step says "updated"' in audits[0]["problems"]
+    assert not any("step 2" in x for x in audits[0]["problems"])  # only a writer step is checked for it
+    inputs = [c.payload["own"] for c in llm.calls if c.role == ROLE]
+    assert inputs[1]["process"]["plan"]["audit_problems"] == audits[0]["problems"]  # it sees what was wrong
+    assert "audit_problems" in system_prompt(PROMPT) and "do not carry over such wording" in system_prompt(PROMPT)
+    loop.close(); bm.close()

@@ -17,6 +17,8 @@ is, and cite only events it was given.
 """
 from __future__ import annotations
 
+import re
+
 from typing import Any
 
 from agent import config
@@ -27,7 +29,7 @@ from agent.llm import LLM, LLMResult
 from agent.schemas import AwarenessOut
 from agent.supermodule import SOURCE as SUPERMODULE, learning, learning_events, process, process_events
 
-PROMPT = "supermodule_plan_v7"  # the runs in the designer's order: plan, conclude, judge
+PROMPT = "supermodule_plan_v8"  # the runs in the designer's order: plan, conclude, judge
 ROLE = "awareness"  # runs on the specialists' model and takes their tuning
 SOURCE = SUPERMODULE
 TYPE = "awareness"
@@ -87,6 +89,16 @@ def awareness_input(log: EventLog, parts: dict[str, dict[str, Any]], readings: l
     }
 
 
+_REWRITE = re.compile(r"\b(updat\w*|rewrit\w*|re-writ\w*|correct\w*|revis\w*|replac\w*|overwrit\w*|refresh\w*)\b",
+                      re.IGNORECASE)
+
+
+def rewrites(what: str) -> str:
+    """The first word in a writer step that says the note is to be changed rather than added to."""
+    m = _REWRITE.search(what)
+    return m.group(1).lower() if m else ""
+
+
 async def plan(llm: LLM, payload: dict[str, Any]) -> LLMResult:
     return await llm.call(ROLE, PROMPT, {"own": payload}, AwarenessOut)
 
@@ -106,6 +118,10 @@ def record(log: EventLog, out: AwarenessOut, payload: dict[str, Any], parts: dic
             problems.append(f"step {i}: {s['part']} is not in the body")
         elif use_of(s["part"]) != s["use"]:
             problems.append(f"step {i}: {s['part']} is {_a(use_of(s['part']))}, not {_a(s['use'])}")
+        if s["part"] == "writer":
+            said = rewrites(s["what"])
+            if said:
+                problems.append(f"step {i}: the writer only adds to its note; this step says \"{said}\"")
         stray = [c for c in s["cites"] if c not in given]
         if stray:
             problems.append(f"step {i} cites events it wasn't given: {', '.join(stray)}")

@@ -1407,6 +1407,25 @@ SUPERMODULE["supermodule_judge_v8"] = PROMPTS["supermodule_judge_v8"] = SUPERMOD
              "ids (b-...): every claim cites events only.")
 
 
+# The plan run kept copying "Write updated self and world notes" from its last plan: it is
+# given a fixed form for a writer step and the machinery's audit of its last plan.
+_P7_WRITER = ("The writer only adds to its note: a step that uses it says what to add, never that the note is to "
+              "be updated, rewritten or corrected.")
+_P7_PROCESS = "what you wrote on your latest run of each kind (\"plan\", \"judgment\", \"conclusion\"), each with its event id and tick, or null before the first."
+assert SUPERMODULE["supermodule_plan_v7"].count(_P7_WRITER) == 1
+assert SUPERMODULE["supermodule_plan_v7"].count(_P7_PROCESS) == 1
+SUPERMODULE["supermodule_plan_v8"] = PROMPTS["supermodule_plan_v8"] = SUPERMODULE["supermodule_plan_v7"].replace(
+    _P7_WRITER,
+    "The writer only adds to its note: what it said stays, and new lines go after it. A step that uses it "
+    "says \"add to the note what ... taught\" (naming the reading or event it adds from), never that the "
+    "note is to be updated, rewritten, revised, refreshed or corrected; do not carry over such wording from "
+    "your last plan.").replace(
+    _P7_PROCESS,
+    _P7_PROCESS[:-1] + "; your last plan also carries \"audit_problems\", what the machinery's audit found "
+    "wrong with it (empty if nothing). A step of your last plan that the audit found wrong is not carried "
+    "on as it was: change it so the problem is gone.")
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

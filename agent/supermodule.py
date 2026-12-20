@@ -33,11 +33,16 @@ def process(log: EventLog, thinking: bool = False, without: tuple[str, ...] = ()
     gets no plan, by the designer's choice)."""
     latest: dict[str, dict[str, Any]] = {}
     wanted = {t: run for run, t in RUNS if run not in without}
+    plan_audits: dict[str, list[str]] = {}  # the plan's audit problems, by the plan's event id
     for e in reversed(log._events):
+        if e["type"] == "audit" and e["payload"].get("kind") == "awareness":
+            plan_audits.setdefault(e["payload"].get("of"), list(e["payload"].get("problems") or []))
+            continue
         run = wanted.get(e["type"])
         if run is not None and run not in latest:
             p = e["payload"]
-            content = ({"steps": p.get("steps", [])} if run == "plan" else
+            content = ({"steps": p.get("steps", []), "audit_problems": plan_audits.get(e["id"], [])}
+                       if run == "plan" else
                        {"orientation": p.get("orientation", []), "verdicts": p.get("verdicts", [])}
                        if run == "judgment" else {"thoughts": p.get("thoughts", []),
                                                   **({"thinking": p.get("thinking")} if thinking else {})})
