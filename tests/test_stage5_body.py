@@ -315,7 +315,7 @@ def test_pruning_takes_the_verb_away(h: Harness, monkeypatch: pytest.MonkeyPatch
     assert "outbox" not in h.parts and "write_outbox" not in h.loop.integrity.gate.verbs()
     h.actions[:] = [{"kind": "action", "content": "note", "cites": [],
                      "action": {"verb": "write_outbox", "args": {"name": "n", "text": "t"}}}]
-    h.loop.body.action_input = lambda: {"effectors": [{"verb": "write_outbox"}]}  # pretend, to make it bid
+    h.loop.body.action_input = lambda *a: {"effectors": [{"verb": "write_outbox"}]}  # pretend, to make it bid
     h.ticks(1)
     assert h.of("effector")[-1]["payload"]["reason"] == "no_such_effector"
 

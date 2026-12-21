@@ -276,6 +276,10 @@ class Loop:
         web_new = [r for r in readings if r["payload"].get("part") == "web_read"
                    and (r["payload"].get("reading") or {}).get("text")] if config.NOTE_EVERY_READING else []
         note_due = bool(web_new) and "writer" in self.body.parts()
+        # The designer's: while the note has leads, correcting at least one in writing is due.
+        open_leads_now = (knowledge.leads(log) if config.CORRECT_LEADS_EVERY_TICK
+                          and config.SELF_EVIDENCE_NOT_OWN_WRITING and "writer" in self.body.parts() else [])
+        correction_due = bool(open_leads_now)
 
         # 1. Specialists bid.
         broadcast = self.state.broadcast()
@@ -284,7 +288,7 @@ class Loop:
             tick=t, broadcast=broadcast,
             heard=tuple(_message(e) for e in arrived if e["type"] in MESSAGE_TYPES),
             present=self.present(), grown=self.body.grown_parts(),
-            readings=tuple(readings), effectors=self.body.action_input(web_new) if note_due else self.body.action_input(),
+            readings=tuple(readings), effectors=self.body.action_input(web_new if note_due else None, correction_due),
             morphology=self.body.morphology_input(t) if designing else None,
             code=body_code() if designing and config.MORPHOLOGY_CODE_FILES else None,
             self_thoughts=tuple(self.state.for_action()),
@@ -355,6 +359,11 @@ class Loop:
             if (s.name == "action" and note_due
                     and not any(d.kind == "action" and getattr(d.action, "verb", None) == "write_note" for d in kept)):
                 log.append("missed_note", "machinery", {"specialist": "action", "readings": [r["id"] for r in web_new]}, t)
+            # The designer's: while there are leads, correct at least one in writing; logged, never forced.
+            if (s.name == "action" and correction_due
+                    and not any(d.kind == "action" and getattr(d.action, "verb", None) == "write_note"
+                                and getattr(getattr(d.action, "args", None), "corrects", None) for d in kept)):
+                log.append("missed_correction", "machinery", {"specialist": "action", "leads": len(open_leads_now)}, t)
         # Observer notes enter as percepts from "observer", word for word.
         for e in arrived:
             if e["type"] == "observer_note":
@@ -450,7 +459,7 @@ class Loop:
                     "missing": list(scoring.missing),
                 }, t)
             heard_ids = frozenset(e["id"] for e in arrived if e["type"] in MESSAGE_TYPES)
-            ranked = rank(bids, with_report, self.bookmark.weights, heard_ids, note_due)
+            ranked = rank(bids, with_report, self.bookmark.weights, heard_ids, note_due, correction_due)
             chosen = admit(ranked, self.k)
             admitted = [r.bid for r in chosen]
             records = [AdmittedRecord(r.bid["id"], r.bid["source"], r.bid["part"], r.predicted_dE) for r in chosen]
@@ -473,7 +482,7 @@ class Loop:
             self._usage(CONSCIOUSNESS_ROLE, cres.usage, t)
             # The chat-floor reply, and (the designer's) the floored read_web, are always carried out.
             exempt = {r.bid["id"] for r in (ranked if bids else []) if r.floored
-                      and (r.bid["kind"] == "utterance" or compulsory(r.bid, note_due))}
+                      and (r.bid["kind"] == "utterance" or compulsory(r.bid, note_due, correction_due))}
             cid, orientation, held = record_orientation(log, cres.output, conscious_payload, exempt, t)
             self._orientation = (cid, orientation)
 

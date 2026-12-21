@@ -67,17 +67,25 @@ RECORD_VERB = "record_knowledge"  # the designer's knowledge document, compulsor
 NOTE_VERB = "write_note"  # the designer's: compulsory each tick a web page was read
 
 
-def compulsory(bid: dict[str, Any], note_due: bool = False) -> bool:
-    """An action the designer made compulsory: a read_web, a record_knowledge, or, on a tick a
-    web page was read, a write_note."""
+def corrects_lead(bid: dict[str, Any]) -> bool:
+    """A write_note that corrects at least one lead (the designer's)."""
+    action = bid.get("action") or {}
+    return (bid.get("kind") == "action" and action.get("verb") == NOTE_VERB
+            and bool((action.get("args") or {}).get("corrects")))
+
+
+def compulsory(bid: dict[str, Any], note_due: bool = False, correction_due: bool = False) -> bool:
+    """An action the designer made compulsory: a read_web, a record_knowledge, on a tick a web
+    page was read a write_note, and while there are leads a write_note that corrects one."""
     verb = (bid.get("action") or {}).get("verb") if bid.get("kind") == "action" else None
     return ((verb == WEB_READ_VERB and config.WEB_READ_EVERY_TICK)
             or (verb == RECORD_VERB and config.KNOWLEDGE_DOC)
-            or (verb == NOTE_VERB and note_due and config.NOTE_EVERY_READING))
+            or (verb == NOTE_VERB and note_due and config.NOTE_EVERY_READING)
+            or (correction_due and config.CORRECT_LEADS_EVERY_TICK and corrects_lead(bid)))
 
 
 def _floor_targets(bids: list[dict[str, Any]], scores: tuple[Score, ...], heard: frozenset[str],
-                   note_due: bool = False) -> set[int]:
+                   note_due: bool = False, correction_due: bool = False) -> set[int]:
     """Which bids the chat floor lifts: the best-scored percept of a heard message,
     and the best-scored reply (an utterance citing a message heard this tick).
     At most one of each, so at least one slot is always left to compete for."""
@@ -95,18 +103,27 @@ def _floor_targets(bids: list[dict[str, Any]], scores: tuple[Score, ...], heard:
                and (b.get("action") or {}).get("verb") == RECORD_VERB]
     notes = [i for i, b in enumerate(bids) if note_due and config.NOTE_EVERY_READING and b["kind"] == "action"
              and (b.get("action") or {}).get("verb") == NOTE_VERB]
-    for group in (percepts, replies, reads, records, notes) if config.USER_PRIORITY_FLOOR is not None else ():
+    # The designer's: while there are leads, the best write_note that corrects one is compulsory too;
+    # one write may do both, so a correcting write is preferred among the due notes.
+    corrections = [i for i, b in enumerate(bids)
+                   if correction_due and config.CORRECT_LEADS_EVERY_TICK and corrects_lead(b)]
+    if corrections and notes:
+        notes = [i for i in notes if i in corrections] or notes
+    if corrections and notes and set(notes) & set(corrections):
+        corrections = []  # the due note already corrects a lead
+    for group in (percepts, replies, reads, records, notes, corrections) if config.USER_PRIORITY_FLOOR is not None else ():
         if group:
             lifted.add(max(group, key=lambda i: (scores[i].priority, -i)))
     return lifted
 
 
 def rank(bids: list[dict[str, Any]], scoring: Scoring, weights: dict[str, float],
-         heard: frozenset[str] = frozenset(), note_due: bool = False) -> list[Ranked]:
+         heard: frozenset[str] = frozenset(), note_due: bool = False,
+         correction_due: bool = False) -> list[Ranked]:
     """Order bids by the regulator's priority times the weights. `heard` holds the
     event ids of the chat messages that arrived this tick, for the chat floor; `note_due`
     whether a web page was read this tick, so a write_note is compulsory (the designer's)."""
-    lifted = _floor_targets(bids, scoring.scores, heard, note_due)
+    lifted = _floor_targets(bids, scoring.scores, heard, note_due, correction_due)
     ranked = []
     for order, (bid, s) in enumerate(zip(bids, scoring.scores)):
         priority = s.priority

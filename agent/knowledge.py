@@ -74,8 +74,12 @@ def leads(log: EventLog) -> list[dict[str, Any]]:
     k = next((e for e in reversed(log._events) if e["type"] == TYPE), None)
     if k is None:
         return []
+    # Only those the note still says: a lead corrected or taken out since the measure is no longer one.
+    note = next((e for e in reversed(log._events) if e["type"] == "note"), None)
+    said = " ".join(str((note or {}).get("payload", {}).get("self", "")).lower().split())
     return [{"claim": c["text"], "not_shown_because": c.get("why", "")}
-            for c in k["payload"].get("self_claims", []) if not c.get("holds")]
+            for c in k["payload"].get("self_claims", []) if not c.get("holds")
+            and (note is None or " ".join(c["text"].lower().split()) in said)]
 
 
 def evidence(log: EventLog, note_id: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:

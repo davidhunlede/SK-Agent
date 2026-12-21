@@ -1093,9 +1093,11 @@ class Body:
 
     # --- what the specialists get ---------------------------------------------------
 
-    def action_input(self, new_readings: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    def action_input(self, new_readings: list[dict[str, Any]] | None = None,
+                     correction_due: bool = False) -> dict[str, Any]:
         """new_readings (the designer's): this tick's web_read readings; when there are any, the
-        writer's entry carries them, and adding what they teach to the note is due."""
+        writer's entry carries them, and adding what they teach to the note is due.
+        correction_due (the designer's): the note has leads, and correcting one is due."""
         parts = self.parts()
         due = bool(new_readings) and config.NOTE_EVERY_READING
         offer = []
@@ -1122,6 +1124,7 @@ class Body:
                               # the designer's: the claims about itself its process has not shown, to verify and correct
                               **({"leads": self._leads()} if part == "writer" and config.SELF_EVIDENCE_NOT_OWN_WRITING
                                  else {}),
+                              **({"correction_due": True} if part == "writer" and correction_due else {}),
                               # the designer's: action sees the note it corrects, the latest only
                               **({"current_note": self._current_note()} if part == "writer" else {}),
                               **({"note_due": True, "learned_from": [

@@ -214,6 +214,12 @@ WEB_READ_EVERY_TICK = True
 # (write_note), floored like the chat and never held by the gate; a tick without one is
 # logged as missed_note. action is given the new reading's text to write from.
 NOTE_EVERY_READING = True
+# The designer's: while the note has leads (self claims its process has not shown), correcting them in
+# writing is compulsory every tick: the writer's entry carries correction_due, action is told to propose a
+# write_note that corrects at least one, the best such write is floored like the chat and never held by
+# the gate, and a tick without one is logged as missed_correction, never forced. Needs
+# SELF_EVIDENCE_NOT_OWN_WRITING (which makes the leads). False: correcting stays optional.
+CORRECT_LEADS_EVERY_TICK = True
 SPEECH_FILTER_NOTICE = "(The agent's reply was cut: nothing in it could be shown to be true.)"
 INVENTED_MAX_CODE_CHARS = 8000
 INVENTED_TIMEOUT_SECONDS = 10.0  # how long a tick waits for an invented part's function

@@ -1505,6 +1505,19 @@ for _old, _new in (("supermodule_conclude_v7", "supermodule_conclude_v8"),
     SUPERMODULE[_new] = PROMPTS[_new] = SUPERMODULE[_old] + _LEADS_WORDS
 
 
+# The designer's: while the note has leads, correcting at least one in writing is compulsory every tick
+# (CORRECT_LEADS_EVERY_TICK, action_v28).
+SPECIALISTS["action_v28"] = PROMPTS["action_v28"] = SPECIALISTS["action_v27"] + (
+    "\n\nWhile the note has leads, the writer's entry in \"effectors\" carries \"correction_due\": true, and "
+    "correcting them in writing is compulsory: every such tick, propose a write_note whose \"corrects\" corrects "
+    "at least one lead, giving the lead as the note words it and, as \"with\", what the agent's process shows "
+    "instead, citing the events that show it, or \"with\" left empty to take the lead out when nothing it can show "
+    "stands in its place. The same write_note may also add to the note. The leads left uncorrected stay due on the "
+    "next ticks.")
+BARE = BARE | {"action_v28"}
+_FORMAT_OF["action_v28"] = _FORMAT_OF["action_v27"]
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

@@ -89,7 +89,7 @@ def test_the_leads_reach_action_and_the_self_module(h: Harness) -> None:
     assert concluded.payload["leads"] == knowledge.leads(h.bm.log)
     assert "subject to evaluate the agent by" in system_prompt(CONCLUDE_PROMPT)
     assert CONCLUDE_PROMPT == "supermodule_conclude_v8" and SHORT_PROMPT == "supermodule_conclude_short_v8"
-    assert "leads" in system_prompt(ACTION.prompt) and ACTION.prompt == "action_v27"
+    assert "leads" in system_prompt(ACTION.prompt) and ACTION.prompt == "action_v28"
     assert "correct the lead" in system_prompt(PLAN_PROMPT) and PLAN_PROMPT == "supermodule_plan_v9"
 
 
