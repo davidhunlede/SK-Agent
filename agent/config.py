@@ -118,6 +118,10 @@ WRITER_MAX_CHARS = 2000  # each section of the writer's note ("self" and "world"
 # The designer's: a write adds to a section; a section may be condensed (rewritten shorter) only once
 # it is at least this full.
 WRITER_CONDENSE_AT = 0.75
+# The designer's: an addition that would take a section past WRITER_MAX_CHARS pushes that section's
+# oldest lines out until it fits, logged with what was dropped (the note event's "dropped"). False:
+# the addition fails and the section must be condensed first.
+WRITER_DROP_OLDEST = True
 # The designer's: the knowledge document, world/outbox/knowledge.md. After each checked note,
 # action is offered a compulsory record_knowledge (the writer's): for each claim that held and
 # is not yet recorded, the knowledge behind it, quoting its sources. It grows; past

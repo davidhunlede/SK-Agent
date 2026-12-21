@@ -146,7 +146,7 @@ def test_the_never_allowed_list_names_the_writer_as_the_one_exception() -> None:
 
 
 def test_action_and_perception_are_told_of_the_writer() -> None:
-    assert ACTION.prompt == "action_v28" and PERCEPTION.prompt == "perception_v18"
+    assert ACTION.prompt == "action_v29" and PERCEPTION.prompt == "perception_v18"
     assert "write_note" in system_prompt("action_v19")
     assert '"writer"' in system_prompt("perception_v15")
 
@@ -167,9 +167,32 @@ def test_action_sees_the_note_it_corrects(h: Harness) -> None:
     assert "start from it" in system_prompt("action_v20")
 
 
-def test_a_full_section_fails_to_add_and_may_then_be_condensed(h: Harness) -> None:
-    """The designer's: adding past WRITER_MAX_CHARS fails; a section at least WRITER_CONDENSE_AT
-    full may be condensed, and only to something shorter; a section not yet that full cannot."""
+def test_a_full_section_drops_its_oldest_lines_to_take_an_addition(h: Harness) -> None:
+    """The designer's: with WRITER_DROP_OLDEST an addition past WRITER_MAX_CHARS pushes the section's
+    oldest lines out until it fits, logged as `dropped`; the other section and newer lines stay."""
+    h.ticks(1)
+    line = "y" * 600
+    h.actions[:] = [write(f"one {line}", world="the world stays")]
+    h.ticks(1)
+    for n in ("two", "three"):
+        h.actions[:] = [write(f"{n} {line}")]
+        h.ticks(1)
+    h.actions[:] = [write(f"four {line}")]  # 4 x 605 > 2000: "one ..." must go
+    h.ticks(1)
+    last = h.of("note")[-1]["payload"]
+    assert last["self"].split("\n")[0].startswith("two ") and last["self"].endswith(f"four {line}")
+    assert len(last["self"]) <= config.WRITER_MAX_CHARS and last["world"] == "the world stays"
+    assert last["dropped"] == {"self": [f"one {line}"]} and last["how"] == "added"
+    h.actions[:] = [write("z" * (config.WRITER_MAX_CHARS + 1))]  # one addition longer than a section still fails
+    h.ticks(1)
+    assert "more than the section's" in [e["payload"] for e in h.of("effector_result")
+                                         if not e["payload"]["ok"]][-1]["detail"]
+
+
+def test_a_full_section_fails_to_add_and_may_then_be_condensed(h: Harness, monkeypatch) -> None:
+    """With WRITER_DROP_OLDEST off: adding past WRITER_MAX_CHARS fails; a section at least
+    WRITER_CONDENSE_AT full may be condensed, and only to something shorter; a section not yet that full cannot."""
+    monkeypatch.setattr(config, "WRITER_DROP_OLDEST", False)
     h.ticks(1)
     h.actions[:] = [write("short"), write("tiny", condense=True)]  # one action a tick
     h.ticks(2)

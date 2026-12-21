@@ -103,8 +103,9 @@ PALETTE: dict[str, PartSpec] = {p.name: p for p in (
     PartSpec("writer", "act", "born",
              "Adds to one note in its own words, a section about itself and one about the world, saved in "
              "`world/notes/`: each write adds what it newly knows to the end of a section and keeps what it said; it "
-             "never rewrites the note (only a full section may be condensed, and a lead, a claim about itself its "
-             "process has not shown, may be corrected). Each tick perception reads it back",
+             "never rewrites the note (a section may be condensed once it is mostly full, and a lead, a claim about "
+             "itself its process has not shown, may be corrected). When an addition does not fit, the section's "
+             "oldest lines drop off to make room. Each tick perception reads it back",
              verb="write_note"),
     # Grown from the palette. (clock was taken off by the designer: REMOVED_PARTS in config.py.)
     PartSpec("self_meter", "sense", "inside", "Its own token use, call latency, ticks today and budget left",
@@ -926,7 +927,8 @@ class Body:
 
     def _write_note(self, args: dict[str, Any]) -> str:
         """Add to the note (the designer's): what a section is given is added to its end, and what it
-        said stays. A section is full at WRITER_MAX_CHARS; with `condense`, a section at least
+        said stays. A section holds at most WRITER_MAX_CHARS: with WRITER_DROP_OLDEST an addition that
+        doesn't fit pushes the section's oldest lines out (logged as `dropped`); with `condense`, a section at least
         WRITER_CONDENSE_AT full is replaced by a shorter text. A section left out stays."""
         given = {k: str(args[k]).strip() for k in ("self", "world") if args.get(k) is not None}
         given = {k: v for k, v in given.items() if v}
@@ -941,6 +943,7 @@ class Body:
             raise ValueError("correct leads or condense, not both in one write")
         last = dict(note)  # additions go after the corrections
         full_at = int(config.WRITER_MAX_CHARS * config.WRITER_CONDENSE_AT)
+        dropped: dict[str, list[str]] = {}
         for k, v in given.items():
             old = last[k]
             if condense:
@@ -953,15 +956,26 @@ class Body:
             else:
                 if v in old:
                     raise ValueError(f"the {k} section already says this")
-                new = f"{old}\n{v}" if old else v
+                lines = old.split("\n") if old else []
+                out: list[str] = []
+                if config.WRITER_DROP_OLDEST:  # the designer's: the oldest lines make room
+                    if len(v) > config.WRITER_MAX_CHARS:
+                        raise ValueError(f"an addition to {k} holds {len(v)} characters, more than the section's "
+                                         f"{config.WRITER_MAX_CHARS}")
+                    while lines and len("\n".join(lines + [v])) > config.WRITER_MAX_CHARS:
+                        out.append(lines.pop(0))
+                new = "\n".join(lines + [v])
                 if len(new) > config.WRITER_MAX_CHARS:
                     raise ValueError(f"the {k} section is full ({len(old)} of {config.WRITER_MAX_CHARS} characters): "
                                      'condense it first, with "condense": true and a shorter text')
+                if out:
+                    dropped[k] = out
                 note[k] = new
         how = "condensed" if condense else ("added" if given and not corrected else
                                             "corrected" if not given else "added and corrected")
         e = self.log.append("note", "writer", {**note, "changed": sorted(set(given) | ({"self"} if corrected else set())),
-                                               "how": how, **({"corrected": corrected} if corrected else {})},
+                                               "how": how, **({"corrected": corrected} if corrected else {}),
+                                               **({"dropped": dropped} if dropped else {})},
                             self._tick())
         self.notes.mkdir(parents=True, exist_ok=True)
         (self.notes / "note.md").write_text(
@@ -969,6 +983,8 @@ class Body:
             f"## About the world\n\n{note['world']}\n", encoding="utf-8")
         done = [f"{'condensed' if condense else 'added to'} {' and '.join(sorted(given))}"] if given else []
         done += [f"corrected {len(corrected)} lead{'s' if len(corrected) != 1 else ''}"] if corrected else []
+        done += [f"dropped the {n} oldest line{'s' if n != 1 else ''} of {k} to make room"
+                 for k, n in ((k, len(v)) for k, v in sorted(dropped.items()))]
         return f"note {e['id']}: {', '.join(done)}"
 
     def _leads(self) -> list[dict[str, Any]]:

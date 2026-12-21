@@ -1518,6 +1518,19 @@ BARE = BARE | {"action_v28"}
 _FORMAT_OF["action_v28"] = _FORMAT_OF["action_v27"]
 
 
+# The designer's: a full section no longer refuses an addition; its oldest lines drop off to make room
+# (WRITER_DROP_OLDEST, action_v29).
+SPECIALISTS["action_v29"] = PROMPTS["action_v29"] = SPECIALISTS["action_v28"].replace(
+    "and an addition that would go past that fails: the section is full. To make room, condense it:",
+    "and an addition that would go past that pushes the section's oldest lines out until it fits (the "
+    "result says what was dropped). To keep what those lines say, condense the section instead:").replace(
+    "and condense the section once it is full.",
+    "and condense the section when its oldest lines still say something you want to keep.")
+assert SPECIALISTS["action_v29"].count("oldest lines") == 2, "action_v29: the wording it replaces changed"
+BARE = BARE | {"action_v29"}
+_FORMAT_OF["action_v29"] = _FORMAT_OF["action_v28"]
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:
