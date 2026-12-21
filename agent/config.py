@@ -316,6 +316,10 @@ GEMINI_IDLE_TICK_SECONDS = 1800
 # A tick uses about 130,000 tokens, so this is about 75 ticks a day. The processor's
 # steps follow the share of this budget left.
 GEMINI_MAX_TOKENS_PER_DAY = 10_000_000
+# The designer's: on Gemini the watchdog allows a tick this long (WATCHDOG_SECONDS stays for
+# Claude). Gemini's answers vary from seconds to over a minute a call, and a tick has five
+# rounds one after another, so 180 seconds aborted ticks that were still working.
+GEMINI_WATCHDOG_SECONDS = 420.0
 
 # --- Chat ---
 WEB_HOST = "127.0.0.1"  # never other interfaces

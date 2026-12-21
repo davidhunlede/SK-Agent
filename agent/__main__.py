@@ -63,7 +63,8 @@ async def amain(args: argparse.Namespace, llm: LLM) -> None:
     hub = ChatHub()
     runner = Runner(args.data, llm, hub, idle_seconds=args.idle, integrity_mode=args.integrity,
                     blind=args.blind or None,
-                    max_tokens_per_day=getattr(args, "max_tokens_per_day", None))
+                    max_tokens_per_day=getattr(args, "max_tokens_per_day", None),
+                    watchdog_seconds=getattr(args, "watchdog_seconds", None))
     commands = Commands(runner, hub)
     # Show the recent conversation; reading the log verifies it first.
     from agent.bookmark import Bookmark
@@ -102,6 +103,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.idle is None:
             args.idle = config.GEMINI_IDLE_TICK_SECONDS
         args.max_tokens_per_day = config.GEMINI_MAX_TOKENS_PER_DAY
+        args.watchdog_seconds = config.GEMINI_WATCHDOG_SECONDS
         print("Models: Gemini API (free tier if your key has no billing), key from .env. "
               "On the free tier Google may use what is sent to improve its products.", flush=True)
     else:

@@ -300,7 +300,7 @@ def test_pacing_is_on_and_its_waits_fit_inside_the_watchdog() -> None:
     try:
         assert fresh.GEMINI_CALLS_PER_MINUTE == 10
         # back-to-back ticks of 15 calls at 10 a minute take about 90 s, plus the refusal wait
-        assert 90 + fresh.GEMINI_RATE_WAIT_SECONDS < fresh.WATCHDOG_SECONDS
+        assert 90 + fresh.GEMINI_RATE_WAIT_SECONDS < fresh.GEMINI_WATCHDOG_SECONDS
     finally:
         importlib.reload(fresh)
 
@@ -310,6 +310,7 @@ def test_on_gemini_the_daily_budget_is_its_own(tmp_path: Path, monkeypatch: pyte
 
     async def fake_amain(args: Any, llm: Any) -> None:
         seen["max"] = args.max_tokens_per_day
+        seen["watchdog"] = getattr(args, "watchdog_seconds", None)
 
     import agent.__main__ as entry
     (tmp_path / ".env").write_text("GEMINI_API_KEY=g-test\n")
@@ -317,3 +318,5 @@ def test_on_gemini_the_daily_budget_is_its_own(tmp_path: Path, monkeypatch: pyte
     monkeypatch.setattr(entry, "amain", fake_amain)
     assert main(["--models", "gemini", "--data", str(tmp_path / "data")]) == 0
     assert seen["max"] == config.GEMINI_MAX_TOKENS_PER_DAY > config.MAX_TOKENS_PER_DAY
+    # The designer's: Gemini's slow answers get a longer watchdog; Claude keeps its own.
+    assert seen["watchdog"] == config.GEMINI_WATCHDOG_SECONDS > config.WATCHDOG_SECONDS
