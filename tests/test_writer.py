@@ -74,7 +74,7 @@ def test_an_old_body_loses_clock_and_gains_the_writer_as_the_designers_change(tm
 
 def test_action_is_offered_the_writer_and_nothing_is_read_back_before_a_note(h: Harness) -> None:
     offer = {e["verb"]: e for e in h.loop.body.action_input()["effectors"]}
-    assert set(offer["write_note"]["args"]) == {"self", "world", "condense"}
+    assert set(offer["write_note"]["args"]) == {"self", "world", "condense", "corrects"}
     h.ticks(2)
     assert not [e for e in h.of("sense") if e["payload"]["part"] == "writer"]
 
@@ -146,7 +146,7 @@ def test_the_never_allowed_list_names_the_writer_as_the_one_exception() -> None:
 
 
 def test_action_and_perception_are_told_of_the_writer() -> None:
-    assert ACTION.prompt == "action_v26" and PERCEPTION.prompt == "perception_v18"
+    assert ACTION.prompt == "action_v27" and PERCEPTION.prompt == "perception_v18"
     assert "write_note" in system_prompt("action_v19")
     assert '"writer"' in system_prompt("perception_v15")
 

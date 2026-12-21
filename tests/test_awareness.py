@@ -109,13 +109,13 @@ def test_it_is_told_the_processor_acts_by_its_own_rule() -> None:
     proc = next(e for e in view["born"]["effectors"] if e["part"] == "processor")
     speech = next(e for e in view["born"]["effectors"] if e["part"] == "speech")
     assert "budget" in proc["acts_by_its_own_rule"] and "acts_by_its_own_rule" not in speech
-    assert "plan no step that uses it" in system_prompt(PROMPT) and PROMPT == "supermodule_plan_v8"
+    assert "plan no step that uses it" in system_prompt(PROMPT) and PROMPT == "supermodule_plan_v9"
 
 
 def test_a_writer_step_that_rewrites_the_note_is_flagged_and_shown_back(tmp_path: Path) -> None:
     from agent.awareness import rewrites
     assert rewrites("Write updated self and world notes") == "updated"
-    assert rewrites("Rewrite the self section") == "rewrite" and rewrites("correct the world note") == "correct"
+    assert rewrites("Rewrite the self section") == "rewrite" and rewrites("correct the lead with what the process shows") == ""
     assert rewrites("add to the note what the reading on epistemology taught") == ""
     bad = {"steps": [{"part": "writer", "use": "effector", "what": "Write updated self and world notes", "cites": []},
                      {"part": "speech", "use": "effector", "what": "update the user on progress", "cites": []}]}

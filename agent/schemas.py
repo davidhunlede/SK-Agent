@@ -112,10 +112,19 @@ class UseSpec(BaseModel):
     args: UseArgs
 
 
+class Correction(BaseModel):
+    """The designer's: a lead (a claim about itself its process has not shown) and what replaces it."""
+    lead: str  # the lead, as the note words it
+    with_: str = Field("", alias="with")  # what its process shows instead; empty takes the lead out
+
+    model_config = {"populate_by_name": True}
+
+
 class NoteArgs(BaseModel):
     self: str | None = None  # what it has newly learned about itself, added to that section
     world: str | None = None  # what it has newly learned about the world, added to that section
     condense: bool | None = None  # the designer's: true replaces a full section with a shorter text
+    corrects: list[Correction] | None = None  # the designer's: leads corrected in the self section
 
 
 class NoteSpec(BaseModel):

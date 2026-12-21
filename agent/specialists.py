@@ -103,7 +103,7 @@ def gather_morphology(ctx: GatherContext) -> dict[str, Any]:
 PERSONAL = Specialist("personal", "personal_v1", gather_personal)
 PERCEPTION = Specialist("perception", "perception_v18", gather_perception,
                         wants=lambda ctx: bool(ctx.readings or ctx.heard))
-ACTION = Specialist("action", "action_v26", gather_action)  # speech is always there
+ACTION = Specialist("action", "action_v27", gather_action)  # speech is always there
 MORPHOLOGY = Specialist("morphology", "morphology_v21", gather_morphology, every=config.MORPHOLOGY_EVERY)
 STAGE_2: tuple[Specialist, ...] = (PERSONAL,)
 STAGE_3: tuple[Specialist, ...] = (PERSONAL, PERCEPTION, ACTION)  # hearing and speaking
@@ -156,7 +156,7 @@ def _action(draft: BidDraft) -> dict[str, Any] | None:
     """The action as the interface spells it: a design's params as an object."""
     if draft.action is None:
         return None
-    action = draft.action.model_dump()
+    action = draft.action.model_dump(by_alias=True)
     if action["verb"] in DESIGN_VERBS:
         action["args"]["params"] = {p["name"]: p["value"] for p in action["args"]["params"]}
     return action

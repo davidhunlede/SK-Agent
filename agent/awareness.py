@@ -29,7 +29,7 @@ from agent.llm import LLM, LLMResult
 from agent.schemas import AwarenessOut
 from agent.supermodule import SOURCE as SUPERMODULE, learning, learning_events, process, process_events
 
-PROMPT = "supermodule_plan_v8"  # the runs in the designer's order: plan, conclude, judge
+PROMPT = "supermodule_plan_v9"  # the runs in the designer's order: plan, conclude, judge
 ROLE = "awareness"  # runs on the specialists' model and takes their tuning
 SOURCE = SUPERMODULE
 TYPE = "awareness"
@@ -89,7 +89,8 @@ def awareness_input(log: EventLog, parts: dict[str, dict[str, Any]], readings: l
     }
 
 
-_REWRITE = re.compile(r"\b(updat\w*|rewrit\w*|re-writ\w*|correct\w*|revis\w*|replac\w*|overwrit\w*|refresh\w*)\b",
+# "correct" is left out since the designer's leads: a lead may be corrected.
+_REWRITE = re.compile(r"\b(updat\w*|rewrit\w*|re-writ\w*|revis\w*|overwrit\w*|refresh\w*)\b",
                       re.IGNORECASE)
 
 

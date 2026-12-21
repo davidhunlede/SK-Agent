@@ -115,13 +115,13 @@ def test_the_judge_reads_what_personal_is_drawn_to(tmp_path: Path) -> None:
 
 
 def test_the_prompts_and_the_palette_say_the_note_only_grows() -> None:
-    assert ACTION.prompt == "action_v26"
+    assert ACTION.prompt == "action_v27"
     words = system_prompt(ACTION.prompt)
     assert '"note_due": true' in words and "The note only grows" in words
     assert "What personal is drawn to is your direction" in system_prompt(JUDGE_PROMPT)
     assert "The writer only adds to its note" in system_prompt(PLAN_PROMPT)
     does = PALETTE["writer"].does
-    assert does.startswith("Adds to one note") and "never rewrites" in does and "correct" not in does
+    assert does.startswith("Adds to one note") and "never rewrites" in does
 
 
 def test_the_judge_gets_no_plan_and_may_cite_personal(tmp_path: Path) -> None:

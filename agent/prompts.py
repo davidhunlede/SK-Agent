@@ -1449,6 +1449,62 @@ PROMPTS["regulator_v11"] = PROMPTS["regulator_v10"].replace(
     _R10_DE, "in claims about itself in its note that hold and are not already compiled (")
 
 
+# The designer's: its own writing is not evidence for a claim about itself.
+_K3_END = 'Write "self_claims" and "world_claims"; either may be empty.'
+assert PROMPTS["knowledge_v3"].count(_K3_END) == 1
+PROMPTS["knowledge_v4"] = PROMPTS["knowledge_v3"].replace(_K3_END, (
+    "The agent's own writing is not evidence for a claim about itself: its note, its knowledge document, its "
+    "writer's acts and its reading of the note back are left out of \"its_process\", and \"its_learning\" does not "
+    "list the note's claims. That the agent wrote, said or proposed a claim does not show it is so. A claim "
+    "about itself holds only when what its process did shows it (what its parts received, proposed, did and "
+    "were refused, and the signs of how it learns); a claim the evidence does not bear on does not hold.\n\n")
+    + _K3_END)
+
+
+# The designer's: the agent's own writing is not evidence for a claim about itself. The self claims its
+# process has not shown are leads: subjects it must verify and correct (action_v27, supermodule_plan_v9,
+# supermodule_conclude_v8 and _short_v8).
+SPECIALISTS["action_v27"] = PROMPTS["action_v27"] = SPECIALISTS["action_v26"] + (
+    "\n\nWhat the agent writes is not evidence that it is so. A claim about itself in the note counts as "
+    "known only when what its process did shows it (what its parts received, proposed, did and were refused, "
+    "and the signs of how it learns), never because the note, the knowledge document or a write says it. A "
+    "likeness between the agent and something it read is not shown by the reading. The writer's entry in "
+    "\"effectors\" carries \"leads\": the claims about itself in the note that its process has not shown, each with "
+    "why not. They are subjects to evaluate the agent by: for each, look at what the agent's process shows "
+    "(its thoughts tell you what it now knows of itself) and correct the lead with {\"verb\": \"write_note\", "
+    "\"args\": {\"corrects\": [{\"lead\": \"the lead, as the note words it\", \"with\": \"what its process shows "
+    "instead\"}]}}, citing the events that show it; \"with\" left empty takes a lead out when nothing it can show "
+    "stands in its place. A lead is the one thing in the note that may be replaced. Verifying and correcting the "
+    "leads is how it comes to know itself; adding new claims about itself that its process does not show only "
+    "adds leads. On a tick a page was read, add to \"self\" only what the reading shows about the agent that its "
+    "process also shows, or nothing.")
+BARE = BARE | {"action_v27"}
+_FORMAT_OF["action_v27"] = _FORMAT_OF["action_v26"]
+
+_P8_WRITER = ("never that the note is to be updated, rewritten, revised, refreshed or corrected; do not carry over "
+              "such wording from your last plan.")
+assert SUPERMODULE["supermodule_plan_v8"].count(_P8_WRITER) == 1
+SUPERMODULE["supermodule_plan_v9"] = PROMPTS["supermodule_plan_v9"] = SUPERMODULE["supermodule_plan_v8"].replace(
+    _P8_WRITER,
+    "never that the note is to be updated, rewritten, revised or refreshed; do not carry over such wording from "
+    "your last plan. The one exception is a lead, a claim about itself in the note that its process has not "
+    "shown (the knowledge check found it did not hold): a step may say \"correct the lead ... with what the process "
+    "shows\", since verifying and correcting the leads is how the agent comes to know itself.")
+
+
+_LEADS_WORDS = (
+    "\n\n\"leads\" in your input, when given, are the claims about the agent in its own note that its process has "
+    "not shown: the knowledge check found each did not hold, and why. The agent's own writing is not evidence that "
+    "it is so; a lead is a subject to evaluate the agent by. Look in the trace and the signs of its learning for "
+    "what shows whether each is so, or what is so instead. A thought may verify a lead (what in its process "
+    "shows it, citing those events) or correct it (what its process shows instead, citing those events); a lead "
+    "nothing in the trace bears on stays open, and you leave it. Never cite the note or the lead itself as "
+    "evidence. Verifying and correcting the leads is how the agent comes to know itself.")
+for _old, _new in (("supermodule_conclude_v7", "supermodule_conclude_v8"),
+                   ("supermodule_conclude_short_v7", "supermodule_conclude_short_v8")):
+    SUPERMODULE[_new] = PROMPTS[_new] = SUPERMODULE[_old] + _LEADS_WORDS
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

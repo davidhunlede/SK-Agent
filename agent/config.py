@@ -111,7 +111,9 @@ BORN_PARTS: tuple[str, ...] = (
 )
 # Parts the designer took off the palette; a body that grew one has it pruned on open, logged.
 REMOVED_PARTS: tuple[str, ...] = ("clock", "self_module", "awareness_module", "consciousness_module",
-                                  "social")  # social: replaced by personal
+                                  "social",  # social: replaced by personal
+                                  # the designer pruned the invented stats senses; their names can't be invented again
+                                  "note_stats", "outbox_stats", "disk_stats", "event_stats", "library_stats")
 WRITER_MAX_CHARS = 2000  # each section of the writer's note ("self" and "world")
 # The designer's: a write adds to a section; a section may be condensed (rewritten shorter) only once
 # it is at least this full.
@@ -140,6 +142,14 @@ KNOWLEDGE_DOC_QUOTE_CHARS = 600  # of each source event given to action to quote
 # the need or the want, so they measure knowing not yet compiled.
 # False gives the check no document and marks nothing circular.
 KNOWLEDGE_DOC_NO_CIRCULAR = True
+# The designer's: the agent's own writing is not evidence for a claim about itself. The knowledge
+# check leaves out its note, the writer's bids and acts, the note read back and the knowledge
+# document (`own_writing` in knowledge.py), and the note's claims in its signs of learning, so a self
+# claim holds only if what its process did shows it. The self claims that do not hold are leads
+# (`leads` in knowledge.py): subjects the agent must verify and correct, given to the self module to
+# evaluate itself by and to action, whose writer may correct each in the note. Verifying and
+# correcting them, not the writing, is what raises the need. False counts its writing as before.
+SELF_EVIDENCE_NOT_OWN_WRITING = True
 NOTES_DIR = "notes"  # under world/: the note as a file, for the designer
 # The environment map (the designer's): the reachable world and the body's abilities, built by
 # the machinery each tick for the awareness and consciousness modules. Never the rules.

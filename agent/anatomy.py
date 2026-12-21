@@ -97,7 +97,11 @@ NEED_AND_LEARNING = (
     "measured by amount when a note is written: the need is how many claims in the note's section about itself "
     "hold against its process; the want, how many in its section about the world hold against what reached it from "
     "the world. A claim the knowledge document already compiles is circular and is not counted, so both measure "
-    "knowing not yet compiled. The change in the need is credited to the items admitted the tick before, and each specialist's "
+    "knowing not yet compiled. Its own writing (its note, its knowledge document, its writer's acts, the note read "
+    "back) is not evidence for a claim about itself: a self claim holds only if what its process did shows it. The "
+    "self claims that do not hold are leads, subjects it must verify and correct: the self module evaluates the agent "
+    "by them, and action's writer may correct each in the note. Verifying and correcting them is what raises the "
+    "need. The change in the need is credited to the items admitted the tick before, and each specialist's "
     "weight moves by how far the realized change differed from the regulator's prediction. The world proportion is "
     "(need + 1) / (want + 1), bounded. The body is the agent's environment; the world is whatever its parts reach "
     "outward, the chat included.")

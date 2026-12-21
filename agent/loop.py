@@ -587,15 +587,18 @@ class Loop:
             # The control run (the designer's): the self module sees none of the trace, its
             # process or the signs of its learning, only the body's changes (its plan).
             given = [component_view(e) for e in self.log._events if e["type"] == "body"]
-            seen, record, signs = self_view(given), None, None
+            seen, record, signs, open_leads = self_view(given), None, None, None
         else:
             given = trace
             seen = self_view(trace)
             record = process(self.log)  # the supermodule's own latest runs: this tick's plan, the last judgment
             signs = learning(self.log)  # the designer's: signs of its learning
+            # the designer's: the claims about itself its process has not shown, subjects to evaluate itself by
+            open_leads = knowledge.leads(self.log) if config.SELF_EVIDENCE_NOT_OWN_WRITING else None
         calls = [write_report(self.llm, trace, self._past_reports()), conclude(self.llm, given, record, signs,
                                                                                   what_the_agent_is(self.body.parts())
-                                                                                  if config.SUPERMODULE_KNOWS_AGENT else None)]
+                                                                                  if config.SUPERMODULE_KNOWS_AGENT else None,
+                                                                                  open_leads)]
         if note is not None:
             calls.append(knowledge.measure(self.log, self.llm, note, t))
         if doc is not None:  # the designer's: the knowledge document's additions, audited, never blocked

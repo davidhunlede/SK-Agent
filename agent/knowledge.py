@@ -23,7 +23,7 @@ from agent.bookmark import PRIVATE_TYPES, EventLog, component_view, is_world_inp
 from agent.llm import LLM, Usage
 from agent.schemas import KnowledgeOut
 
-PROMPT = "knowledge_v3"  # the designer's: also marks a claim already compiled as knowledge circular
+PROMPT = "knowledge_v4"  # the designer's: marks compiled claims circular; its own writing is not evidence
 ROLE = "knowledge"  # on the verifier's model and settings
 TYPE = "knowledge"
 # Never evidence of its process: the monitor's report (hidden from the agent) and its bookkeeping.
@@ -43,6 +43,41 @@ def amounts(log: EventLog) -> Amounts:
     return Amounts(0, 0) if e is None else Amounts(e["payload"]["need"], e["payload"]["want"])
 
 
+# The designer's: the agent's own writing (its note, the knowledge document, the writer's acts, the
+# note read back) is not evidence for a claim about itself. It is kept as leads, not proof.
+WRITER_VERBS = frozenset({"write_note", "record_knowledge"})
+
+
+def own_writing(log: EventLog, e: dict[str, Any]) -> bool:
+    """Whether an event is the agent's own writing: the note, the knowledge document, a writer act
+    (its bid, the gate's record, the result) or perception reading the note back."""
+    p = e["payload"] if isinstance(e.get("payload"), dict) else {}
+    if e["type"] in ("note", "knowledge_doc"):
+        return True
+    if e["type"] == "sense":
+        return p.get("part") == "writer"
+    if e["type"] == "bid":
+        return p.get("part") == "writer" or (p.get("action") or {}).get("verb") in WRITER_VERBS
+    if e["type"] == "effector":
+        return p.get("verb") in WRITER_VERBS
+    if e["type"] == "effector_result":
+        return any(x["type"] == "effector" and x["payload"].get("bid_id") == p.get("bid_id")
+                   and x["payload"].get("verb") in WRITER_VERBS for x in log._events)
+    return False
+
+
+def leads(log: EventLog) -> list[dict[str, Any]]:
+    """The designer's: the claims about itself in its latest checked note that its process has not
+    shown: subjects it must verify and correct."""
+    if not config.SELF_EVIDENCE_NOT_OWN_WRITING:
+        return []
+    k = next((e for e in reversed(log._events) if e["type"] == TYPE), None)
+    if k is None:
+        return []
+    return [{"claim": c["text"], "not_shown_because": c.get("why", "")}
+            for c in k["payload"].get("self_claims", []) if not c.get("holds")]
+
+
 def evidence(log: EventLog, note_id: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Its process (the recent events of its own loop, inputs listed by name) and its
     world input (the recent events that reached it from the world), up to the note."""
@@ -60,6 +95,8 @@ def evidence(log: EventLog, note_id: str) -> tuple[list[dict[str, Any]], list[di
             continue
         if len(process) >= config.KNOWLEDGE_PROCESS_EVENTS:
             continue
+        if config.SELF_EVIDENCE_NOT_OWN_WRITING and own_writing(log, e):
+            continue  # the designer's: its own writing is a lead, never evidence
         e = component_view(e)
         if e["type"] in _INPUTS and isinstance(e["payload"].get("own"), dict):
             e["payload"] = {**{k: v for k, v in e["payload"].items() if k != "own"},
@@ -72,7 +109,7 @@ async def measure(log: EventLog, llm: LLM, note: dict[str, Any], tick: int | Non
     """Check the note's claims and log the amounts (machinery-only)."""
     process, world = evidence(log, note["id"])
     res = await llm.call(ROLE, PROMPT, {
-        "about_itself": note["payload"]["self"], "its_process": process, "its_learning": learning(log),
+        "about_itself": note["payload"]["self"], "its_process": process, "its_learning": _learning(log),
         "about_the_world": note["payload"]["world"], "world_input": world,
         **({"compiled": [{"claim": x["claim"], "knowledge": x["knowledge"]} for x in compiled(log)]}
            if config.KNOWLEDGE_DOC and config.KNOWLEDGE_DOC_NO_CIRCULAR else {}),
@@ -86,6 +123,15 @@ async def measure(log: EventLog, llm: LLM, note: dict[str, Any], tick: int | Non
         "self_claims": selfc, "world_claims": worldc,
     }, tick)
     return res.usage
+
+
+def _learning(log: EventLog) -> dict[str, Any]:
+    """The signs of its learning, as evidence: without the note's own claims (its writing)."""
+    signs = learning(log)
+    if config.SELF_EVIDENCE_NOT_OWN_WRITING and signs.get("knowledge"):
+        signs = {**signs, "knowledge": {k: v for k, v in signs["knowledge"].items()
+                                        if k not in ("self_claims", "world_claims")}}
+    return signs
 
 
 def counted(claims: list[dict[str, Any]]) -> int:

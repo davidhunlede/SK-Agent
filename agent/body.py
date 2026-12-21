@@ -103,7 +103,8 @@ PALETTE: dict[str, PartSpec] = {p.name: p for p in (
     PartSpec("writer", "act", "born",
              "Adds to one note in its own words, a section about itself and one about the world, saved in "
              "`world/notes/`: each write adds what it newly knows to the end of a section and keeps what it said; it "
-             "never rewrites the note (only a full section may be condensed). Each tick perception reads it back",
+             "never rewrites the note (only a full section may be condensed, and a lead, a claim about itself its "
+             "process has not shown, may be corrected). Each tick perception reads it back",
              verb="write_note"),
     # Grown from the palette. (clock was taken off by the designer: REMOVED_PARTS in config.py.)
     PartSpec("self_meter", "sense", "inside", "Its own token use, call latency, ticks today and budget left",
@@ -278,7 +279,8 @@ class Body:
         self._loaded: dict[str, dict[str, Any]] = {}  # an invented part's code, run once, by its hash
         INVENTED.clear()
         for e in self._events("invention"):
-            self._register(e["payload"])
+            if e["payload"]["part"] not in config.REMOVED_PARTS:  # the designer took it off the palette
+                self._register(e["payload"])
 
     # --- the plan --------------------------------------------------------------
 
@@ -328,6 +330,8 @@ class Body:
         part, kind = str(args.get("part", "")).strip(), str(args.get("kind", ""))
         does, code, reason = str(args.get("does", "")), str(args.get("code", "")), str(args.get("reason", ""))
         problem = invention.check(part, kind, does, code, set(PALETTE))
+        if problem is None and part in config.REMOVED_PARTS:
+            problem = f"the designer took {part} off the palette; it can't be invented again"
         if problem is None and any(e["tick"] == tick for e in self._events("invention")):
             problem = "at most one invention a tick"
         if problem is None and part in INVENTED and INVENTED[part].code_hash == invention.code_hash(code):
@@ -914,11 +918,16 @@ class Body:
         WRITER_CONDENSE_AT full is replaced by a shorter text. A section left out stays."""
         given = {k: str(args[k]).strip() for k in ("self", "world") if args.get(k) is not None}
         given = {k: v for k, v in given.items() if v}
-        if not given:
-            raise ValueError('give "self", "world" or both')
+        corrects = args.get("corrects") or []
+        if not given and not corrects:
+            raise ValueError('give "self", "world", "corrects" or more than one')
         condense = args.get("condense") in (True, "true", "True", 1, "1")
         last = self.note() or {"self": "", "world": ""}
         note = {"self": last["self"], "world": last["world"]}
+        corrected = self._correct(note, corrects) if corrects else []
+        if corrected and condense:
+            raise ValueError("correct leads or condense, not both in one write")
+        last = dict(note)  # additions go after the corrections
         full_at = int(config.WRITER_MAX_CHARS * config.WRITER_CONDENSE_AT)
         for k, v in given.items():
             old = last[k]
@@ -937,13 +946,58 @@ class Body:
                     raise ValueError(f"the {k} section is full ({len(old)} of {config.WRITER_MAX_CHARS} characters): "
                                      'condense it first, with "condense": true and a shorter text')
                 note[k] = new
-        e = self.log.append("note", "writer", {**note, "changed": sorted(given),
-                                               "how": "condensed" if condense else "added"}, self._tick())
+        how = "condensed" if condense else ("added" if given and not corrected else
+                                            "corrected" if not given else "added and corrected")
+        e = self.log.append("note", "writer", {**note, "changed": sorted(set(given) | ({"self"} if corrected else set())),
+                                               "how": how, **({"corrected": corrected} if corrected else {})},
+                            self._tick())
         self.notes.mkdir(parents=True, exist_ok=True)
         (self.notes / "note.md").write_text(
             f"# The agent's note ({e['id']}, tick {e['tick']})\n\n## About itself\n\n{note['self']}\n\n"
             f"## About the world\n\n{note['world']}\n", encoding="utf-8")
-        return f"note {e['id']}: {'condensed' if condense else 'added to'} {' and '.join(sorted(given))}"
+        done = [f"{'condensed' if condense else 'added to'} {' and '.join(sorted(given))}"] if given else []
+        done += [f"corrected {len(corrected)} lead{'s' if len(corrected) != 1 else ''}"] if corrected else []
+        return f"note {e['id']}: {', '.join(done)}"
+
+    def _leads(self) -> list[dict[str, Any]]:
+        from agent.knowledge import leads
+        return leads(self.log)
+
+    def _correct(self, note: dict[str, str], corrects: Any) -> list[dict[str, str]]:
+        """The designer's: replace each lead (a claim about itself its process has not shown) in the
+        self section with what it now knows instead, or take it out when "with" is empty."""
+        from agent.knowledge import leads
+        if not isinstance(corrects, list):
+            raise ValueError('"corrects" is a list of {"lead", "with"}')
+        open_leads = {" ".join(x["claim"].lower().split()) for x in leads(self.log)}
+        lines = note["self"].split("\n")
+        done = []
+        for c in corrects:
+            c = c if isinstance(c, dict) else {}
+            lead, with_ = str(c.get("lead", "")).strip(), str(c.get("with", "")).strip()
+            key = " ".join(lead.lower().split())
+            if key not in open_leads:
+                raise ValueError(f"{lead[:60]!r} is not one of the leads; only a claim about itself that its "
+                                 "process has not shown may be corrected")
+            at = next((i for i, line in enumerate(lines) if key in " ".join(line.lower().split())), None)
+            if at is None:
+                raise ValueError(f"the self section has no line saying {lead[:60]!r}")
+            line = lines[at]
+            if lead in line:
+                fixed = line.replace(lead, with_)
+            elif " ".join(line.lower().split()) == key:
+                fixed = with_
+            else:
+                raise ValueError(f"give the lead {lead[:60]!r} as the note words it")
+            if fixed.strip() and fixed.strip() in note["self"]:
+                raise ValueError("the self section already says that; give what it now knows instead of the lead")
+            if fixed.strip():
+                lines[at] = fixed.strip()
+            else:
+                del lines[at]
+            done.append({"lead": lead, "with": with_})
+        note["self"] = "\n".join(lines).strip()
+        return done
 
     def _record_knowledge(self, args: dict[str, Any]) -> str:
         return knowledge_doc.record(self.log, self.outbox, args, self._tick())
@@ -1019,8 +1073,15 @@ class Body:
                                            "condense": f"true to replace a section holding at least "
                                                        f"{int(config.WRITER_MAX_CHARS * config.WRITER_CONDENSE_AT)} "
                                                        f"characters with a shorter text (each holds at most "
-                                                       f"{config.WRITER_MAX_CHARS})"}}
+                                                       f"{config.WRITER_MAX_CHARS})",
+                                           **({"corrects": [{"lead": "a lead, as the note words it",
+                                                             "with": "what its process shows instead, or empty "
+                                                                     "to take the lead out"}]}
+                                              if config.SELF_EVIDENCE_NOT_OWN_WRITING else {})}}
                                  if part == "writer" else {}),
+                              # the designer's: the claims about itself its process has not shown, to verify and correct
+                              **({"leads": self._leads()} if part == "writer" and config.SELF_EVIDENCE_NOT_OWN_WRITING
+                                 else {}),
                               # the designer's: action sees the note it corrects, the latest only
                               **({"current_note": self._current_note()} if part == "writer" else {}),
                               **({"note_due": True, "learned_from": [
