@@ -132,6 +132,9 @@ SUPERMODULE_KNOWS_AGENT = True
 # stopped (back to the start once the page has been read to its end), and each reading lists
 # up to WEB_READ_LINKS links on the approved domains, so action can follow one to a new page.
 WEB_READ_LINKS = 30
+# The designer's: the inbox reads at most this many files a tick, new or changed ones first, then
+# files read only in part, each continuing from where its last reading stopped.
+INBOX_FILES_PER_TICK = 3
 WEB_PAGE_MAX_CHARS = 200_000  # of a page's text kept to read through
 KNOWLEDGE_DOC_MAX_CHARS = 8000
 KNOWLEDGE_DOC_QUOTE_CHARS = 600  # of each source event given to action to quote from

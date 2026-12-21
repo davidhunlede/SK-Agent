@@ -113,15 +113,17 @@ PALETTE: dict[str, PartSpec] = {p.name: p for p in (
              {"window_messages": ParamSpec("int", 10, 1, 50, "messages looked at")}),
     PartSpec("alarm", "act", "inside", "Schedules an extra tick for a chosen time, within the budget guard",
              {"max_per_day": ParamSpec("int", 6, 1, 24, "alarms it may set per day")}, verb="alarm"),
-    PartSpec("inbox", "sense", "outward", "Reads text files I put in `world/inbox/`",
-             {"max_chars": ParamSpec("int", 2000, 200, 4000, "characters read per file")}),
+    PartSpec("inbox", "sense", "outward", "Reads text files I put in `world/inbox/`; a file longer than one "
+             "reading continues on the next ticks from where its last reading stopped, until its end",
+             {"max_chars": ParamSpec("int", 2000, 200, 4000, "characters read per file a tick")}),
     PartSpec("outbox", "act", "inside", "Writes text files to `world/outbox/` for me",
              {"max_chars": ParamSpec("int", 2000, 100, 4000, "characters per file")}, verb="write_outbox"),
     PartSpec("web_read", "sense", "outward", "Reads pages from domains I approve, read-only; a page read before "
              "continues from where its last reading stopped, and each reading lists the page's links on those domains",
              {"domains": ParamSpec("domains", "", says="the domains it may read, comma-separated"),
               "max_chars": ParamSpec("int", 2000, 500, 4000, "characters read per page")}, verb="read_web"),
-    PartSpec("folder_read", "sense", "outward", "Reads a folder I name, read-only",
+    PartSpec("folder_read", "sense", "outward", "Reads a folder I name, read-only; a file read before "
+             "continues from where its last reading stopped",
              {"folder": ParamSpec("folder", "", says="the folder it may read"),
               "max_chars": ParamSpec("int", 2000, 200, 4000, "characters read per file")}, verb="read_file"),
 )}
@@ -775,37 +777,47 @@ class Body:
             return None
         files: dict[str, str] = listed["files"]
         seen = self._inbox_seen()
-        new = [(n, sig) for n, sig in files.items() if seen.get(n) != sig]
-        if not new and set(files) == set(seen):
+        new = [(n, sig, 0) for n, sig in files.items() if n not in seen or seen[n]["sig"] != sig]
+        # The designer's: a file read only in part continues from where its last reading stopped.
+        rest = [(n, sig, seen[n]["to"]) for n, sig in files.items()
+                if n in seen and seen[n]["sig"] == sig and seen[n]["to"] < seen[n]["chars"]]
+        if not new and not rest and set(files) == set(seen):
             return None
-        reads = []
-        for name, sig in new[:3]:
+        reads: list[dict[str, Any]] = []
+        continued: list[dict[str, Any]] = []
+        for name, sig, start in (new + rest)[:config.INBOX_FILES_PER_TICK]:
             got = self._sense_reach("inbox", "read_file", {"folder": str(self.inbox), "name": name,
-                                                           "max_chars": params["max_chars"]}, tick)
+                                                           "max_chars": params["max_chars"], "start": start}, tick)
             if got is not None:
-                reads.append({"file": name, "sig": sig, "chars": got["chars"], "text": got["text"]})
-        return {"files": sorted(files), "new_or_changed": reads}
+                (continued if start else reads).append(
+                    {"file": name, "sig": sig, "chars": got["chars"], "text": got["text"],
+                     "from": start, "to": start + len(got["text"])})
+        return {"files": sorted(files), "new_or_changed": reads, **({"continued": continued} if continued else {})}
 
     def _inbox_files(self) -> dict[str, str]:
         # The scheduler's own check between ticks (inbox_changed), not the part reaching.
         return inbox_files(self.inbox)
 
-    def _inbox_seen(self) -> dict[str, str]:
-        seen: dict[str, str] = {}
+    def _inbox_seen(self) -> dict[str, dict[str, Any]]:
+        """Each inbox file read, with its signature and how far it has been read (from the log)."""
+        seen: dict[str, dict[str, Any]] = {}
         listed: list[str] = []
         for e in self._events("sense"):
             if e["payload"]["part"] == "inbox":
-                listed = e["payload"]["reading"]["files"]
-                for r in e["payload"]["reading"]["new_or_changed"]:
-                    seen[r["file"]] = r["sig"]
+                reading = e["payload"]["reading"]
+                listed = reading["files"]
+                for r in reading["new_or_changed"] + reading.get("continued", []):
+                    seen[r["file"]] = {"sig": r["sig"], "chars": r.get("chars", len(r["text"])),
+                                       "to": r.get("to", len(r["text"]))}
         return {n: s for n, s in seen.items() if n in listed}
 
     def inbox_changed(self) -> bool:
-        """For the scheduler: a sense event between ticks."""
+        """For the scheduler: a sense event between ticks (a new or changed file; not a file
+        still being read, which continues on the ticks that come anyway)."""
         if "inbox" not in self.parts():
             return False
         files, seen = self._inbox_files(), self._inbox_seen()
-        return any(seen.get(n) != s for n, s in files.items())
+        return any(n not in seen or seen[n]["sig"] != s for n, s in files.items())
 
     def _sense_folder_read(self, params: dict[str, Any], tick: int) -> dict[str, Any] | None:
         folder = Path(params["folder"]).expanduser()
@@ -1045,11 +1057,39 @@ class Body:
         params = self.parts()["folder_read"]
         folder = Path(params["folder"]).expanduser().resolve()
         rel = str(args.get("path", "")).strip().lstrip("/")
-        text = self._reach("folder_read", "read_file", {"folder": str(folder), "path": rel,
-                                                         "max_chars": params["max_chars"]})["text"]
-        self.log.append("sense", "folder_read", {"part": "folder_read", "via": "action",
-                                                 "reading": {"path": rel, "text": text}}, self._tick())
-        return f"read {len(text)} characters"
+        # The designer's: a file read before continues from where its last reading stopped.
+        last = self._last_file_read(rel)
+        start = last["to"] if last is not None and last["to"] < last["of"] else 0
+        got = self._reach("folder_read", "read_file", {"folder": str(folder), "path": rel,
+                                                        "max_chars": params["max_chars"], "start": start})
+        text, chars = got["text"], got.get("chars", len(got["text"]))
+        reading = {"path": rel, "text": text, "from": start, "to": start + len(text), "of": chars,
+                   **({"again_from_start": True} if last is not None and start == 0 else {})}
+        self.log.append("sense", "folder_read", {"part": "folder_read", "via": "action", "reading": reading},
+                        self._tick())
+        return f"read characters {start} to {start + len(text)} of {chars}"
+
+    def _file_reads(self) -> list[dict[str, Any]]:
+        """The library files read most recently, each with how far (from the log)."""
+        seen: dict[str, dict[str, Any]] = {}
+        for e in reversed(self.log._events):
+            if e["type"] == "sense" and e["payload"].get("part") == "folder_read" \
+                    and e["payload"].get("via") == "action":
+                r = e["payload"].get("reading") or {}
+                if r.get("path") is not None and r["path"] not in seen and len(seen) < 10:
+                    seen[r["path"]] = {"path": r["path"], "read_to": r.get("to", len(r.get("text", ""))),
+                                       "of": r.get("of", len(r.get("text", ""))), "event": e["id"]}
+        return list(seen.values())[::-1]
+
+    def _last_file_read(self, rel: str) -> dict[str, Any] | None:
+        """Where the last reading of this file stopped, from the log (so it survives a restart)."""
+        for e in reversed(self.log._events):
+            if e["type"] == "sense" and e["payload"].get("part") == "folder_read" \
+                    and e["payload"].get("via") == "action":
+                r = e["payload"].get("reading") or {}
+                if r.get("path") == rel:
+                    return {"to": r.get("to", len(r.get("text", ""))), "of": r.get("of", len(r.get("text", "")))}
+        return None
 
     # --- what the specialists get ---------------------------------------------------
 
@@ -1089,7 +1129,8 @@ class Body:
                                    "text": r["payload"]["reading"].get("text", "")} for r in new_readings or []]}
                                  if part == "writer" and due else {}),
                               **({"domains": params["domains"], **self._web_reads()} if part == "web_read" else {}),
-                              **({"folder": params["folder"]} if part == "folder_read" else {})})
+                              **({"folder": params["folder"], "files_read": self._file_reads()}
+                                 if part == "folder_read" else {})})
         if config.KNOWLEDGE_DOC and "writer" in parts:  # the designer's knowledge document
             offer.append({"part": "writer", "verb": knowledge_doc.VERB,
                           "does": "Adds to its knowledge document (world/outbox/knowledge.md): for each claim of "

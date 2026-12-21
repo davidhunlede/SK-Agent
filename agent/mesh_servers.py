@@ -58,11 +58,11 @@ def _inside(folder: Path, rel: str) -> Path:
     return path
 
 
-def _text(path: Path, max_chars: int) -> str:
+def _text(path: Path) -> str:
     raw = path.read_bytes()[:200_000]
     if b"\x00" in raw:
         raise ValueError("not a text file")
-    return raw.decode("utf-8", errors="replace")[:max_chars]
+    return raw.decode("utf-8", errors="replace")
 
 
 def _guard(fn: Callable[..., Any]) -> Callable[..., Any]:
@@ -126,9 +126,11 @@ def build(part: str, fetch: Fetch | None = None) -> MCPServer:
 
         @s.tool(annotations=READ_ONLY)
         @_guard
-        def read_file(folder: str, path: str, max_chars: int) -> dict[str, Any]:
-            """One text file inside the folder, read-only."""
-            return {"text": _text(_inside(Path(folder), path), max_chars)}
+        def read_file(folder: str, path: str, max_chars: int, start: int = 0) -> dict[str, Any]:
+            """One text file inside the folder, read-only: max_chars of it from start, and its whole length."""
+            text = _text(_inside(Path(folder), path))
+            start = max(0, min(start, len(text)))
+            return {"text": text[start:start + max_chars], "chars": len(text)}
 
     elif part == "inbox":
         @s.tool(annotations=READ_ONLY)
@@ -139,13 +141,14 @@ def build(part: str, fetch: Fetch | None = None) -> MCPServer:
 
         @s.tool(annotations=READ_ONLY)
         @_guard
-        def read_file(folder: str, name: str, max_chars: int) -> dict[str, Any]:
-            """One text file in the inbox, read-only; the whole length, and the text up to max_chars."""
+        def read_file(folder: str, name: str, max_chars: int, start: int = 0) -> dict[str, Any]:
+            """One text file in the inbox, read-only; the whole length, and max_chars of it from start."""
             path = _inside(Path(folder), name)
             if path.parent != Path(folder).expanduser().resolve() or path.suffix.lower() not in INBOX_SUFFIXES:
                 raise ValueError("not a text file in the inbox")
             text = path.read_text(encoding="utf-8", errors="replace")
-            return {"chars": len(text), "text": text[:max_chars]}
+            start = max(0, min(start, len(text)))
+            return {"chars": len(text), "text": text[start:start + max_chars]}
 
     else:  # chat_rhythm
         @s.tool(annotations=READ_ONLY)

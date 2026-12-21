@@ -28,7 +28,7 @@ def test_over_stdio_each_server_is_its_own_process(tmp_path: Path) -> None:
         listed, tools = m.call("folder_read", "list_files", {"folder": str(tmp_path)})
         assert listed == {"files": ["a.txt"]} and tools == ["list_files", "read_file"]
         got, again = m.call("folder_read", "read_file", {"folder": str(tmp_path), "path": "a.txt", "max_chars": 3})
-        assert got == {"text": "ott"} and again is None  # the same session, still open
+        assert got == {"text": "ott", "chars": 6} and again is None  # the same session, still open
         with pytest.raises(MeshError, match="outside the folder"):
             m.call("folder_read", "read_file", {"folder": str(tmp_path), "path": "../x", "max_chars": 9})
     finally:
