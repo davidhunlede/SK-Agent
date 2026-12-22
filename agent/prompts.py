@@ -1630,6 +1630,18 @@ BARE = BARE | {"action_v33"}
 _FORMAT_OF["action_v33"] = _FORMAT_OF["action_v32"]
 
 
+# The designer's: the due note must add what was read to "world"; correcting a lead alone is not it
+# (action_v34).
+_t = SPECIALISTS["action_v33"]
+_old = "It is always carried out."
+_a = _t.index(_old, _t.index("On a tick a web page or a file in world/inbox was read,"))
+_t = (_t[:_a] + 'It must give "world": a write that only corrects a lead, or only adds to "self", is not this note. '
+      'When a correction is due too, one write_note may give both "world" and "corrects". ' + _t[_a:])
+SPECIALISTS["action_v34"] = PROMPTS["action_v34"] = _t
+BARE = BARE | {"action_v34"}
+_FORMAT_OF["action_v34"] = _FORMAT_OF["action_v33"]
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

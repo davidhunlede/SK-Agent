@@ -74,13 +74,20 @@ def corrects_lead(bid: dict[str, Any]) -> bool:
             and bool((action.get("args") or {}).get("corrects")))
 
 
+def adds_world(bid: dict[str, Any]) -> bool:
+    """A write_note that adds to the world section: what the due note after a reading must be."""
+    action = bid.get("action") or {}
+    return (bid.get("kind") == "action" and action.get("verb") == NOTE_VERB
+            and bool(str((action.get("args") or {}).get("world") or "").strip()))
+
+
 def compulsory(bid: dict[str, Any], note_due: bool = False, correction_due: bool = False) -> bool:
     """An action the designer made compulsory: a read_web, a record_knowledge, on a tick a web
-    page or inbox file was read a write_note, and while there are leads a write_note that corrects one."""
+    page or inbox file was read a write_note that adds to the world section, and while there are leads a write_note that corrects one."""
     verb = (bid.get("action") or {}).get("verb") if bid.get("kind") == "action" else None
     return ((verb == WEB_READ_VERB and config.WEB_READ_EVERY_TICK)
             or (verb == RECORD_VERB and config.KNOWLEDGE_DOC)
-            or (verb == NOTE_VERB and note_due and config.NOTE_EVERY_READING)
+            or (note_due and config.NOTE_EVERY_READING and adds_world(bid))
             or (correction_due and config.CORRECT_LEADS_EVERY_TICK and corrects_lead(bid)))
 
 
@@ -101,8 +108,7 @@ def _floor_targets(bids: list[dict[str, Any]], scores: tuple[Score, ...], heard:
              and (b.get("action") or {}).get("verb") == WEB_READ_VERB]
     records = [i for i, b in enumerate(bids) if config.KNOWLEDGE_DOC and b["kind"] == "action"
                and (b.get("action") or {}).get("verb") == RECORD_VERB]
-    notes = [i for i, b in enumerate(bids) if note_due and config.NOTE_EVERY_READING and b["kind"] == "action"
-             and (b.get("action") or {}).get("verb") == NOTE_VERB]
+    notes = [i for i, b in enumerate(bids) if note_due and config.NOTE_EVERY_READING and adds_world(b)]
     # The designer's: while there are leads, the best write_note that corrects one is compulsory too;
     # one write may do both, so a correcting write is preferred among the due notes.
     corrections = [i for i, b in enumerate(bids)

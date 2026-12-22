@@ -46,7 +46,7 @@ from agent.llm import LLM, Usage, describe_models
 from agent.metrics import exactness, learn_weights
 from agent import knowledge, knowledge_doc
 from agent.monitor import write_report
-from agent.regulator import admit, compulsory, rank, score_twice
+from agent.regulator import adds_world, admit, compulsory, rank, score_twice
 from agent.schemas import SpecialistOut
 from agent.self_module import audit_and_log, conclude, self_view
 from agent.supermodule import learning, learning_events, process, process_events
@@ -358,7 +358,7 @@ class Loop:
                 log.append("missed_knowledge_record", "machinery", {"specialist": "action", "pending": len(pending)}, t)
             # The designer's: on a tick a page was read, add what it taught to the note; logged, never forced.
             if (s.name == "action" and note_due
-                    and not any(d.kind == "action" and getattr(d.action, "verb", None) == "write_note" for d in kept)):
+                    and not any(adds_world(to_bid(d, "", s.name)) for d in kept)):
                 log.append("missed_note", "machinery", {"specialist": "action", "readings": [r["id"] for r in new_text]}, t)
             # The designer's: while there are leads, correct at least one in writing; logged, never forced.
             if (s.name == "action" and correction_due

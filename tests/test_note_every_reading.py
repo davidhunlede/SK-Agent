@@ -16,6 +16,7 @@ from agent.loop import Loop
 from agent.consciousness import PROMPT as JUDGE_PROMPT
 from agent.awareness import PROMPT as PLAN_PROMPT
 from agent.prompts import system_prompt
+from agent.regulator import adds_world
 from agent.specialists import ACTION
 from tests.test_stage5_body import STANDING, Harness
 from tests.test_web_read_every_tick import PAGE, low_for_reads, neither, read
@@ -115,7 +116,7 @@ def test_the_judge_reads_what_personal_is_drawn_to(tmp_path: Path) -> None:
 
 
 def test_the_prompts_and_the_palette_say_the_note_only_grows() -> None:
-    assert ACTION.prompt == "action_v33"
+    assert ACTION.prompt == "action_v34"
     words = system_prompt(ACTION.prompt)
     assert '"note_due": true' in words and "The note only grows" in words
     assert "What personal is drawn to is your direction" in system_prompt(JUDGE_PROMPT)
@@ -163,3 +164,15 @@ def test_a_file_read_from_the_inbox_makes_the_note_due_and_is_quoted(h: Harness)
     assert "no quote from" in knowledge_doc._quote_problem(h.loop.log, "c", [event], [])
     assert knowledge_doc._quote_problem(h.loop.log, "c", [event], [text]) is None
     assert "a web page or a file in world/inbox was read" in system_prompt(ACTION.prompt)
+
+
+def test_a_write_that_only_corrects_or_only_speaks_of_itself_is_not_the_due_note(h: Harness) -> None:
+    """The designer's: what was read must reach the world section."""
+    only_self = {"kind": "action", "content": "correct", "cites": [],
+                 "action": {"verb": "write_note", "args": {"self": "I read pages."}}}
+    h.actions[:] = [[read()], [only_self]]
+    h.ticks(2)
+    assert [e for e in h.of("missed_note") if e["tick"] == h.loop.tick_no]
+    assert not adds_world({"kind": "action", "action": {"verb": "write_note", "args": {
+        "corrects": [{"lead": "a", "with": ""}]}}})
+    assert adds_world(note())
