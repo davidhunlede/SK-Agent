@@ -177,6 +177,7 @@ class Loop:
         self.body = Body(bookmark, world_dir=world_dir, notify=notify,
                          max_tokens_per_day=max_tokens_per_day, max_ticks_per_hour=max_ticks_per_hour)
         self.body.restore_condensed()  # the designer's
+        self.body.restore_deleted_leads()  # the designer's
         self.body.register_removals()  # the designer's
         for verb in DESIGN_VERBS:
             self.integrity.gate.register(verb, self.body.design(verb))

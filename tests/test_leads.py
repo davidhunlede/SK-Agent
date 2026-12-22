@@ -178,3 +178,21 @@ def test_removed_parts_are_registered_once_as_pruned_by_the_agent(h: Harness) ->
     seen = h.loop.body.morphology_input(h.loop.tick_no)["pruned"]
     assert {p["part"] for p in seen} == set(config.REGISTERED_AS_PRUNED) and all(p["why"] for p in seen)
     h.ticks(1)
+
+
+def test_claims_a_correction_deleted_come_back_once_to_be_replaced(h: Harness) -> None:
+    lead_on(h)
+    last = h.of("note")[-1]["payload"]
+    gone = "I dream at night."
+    h.bm.log.append("note", "machinery", {"self": last["self"], "world": last["world"], "changed": ["self"],
+                                          "how": "corrected", "corrected": [{"lead": gone, "with": ""}]},
+                    h.loop.tick_no)
+    for _ in range(2):
+        h.close()
+        h.open()
+    restored = [e["payload"] for e in h.of("note") if "restored_leads" in e["payload"]]
+    assert len(restored) == 1 and restored[0]["restored_leads"] == [gone]
+    assert restored[0]["self"].startswith(gone) and last["self"] in restored[0]["self"]
+    h.ticks(1)
+    restored_id = [e["id"] for e in h.of("note") if "restored_leads" in e["payload"]][0]
+    assert h.of("knowledge")[-1]["payload"]["note"] == restored_id  # checked at once, so it can become a lead

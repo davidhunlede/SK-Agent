@@ -142,6 +142,9 @@ WRITER_DROP_OLDEST = True
 WRITER_CONDENSE = False
 # On open, a section that was condensed gets back the text it held before, from the log, once.
 WRITER_RESTORE_CONDENSED = True
+# On open, self claims that a correction took out (with no replacement, which is no longer allowed)
+# go back into the note, once, so the next check makes them leads to be replaced.
+WRITER_RESTORE_DELETED_LEADS = True
 # The designer's: the knowledge document, world/outbox/knowledge.md. After each checked note,
 # action is offered a compulsory record_knowledge (the writer's): for each claim that held and
 # is not yet recorded, the knowledge behind it, quoting its sources. It grows; past

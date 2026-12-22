@@ -744,6 +744,30 @@ class Body:
                                                   **({"dropped": dropped} if dropped else {})}, notes[-1]["tick"])
         self._save_note(e, note)
 
+    def restore_deleted_leads(self) -> None:
+        """The designer's: put back, at the start of the self section where the oldest lines are,
+        the claims a correction took out without a replacement, once, so they are replaced instead."""
+        if not config.WRITER_RESTORE_DELETED_LEADS:
+            return
+        notes = [e for e in self.log._events if e["type"] == "note"]
+        if not notes or any("restored_leads" in e["payload"] for e in notes):
+            return
+        now = notes[-1]["payload"]
+        said, claims = " ".join(now["self"].lower().split()), {}
+        for e in notes:
+            for c in e["payload"].get("corrected", []):
+                key = " ".join(c["lead"].lower().split())
+                if not c["with"] and key not in said:
+                    claims[key] = c["lead"]
+        if not claims:
+            return
+        # Nothing is cut to fit: the section may stand over its limit until the next addition to it.
+        note = {"self": "\n".join([*claims.values(), now["self"]]).strip(), "world": now["world"]}
+        e = self.log.append("note", "machinery", {**note, "changed": ["self"], "how": "restored",
+                                                  "by": "designer", "restored_leads": list(claims.values())},
+                            notes[-1]["tick"])
+        self._save_note(e, note)
+
     def _save_note(self, e: dict[str, Any], note: dict[str, str]) -> None:
         self.notes.mkdir(parents=True, exist_ok=True)
         (self.notes / "note.md").write_text(
