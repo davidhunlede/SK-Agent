@@ -1558,6 +1558,26 @@ BARE = BARE | {"action_v30"}
 _FORMAT_OF["action_v30"] = _FORMAT_OF["action_v29"]
 
 
+# The designer's, against a plan and an orientation that repeat (CHANGES; plan v10, judge v9):
+# what is new since the last tick, recent citations, concrete steps.
+_CHANGED = (
+    '"changed" in your input is what is new since the last tick, read from the log by the machinery: what was read '
+    "and how far, effector uses that failed or were not allowed, proposals held back, refusals, body changes, the "
+    "note written or checked (with the claims that failed), knowledge recorded, the last credit, and what was "
+    "missed. Each item has its event id, which you may cite.")
+_RECENT = (' Each {unit} must cite at least one event from this tick or the last (from "changed", this tick\'s '
+           "readings or proposals, or your input's other recent events); one that cites only older events is flagged. "
+           "A {whole} identical to your last one is flagged as unchanged: carry on what still holds, and change what "
+           'the new events bear on. Your record of your last {whole} carries "audit_problems", what the check found '
+           "wrong with it: do not repeat them.")
+SUPERMODULE["supermodule_plan_v10"] = PROMPTS["supermodule_plan_v10"] = SUPERMODULE["supermodule_plan_v9"] + (
+    "\n\n" + _CHANGED + _RECENT.format(unit="step", whole="plan") +
+    " Make each step concrete: name what it acts on, such as which page or link to read next (from what was read "
+    "and its links), which file to read, or what to add to the note, not only what the part is for.")
+SUPERMODULE["supermodule_judge_v9"] = PROMPTS["supermodule_judge_v9"] = SUPERMODULE["supermodule_judge_v8"] + (
+    "\n\n" + _CHANGED + _RECENT.format(unit="claim of your orientation", whole="orientation"))
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

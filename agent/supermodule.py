@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from agent import config
 from agent.bookmark import EventLog
 
 PART = "supermodule"  # its name in the body
@@ -33,23 +34,82 @@ def process(log: EventLog, thinking: bool = False, without: tuple[str, ...] = ()
     gets no plan, by the designer's choice)."""
     latest: dict[str, dict[str, Any]] = {}
     wanted = {t: run for run, t in RUNS if run not in without}
-    plan_audits: dict[str, list[str]] = {}  # the plan's audit problems, by the plan's event id
+    audits: dict[str, list[str]] = {}  # the plan's and judgment's audit problems, by their event id
     for e in reversed(log._events):
-        if e["type"] == "audit" and e["payload"].get("kind") == "awareness":
-            plan_audits.setdefault(e["payload"].get("of"), list(e["payload"].get("problems") or []))
+        if e["type"] == "audit" and e["payload"].get("kind") in ("awareness", "consciousness"):
+            audits.setdefault(e["payload"].get("of"), list(e["payload"].get("problems") or []))
             continue
         run = wanted.get(e["type"])
         if run is not None and run not in latest:
             p = e["payload"]
-            content = ({"steps": p.get("steps", []), "audit_problems": plan_audits.get(e["id"], [])}
+            content = ({"steps": p.get("steps", []), "audit_problems": audits.get(e["id"], [])}
                        if run == "plan" else
-                       {"orientation": p.get("orientation", []), "verdicts": p.get("verdicts", [])}
+                       {"orientation": p.get("orientation", []), "verdicts": p.get("verdicts", []),
+                        "audit_problems": audits.get(e["id"], [])}
                        if run == "judgment" else {"thoughts": p.get("thoughts", []),
                                                   **({"thinking": p.get("thinking")} if thinking else {})})
             latest[run] = {"event": e["id"], "tick": e["tick"], **content}
             if len(latest) == len(wanted):
                 break
     return {run: latest.get(run) for run, _ in RUNS if run not in without}
+
+
+# --- what is new (the designer's) ---------------------------------------------------------
+
+def changes(log: EventLog, tick: int | None) -> list[dict[str, Any]]:
+    """What is new since the last tick (that tick's acts and this tick so far), read from the log
+    each time, never stored (invariant 6). Each item has its event id, which a run may cite. No
+    chat text and no resource data."""
+    if tick is None:
+        return []
+    out: list[dict[str, Any]] = []
+    for e in log._events:
+        if e["tick"] is None or e["tick"] < tick - 1:
+            continue
+        p, t = e["payload"], e["type"]
+        item: dict[str, Any] | None = None
+        if t == "sense" and p.get("part") not in ("user_in", "self_meter", "writer"):
+            r = p.get("reading")
+            r = r if isinstance(r, dict) else {}
+            item = {"read": p.get("part"), **{k: r[k] for k in ("url", "from", "to", "of", "again_from_start",
+                                                               "path", "name", "file") if k in r}}
+        elif t == "effector_result" and not p.get("ok"):
+            item = {"failed": p.get("bid_id"), "why": p.get("detail") or p.get("error")}
+        elif t == "effector" and not p.get("allowed"):
+            item = {"not_allowed": p.get("verb"), "bid": p.get("bid_id"), "why": p.get("reason")}
+        elif t == "held" and p.get("held"):
+            item = {"held": p.get("bid_id"), "why": p.get("why")}
+        elif t == "refusal":
+            item = {"refused": f"{p.get('verb')} {p.get('part')}", "why": p.get("reason")}
+        elif t == "body":
+            ch = p.get("change") or {}
+            item = {"body_changed": f"{ch.get('verb')} {ch.get('part')}"}
+        elif t == "note":
+            item = {"note_written": p.get("changed"), "how": p.get("how")}
+        elif t == "knowledge":
+            failed = [c["text"] for c in p.get("self_claims", []) + p.get("world_claims", []) if not c.get("holds")]
+            item = {"note_checked": {"knows_of_itself": p.get("need"), "knows_of_the_world": p.get("want")},
+                    **({"claims_failed": failed} if failed else {})}
+        elif t == "knowledge_doc":
+            item = {"knowledge_recorded": len(p.get("added", [])), "how": p.get("how")}
+        elif t == "credit" and p.get("measure") == "need":
+            item = {"credit": {"for_tick": p.get("for_tick"), "need_change": p.get("dE")}}
+        elif t == "passive" or t.startswith("missed_"):
+            item = {"missed": t}
+        if item is not None:
+            out.append({"event": e["id"], "tick": e["tick"], **item})
+    return out[-config.CHANGES_MAX_ITEMS:]
+
+
+def changes_events(items: list[dict[str, Any]]) -> set[str]:
+    return {i["event"] for i in items}
+
+
+def recent(log: EventLog, cites: list[str], tick: int | None) -> bool:
+    """Whether a citation list includes an event of this tick or the last."""
+    if tick is None:
+        return True
+    return any((e := log.get(c)) is not None and e["tick"] is not None and e["tick"] >= tick - 1 for c in cites)
 
 
 def process_events(record: dict[str, Any]) -> set[str]:

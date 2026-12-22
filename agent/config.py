@@ -139,6 +139,11 @@ WEB_READ_LINKS = 30
 # The designer's: the inbox reads at most this many files a tick, new or changed ones first, then
 # files read only in part, each continuing from where its last reading stopped.
 INBOX_FILES_PER_TICK = 3
+# The designer's, against a plan and an orientation that repeat: the plan and judge runs get
+# "changed", what is new since the last tick (supermodule.changes), and their audits flag a step or
+# claim that cites nothing from this tick or the last, and a plan or orientation left unchanged.
+CHANGES = True
+CHANGES_MAX_ITEMS = 40
 WEB_PAGE_MAX_CHARS = 200_000  # of a page's text kept to read through
 KNOWLEDGE_DOC_MAX_CHARS = 8000
 # The designer's: an entry that cites a web_read reading quotes it word for word ("quotes"), checked

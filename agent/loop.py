@@ -432,7 +432,7 @@ class Loop:
             conscious_payload = consciousness_input(  # the designer's: this tick's fresh thoughts
                 log, focus, fresh, mine,
                 self.body.environment_map(self.present()) if config.ENVIRONMENT_MAP else None,
-                what_the_agent_is(self.body.parts()) if config.SUPERMODULE_KNOWS_AGENT else None, drawn)
+                what_the_agent_is(self.body.parts()) if config.SUPERMODULE_KNOWS_AGENT else None, drawn, t)
             log.append("consciousness_input", "machinery", {"prompt": CONSCIOUSNESS_PROMPT, "own": conscious_payload}, t)
             conscious = asyncio.ensure_future(orient(self.llm, conscious_payload))
 
