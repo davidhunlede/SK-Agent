@@ -41,20 +41,28 @@ def size(items: list[dict[str, Any]]) -> int:
 
 
 def _web_text(log: EventLog, eid: str) -> str | None:
-    """The section a web_read event read, or None if the event is not such a reading."""
+    """The text a web_read or inbox event read (NOTE_SENSES), or None if the event is no such reading."""
+    from agent.body import read_sections
+
     e = log.get(eid)
-    if e is None or e["type"] != "sense" or e["payload"].get("part") != "web_read":
-        return None
-    return str((e["payload"].get("reading") or {}).get("text", "")) or None
+    return "\n".join(x["text"] for x in read_sections(e)) or None if e is not None else None
+
+
+def _reading(log: EventLog, eid: str) -> dict[str, Any]:
+    from agent.body import read_sections
+
+    sections = read_sections(log.get(eid))
+    where = "url" if "url" in sections[0] else "file"
+    return {where: ", ".join(str(x[where]) for x in sections), "text": _web_text(log, eid)}
 
 
 def _quote_problem(log: EventLog, claim: str, cites: list[str], quotes: list[str]) -> str | None:
-    """Why the entry's quotes do not quote the web_read sections it references, or None."""
+    """Why the entry's quotes do not quote the pages and inbox files it references, or None."""
     read = {c: _norm(t) for c in cites if (t := _web_text(log, c)) is not None}
     if not read:  # a claim held from readings must cite, and so quote, at least one of them
         held = next((c for _, c in _held(log, recorded_too=True) if _norm(c["text"]) == _norm(claim)), {})
         if any(_web_text(log, s) is not None for s in held.get("sources", [])):
-            return "it rests on a web page it read: cite that reading and quote it"
+            return "it rests on a page or file it read: cite that reading and quote it"
         return None
     for q in map(_norm, quotes):
         if len(q) > config.KNOWLEDGE_DOC_WEB_QUOTE_MAX:
@@ -73,7 +81,7 @@ def _excerpt(log: EventLog, eid: str) -> dict[str, Any] | None:
     if e["type"] in _CHAT:  # the chat stays unreadable: only that it was said
         return {"type": e["type"]}
     if config.KNOWLEDGE_DOC_QUOTE_WEB and _web_text(log, eid) is not None:
-        return {"type": "sense", "source": "web_read", "quote_from": f'readings["{eid}"]'}
+        return {"type": "sense", "source": log.get(eid)["payload"]["part"], "quote_from": f'readings["{eid}"]'}
     view = component_view(e)
     text = json.dumps(view["payload"], ensure_ascii=False)
     cut = config.KNOWLEDGE_DOC_QUOTE_CHARS
@@ -117,7 +125,7 @@ def offer(log: EventLog) -> dict[str, Any]:
     """What action is given with the writer: the document and the knowing still to record."""
     items = entries(log)
     pending = to_record(log)
-    readings = {s: {"url": log.get(s)["payload"]["reading"].get("url"), "text": _web_text(log, s)}
+    readings = {s: _reading(log, s)
                 for x in pending for s in x["sources"] if config.KNOWLEDGE_DOC_QUOTE_WEB and _web_text(log, s)}
     return {**({"readings": readings} if readings else {}),
             "knowledge_document": {"entries": items, "chars": size(items),

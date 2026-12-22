@@ -1614,6 +1614,22 @@ BARE = BARE | {"action_v32"}
 _FORMAT_OF["action_v32"] = _FORMAT_OF["action_v31"]
 
 
+# The designer's: what it reads in world/inbox is written about like a web page (action_v33).
+_t = SPECIALISTS["action_v32"]
+for _old, _new in (
+        ("On a tick a web page was read,", "On a tick a web page or a file in world/inbox was read,"),
+        ("each new reading, with its event id, its URL and its text.",
+         "each new reading, with its event id, its URL or file name and its text."),
+        ("On a tick a page was read,", "On a tick a page or a file was read,"),
+        ("A knowledge entry that cites a web page it read quotes it:",
+         "A knowledge entry that cites a web page or an inbox file it read quotes it:")):
+    assert _old in _t, _old
+    _t = _t.replace(_old, _new)
+SPECIALISTS["action_v33"] = PROMPTS["action_v33"] = _t
+BARE = BARE | {"action_v33"}
+_FORMAT_OF["action_v33"] = _FORMAT_OF["action_v32"]
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

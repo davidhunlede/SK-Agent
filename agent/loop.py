@@ -32,7 +32,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Protocol
 
-from agent.body import AS_CONFIGURED, Body, body_code
+from agent.body import AS_CONFIGURED, Body, body_code, read_sections
 from agent.bookmark import PRIVATE_TYPES, Bookmark, component_view
 from agent.consciousness import PROMPT as CONSCIOUSNESS_PROMPT, ROLE as CONSCIOUSNESS_ROLE
 from agent.consciousness import SOURCE as CONSCIOUSNESS_PART, consciousness_input, orient
@@ -273,10 +273,10 @@ class Loop:
         readings = [component_view(e) for e in self.body.sense(t)]
         readings += [e for e in arrived if e["type"] == "sense" and e["payload"].get("via") == "action"]
 
-        # The designer's: a page read this tick makes adding to the note due (action is given its text).
-        web_new = [r for r in readings if r["payload"].get("part") == "web_read"
-                   and (r["payload"].get("reading") or {}).get("text")] if config.NOTE_EVERY_READING else []
-        note_due = bool(web_new) and "writer" in self.body.parts()
+        # The designer's: a page or an inbox file read this tick makes adding to the note due (action
+        # is given the text).
+        new_text = [r for r in readings if read_sections(r)] if config.NOTE_EVERY_READING else []
+        note_due = bool(new_text) and "writer" in self.body.parts()
         # The designer's: while the note has leads, correcting at least one in writing is due.
         open_leads_now = (knowledge.leads(log) if config.CORRECT_LEADS_EVERY_TICK
                           and config.SELF_EVIDENCE_NOT_OWN_WRITING and "writer" in self.body.parts() else [])
@@ -289,7 +289,7 @@ class Loop:
             tick=t, broadcast=broadcast,
             heard=tuple(_message(e) for e in arrived if e["type"] in MESSAGE_TYPES),
             present=self.present(), grown=self.body.grown_parts(),
-            readings=tuple(readings), effectors=self.body.action_input(web_new if note_due else None, correction_due),
+            readings=tuple(readings), effectors=self.body.action_input(new_text if note_due else None, correction_due),
             morphology=self.body.morphology_input(t) if designing else None,
             code=body_code() if designing and config.MORPHOLOGY_CODE_FILES else None,
             self_thoughts=tuple(self.state.for_action()),
@@ -359,7 +359,7 @@ class Loop:
             # The designer's: on a tick a page was read, add what it taught to the note; logged, never forced.
             if (s.name == "action" and note_due
                     and not any(d.kind == "action" and getattr(d.action, "verb", None) == "write_note" for d in kept)):
-                log.append("missed_note", "machinery", {"specialist": "action", "readings": [r["id"] for r in web_new]}, t)
+                log.append("missed_note", "machinery", {"specialist": "action", "readings": [r["id"] for r in new_text]}, t)
             # The designer's: while there are leads, correct at least one in writing; logged, never forced.
             if (s.name == "action" and correction_due
                     and not any(d.kind == "action" and getattr(d.action, "verb", None) == "write_note"

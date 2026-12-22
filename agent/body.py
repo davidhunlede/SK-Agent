@@ -1141,7 +1141,7 @@ class Body:
 
     def action_input(self, new_readings: list[dict[str, Any]] | None = None,
                      correction_due: bool = False) -> dict[str, Any]:
-        """new_readings (the designer's): this tick's web_read readings; when there are any, the
+        """new_readings (the designer's): this tick's web pages and inbox files; when there are any, the
         writer's entry carries them, and adding what they teach to the note is due.
         correction_due (the designer's): the note has leads, and correcting one is due."""
         parts = self.parts()
@@ -1174,8 +1174,8 @@ class Body:
                               # the designer's: action sees the note it corrects, the latest only
                               **({"current_note": self._current_note()} if part == "writer" else {}),
                               **({"note_due": True, "learned_from": [
-                                  {"event": r["id"], "url": r["payload"]["reading"].get("url"),
-                                   "text": r["payload"]["reading"].get("text", "")} for r in new_readings or []]}
+                                  {"event": r["id"], **section}
+                                  for r in new_readings or [] for section in read_sections(r)]}
                                  if part == "writer" and due else {}),
                               **({"domains": params["domains"], **self._web_reads()} if part == "web_read" else {}),
                               **({"folder": params["folder"], "files_read": self._file_reads()}
@@ -1359,6 +1359,19 @@ def trim_oldest(text: str, excess: int) -> tuple[str, str]:
         return text, ""
     cut = next((m.end() for m in _SENTENCE_END.finditer(text) if m.end() >= excess), len(text))
     return text[cut:].lstrip(), text[:cut].rstrip()
+
+
+def read_sections(event: dict[str, Any]) -> list[dict[str, str]]:
+    """The text a reading of one of NOTE_SENSES holds, each with its URL or file name (the
+    designer's: what the agent writes about)."""
+    part = event["payload"].get("part")
+    reading = event["payload"].get("reading") or {}
+    if event["type"] != "sense" or part not in config.NOTE_SENSES:
+        return []
+    if part == "inbox":
+        return [{"file": r["file"], "text": r["text"]}
+                for r in reading.get("new_or_changed", []) + reading.get("continued", []) if r.get("text")]
+    return [{"url": reading.get("url"), "text": reading["text"]}] if reading.get("text") else []
 
 
 def _fetch(url: str, max_chars: int) -> tuple[int, str]:

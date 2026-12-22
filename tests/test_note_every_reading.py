@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from agent import config
+from agent import config, knowledge_doc
 from agent.body import PALETTE
 from agent.bookmark import Bookmark
 from agent.llm import MockLLM
@@ -115,7 +115,7 @@ def test_the_judge_reads_what_personal_is_drawn_to(tmp_path: Path) -> None:
 
 
 def test_the_prompts_and_the_palette_say_the_note_only_grows() -> None:
-    assert ACTION.prompt == "action_v32"
+    assert ACTION.prompt == "action_v33"
     words = system_prompt(ACTION.prompt)
     assert '"note_due": true' in words and "The note only grows" in words
     assert "What personal is drawn to is your direction" in system_prompt(JUDGE_PROMPT)
@@ -138,3 +138,28 @@ def test_the_judge_gets_no_plan_and_may_cite_personal(tmp_path: Path) -> None:
     assert "You are not given a plan" in words and '"plan", the plan you made' not in words
     loop.close()
     bm.close()
+
+
+def test_a_file_read_from_the_inbox_makes_the_note_due_and_is_quoted(h: Harness) -> None:
+    """The designer's: what it reads in world/inbox is written about like a web page."""
+    text = "The subjectivity of life is what it is like to live it, from the inside."
+    inbox = h.root / "world" / "inbox"
+    inbox.mkdir(parents=True, exist_ok=True)
+    h.designs[:] = [{"kind": "design", "content": "grow inbox", "cites": [],
+                     "action": {"verb": "grow", "args": {"part": "inbox", "reason": "to read", "params": []}}}]
+    h.ticks(1)
+    (inbox / "paper.txt").write_text(text, encoding="utf-8")
+    h.actions[:] = [[note("Life is subjective.")]]
+    h.ticks(1)
+    t = h.loop.tick_no
+    due = writer_entry(h.seen[-1])
+    assert due["note_due"] is True
+    event = due["learned_from"][0]["event"]
+    assert due["learned_from"] == [{"event": event, "file": "paper.txt", "text": text}]
+    assert [e for e in h.of("note") if e["tick"] == t]
+    assert not [e for e in h.of("missed_note") if e["tick"] == t]
+    assert knowledge_doc._web_text(h.loop.log, event) == text
+    assert knowledge_doc._reading(h.loop.log, event) == {"file": "paper.txt", "text": text}
+    assert "no quote from" in knowledge_doc._quote_problem(h.loop.log, "c", [event], [])
+    assert knowledge_doc._quote_problem(h.loop.log, "c", [event], [text]) is None
+    assert "a web page or a file in world/inbox was read" in system_prompt(ACTION.prompt)

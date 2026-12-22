@@ -64,7 +64,7 @@ WEB_READ_VERB = "read_web"
 RECORD_VERB = "record_knowledge"  # the designer's knowledge document, compulsory when there is knowing to record
 
 
-NOTE_VERB = "write_note"  # the designer's: compulsory each tick a web page was read
+NOTE_VERB = "write_note"  # the designer's: compulsory each tick a web page or an inbox file was read
 
 
 def corrects_lead(bid: dict[str, Any]) -> bool:
@@ -76,7 +76,7 @@ def corrects_lead(bid: dict[str, Any]) -> bool:
 
 def compulsory(bid: dict[str, Any], note_due: bool = False, correction_due: bool = False) -> bool:
     """An action the designer made compulsory: a read_web, a record_knowledge, on a tick a web
-    page was read a write_note, and while there are leads a write_note that corrects one."""
+    page or inbox file was read a write_note, and while there are leads a write_note that corrects one."""
     verb = (bid.get("action") or {}).get("verb") if bid.get("kind") == "action" else None
     return ((verb == WEB_READ_VERB and config.WEB_READ_EVERY_TICK)
             or (verb == RECORD_VERB and config.KNOWLEDGE_DOC)
@@ -122,7 +122,7 @@ def rank(bids: list[dict[str, Any]], scoring: Scoring, weights: dict[str, float]
          correction_due: bool = False) -> list[Ranked]:
     """Order bids by the regulator's priority times the weights. `heard` holds the
     event ids of the chat messages that arrived this tick, for the chat floor; `note_due`
-    whether a web page was read this tick, so a write_note is compulsory (the designer's)."""
+    whether a web page or inbox file was read this tick, so a write_note is compulsory (the designer's)."""
     lifted = _floor_targets(bids, scoring.scores, heard, note_due, correction_due)
     ranked = []
     for order, (bid, s) in enumerate(zip(bids, scoring.scores)):

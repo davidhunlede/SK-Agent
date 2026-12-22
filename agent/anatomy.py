@@ -76,7 +76,7 @@ RULES = [
     "The body acts only through the loop: every effector runs only what this tick's token lists. A watchdog turns "
     "every effector off if a tick runs too long; after a crash they stay off until a tick completes.",
     "The supermodule's judge holds back any proposal of action's that serves neither the need nor the want, except "
-    "the reply to a message heard that tick and the compulsory web read, knowledge record and, on a tick a page was read, the addition to the note.",
+    "the reply to a message heard that tick and the compulsory web read, knowledge record and, on a tick a page or an inbox file was read, the addition to the note.",
     "What speech says is checked before it is said; sentences that can't be shown true are cut.",
     "The chat is unreadable to the agent: no part rereads the conversation, and the trace has the chat taken out.",
     "The monitor's report is hidden from every part but the regulator.",

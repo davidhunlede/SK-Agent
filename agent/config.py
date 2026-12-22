@@ -234,6 +234,9 @@ WEB_READ_EVERY_TICK = True
 # (write_note), floored like the chat and never held by the gate; a tick without one is
 # logged as missed_note. action is given the new reading's text to write from.
 NOTE_EVERY_READING = True
+# The readings that make it due (and that a knowledge entry citing one must quote): web pages
+# and, by the designer's later choice, files read from world/inbox.
+NOTE_SENSES = ("web_read", "inbox")
 # The designer's: while the note has leads (self claims its process has not shown), correcting them in
 # writing is compulsory every tick: the writer's entry carries correction_due, action is told to propose a
 # write_note that corrects at least one, the best such write is floored like the chat and never held by
