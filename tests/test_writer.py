@@ -74,7 +74,7 @@ def test_an_old_body_loses_clock_and_gains_the_writer_as_the_designers_change(tm
 
 def test_action_is_offered_the_writer_and_nothing_is_read_back_before_a_note(h: Harness) -> None:
     offer = {e["verb"]: e for e in h.loop.body.action_input()["effectors"]}
-    assert set(offer["write_note"]["args"]) == {"self", "world", "condense", "corrects"}
+    assert set(offer["write_note"]["args"]) == {"self", "world", "corrects"}
     h.ticks(2)
     assert not [e for e in h.of("sense") if e["payload"]["part"] == "writer"]
 
@@ -146,7 +146,7 @@ def test_the_never_allowed_list_names_the_writer_as_the_one_exception() -> None:
 
 
 def test_action_and_perception_are_told_of_the_writer() -> None:
-    assert ACTION.prompt == "action_v30" and PERCEPTION.prompt == "perception_v18"
+    assert ACTION.prompt == "action_v31" and PERCEPTION.prompt == "perception_v18"
     assert "write_note" in system_prompt("action_v19")
     assert '"writer"' in system_prompt("perception_v15")
 
@@ -167,32 +167,53 @@ def test_action_sees_the_note_it_corrects(h: Harness) -> None:
     assert "start from it" in system_prompt("action_v20")
 
 
-def test_a_full_section_drops_its_oldest_lines_to_take_an_addition(h: Harness) -> None:
-    """The designer's: with WRITER_DROP_OLDEST an addition past WRITER_MAX_CHARS pushes the section's
-    oldest lines out until it fits, logged as `dropped`; the other section and newer lines stay."""
+def test_a_full_section_removes_as_many_old_characters_as_the_new_lines_need(h: Harness) -> None:
+    """The designer's: an addition past WRITER_MAX_CHARS removes only the oldest characters it needs
+    (to a word boundary), logged as `dropped`; the other section stays; condensing is off."""
     h.ticks(1)
-    line = "y" * 600
-    h.actions[:] = [write(f"one {line}", world="the world stays")]
+    first = " ".join(["alpha"] * 300)  # 1,799 characters
+    h.actions[:] = [write(first, world="the world stays")]
     h.ticks(1)
-    for n in ("two", "three"):
-        h.actions[:] = [write(f"{n} {line}")]
-        h.ticks(1)
-    h.actions[:] = [write(f"four {line}")]  # 4 x 605 > 2000: "one ..." must go
+    added = " ".join(["beta"] * 80)  # 399 characters: 199 too many
+    h.actions[:] = [write(added)]
     h.ticks(1)
     last = h.of("note")[-1]["payload"]
-    assert last["self"].split("\n")[0].startswith("two ") and last["self"].endswith(f"four {line}")
-    assert len(last["self"]) <= config.WRITER_MAX_CHARS and last["world"] == "the world stays"
-    assert last["dropped"] == {"self": [f"one {line}"]} and last["how"] == "added"
-    h.actions[:] = [write("z" * (config.WRITER_MAX_CHARS + 1))]  # one addition longer than a section still fails
+    gone = last["dropped"]["self"][0]
+    assert 199 <= len(gone) <= 199 + len("alpha ")
+    assert last["self"].startswith("alpha") and last["self"].endswith(added) and last["world"] == "the world stays"
+    assert config.WRITER_MAX_CHARS - len("alpha ") <= len(last["self"]) <= config.WRITER_MAX_CHARS
+    h.actions[:] = [write("tiny", condense=True)]
+    h.ticks(1)
+    assert "condensing is off" in [e["payload"] for e in h.of("effector_result") if not e["payload"]["ok"]][-1]["detail"]
+    h.actions[:] = [write("z" * (config.WRITER_MAX_CHARS + 1))]
     h.ticks(1)
     assert "more than the section's" in [e["payload"] for e in h.of("effector_result")
                                          if not e["payload"]["ok"]][-1]["detail"]
+
+
+def test_a_condensed_section_gets_its_earlier_text_back_once(h: Harness, monkeypatch) -> None:
+    monkeypatch.setattr(config, "WRITER_CONDENSE", True)
+    h.ticks(1)
+    big = " ".join(["gamma"] * 280)  # 1,679 characters: full enough to condense
+    h.actions[:] = [write(world=big)]
+    h.ticks(1)
+    h.actions[:] = [write(world="one sentence.", condense=True)]
+    h.ticks(1)
+    h.actions[:] = [write(world="a later line.")]
+    h.ticks(1)
+    h.loop.body.restore_condensed()
+    h.loop.body.restore_condensed()  # only once
+    restored = [e for e in h.of("note") if e["payload"]["how"] == "restored"]
+    assert len(restored) == 1
+    assert restored[0]["payload"]["world"] == f"{big}\na later line."
+    assert h.loop.body.note()["world"] == f"{big}\na later line."
 
 
 def test_a_full_section_fails_to_add_and_may_then_be_condensed(h: Harness, monkeypatch) -> None:
     """With WRITER_DROP_OLDEST off: adding past WRITER_MAX_CHARS fails; a section at least
     WRITER_CONDENSE_AT full may be condensed, and only to something shorter; a section not yet that full cannot."""
     monkeypatch.setattr(config, "WRITER_DROP_OLDEST", False)
+    monkeypatch.setattr(config, "WRITER_CONDENSE", True)
     h.ticks(1)
     h.actions[:] = [write("short"), write("tiny", condense=True)]  # one action a tick
     h.ticks(2)

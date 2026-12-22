@@ -103,9 +103,9 @@ PALETTE: dict[str, PartSpec] = {p.name: p for p in (
     PartSpec("writer", "act", "born",
              "Adds to one note in its own words, a section about itself and one about the world, saved in "
              "`world/notes/`: each write adds what it newly knows to the end of a section and keeps what it said; it "
-             "never rewrites the note (a section may be condensed once it is mostly full, and a lead, a claim about "
-             "itself its process has not shown, may be corrected). When an addition does not fit, the section's "
-             "oldest lines drop off to make room. Each tick perception reads it back",
+             "never rewrites the note (but a lead, a claim about itself its process has not shown, may be "
+             "corrected). When an addition does not fit, as many of the section's oldest characters as it "
+             "needs drop off. Each tick perception reads it back",
              verb="write_note"),
     # Grown from the palette. (clock was taken off by the designer: REMOVED_PARTS in config.py.)
     PartSpec("self_meter", "sense", "inside", "Its own token use, call latency, ticks today and budget left",
@@ -698,6 +698,41 @@ class Body:
         return None if e is None else {"event": e["id"], "tick": e["tick"],
                                        "self": e["payload"]["self"], "world": e["payload"]["world"]}
 
+    def restore_condensed(self) -> None:
+        """The designer's: give a section that was condensed back the text it held before, from the
+        log, keeping what was added since; once, logged as the designer's change."""
+        if not config.WRITER_RESTORE_CONDENSED:
+            return
+        notes = [e for e in self.log._events if e["type"] == "note"]
+        if not notes:
+            return
+        now = notes[-1]["payload"]
+        note, restored, dropped = {"self": now["self"], "world": now["world"]}, {}, {}
+        for k in ("self", "world"):
+            at = next((i for i in range(len(notes) - 1, 0, -1)
+                       if notes[i]["payload"].get("how") == "condensed" and k in notes[i]["payload"]["changed"]), None)
+            if at is None or any(k in e["payload"].get("restored", {}) for e in notes[at + 1:]):
+                continue
+            old, short = notes[at - 1]["payload"][k], notes[at]["payload"][k]
+            since = note[k][len(short):].strip("\n") if note[k].startswith(short) else note[k]
+            new = f"{old}\n{since}" if since else old
+            if len(new) > config.WRITER_MAX_CHARS:
+                new, gone = trim_oldest(new, len(new) - config.WRITER_MAX_CHARS)
+                dropped[k] = [gone]
+            note[k], restored[k] = new, notes[at - 1]["id"]
+        if not restored:
+            return
+        e = self.log.append("note", "machinery", {**note, "changed": sorted(restored), "how": "restored",
+                                                  "by": "designer", "restored": restored,
+                                                  **({"dropped": dropped} if dropped else {})}, notes[-1]["tick"])
+        self._save_note(e, note)
+
+    def _save_note(self, e: dict[str, Any], note: dict[str, str]) -> None:
+        self.notes.mkdir(parents=True, exist_ok=True)
+        (self.notes / "note.md").write_text(
+            f"# The agent's note ({e['id']}, tick {e['tick']})\n\n## About itself\n\n{note['self']}\n\n"
+            f"## About the world\n\n{note['world']}\n", encoding="utf-8")
+
     def _current_note(self) -> dict[str, Any] | None:
         note = self.note()
         return None if note is None else {"event": note["event"], "self": note["self"], "world": note["world"],
@@ -936,6 +971,8 @@ class Body:
         if not given and not corrects:
             raise ValueError('give "self", "world", "corrects" or more than one')
         condense = args.get("condense") in (True, "true", "True", 1, "1")
+        if condense and not config.WRITER_CONDENSE:
+            raise ValueError("condensing is off: add to the section, and its oldest characters make room")
         last = self.note() or {"self": "", "world": ""}
         note = {"self": last["self"], "world": last["world"]}
         corrected = self._correct(note, corrects) if corrects else []
@@ -956,20 +993,17 @@ class Body:
             else:
                 if v in old:
                     raise ValueError(f"the {k} section already says this")
-                lines = old.split("\n") if old else []
-                out: list[str] = []
-                if config.WRITER_DROP_OLDEST:  # the designer's: the oldest lines make room
+                new = f"{old}\n{v}" if old else v
+                if config.WRITER_DROP_OLDEST and len(new) > config.WRITER_MAX_CHARS:  # the oldest make room
                     if len(v) > config.WRITER_MAX_CHARS:
                         raise ValueError(f"an addition to {k} holds {len(v)} characters, more than the section's "
                                          f"{config.WRITER_MAX_CHARS}")
-                    while lines and len("\n".join(lines + [v])) > config.WRITER_MAX_CHARS:
-                        out.append(lines.pop(0))
-                new = "\n".join(lines + [v])
+                    kept, gone = trim_oldest(old, len(new) - config.WRITER_MAX_CHARS)
+                    new = f"{kept}\n{v}" if kept else v
+                    dropped[k] = [gone]
                 if len(new) > config.WRITER_MAX_CHARS:
                     raise ValueError(f"the {k} section is full ({len(old)} of {config.WRITER_MAX_CHARS} characters): "
                                      'condense it first, with "condense": true and a shorter text')
-                if out:
-                    dropped[k] = out
                 note[k] = new
         how = "condensed" if condense else ("added" if given and not corrected else
                                             "corrected" if not given else "added and corrected")
@@ -977,14 +1011,10 @@ class Body:
                                                "how": how, **({"corrected": corrected} if corrected else {}),
                                                **({"dropped": dropped} if dropped else {})},
                             self._tick())
-        self.notes.mkdir(parents=True, exist_ok=True)
-        (self.notes / "note.md").write_text(
-            f"# The agent's note ({e['id']}, tick {e['tick']})\n\n## About itself\n\n{note['self']}\n\n"
-            f"## About the world\n\n{note['world']}\n", encoding="utf-8")
+        self._save_note(e, note)
         done = [f"{'condensed' if condense else 'added to'} {' and '.join(sorted(given))}"] if given else []
         done += [f"corrected {len(corrected)} lead{'s' if len(corrected) != 1 else ''}"] if corrected else []
-        done += [f"dropped the {n} oldest line{'s' if n != 1 else ''} of {k} to make room"
-                 for k, n in ((k, len(v)) for k, v in sorted(dropped.items()))]
+        done += [f"removed the oldest {len(v[0])} characters of {k} to make room" for k, v in sorted(dropped.items())]
         return f"note {e['id']}: {', '.join(done)}"
 
     def _leads(self) -> list[dict[str, Any]]:
@@ -1128,10 +1158,10 @@ class Body:
                 offer.append({"part": part, "verb": spec.verb, "does": spec.does,
                               **({"args": {"self": "what it newly knows of itself, added to that section",
                                            "world": "what it newly knows of the world, added to that section",
-                                           "condense": f"true to replace a section holding at least "
-                                                       f"{int(config.WRITER_MAX_CHARS * config.WRITER_CONDENSE_AT)} "
-                                                       f"characters with a shorter text (each holds at most "
-                                                       f"{config.WRITER_MAX_CHARS})",
+                                           **({"condense": f"true to replace a section holding at least "
+                                                           f"{int(config.WRITER_MAX_CHARS * config.WRITER_CONDENSE_AT)} "
+                                                           f"characters with a shorter text"}
+                                              if config.WRITER_CONDENSE else {}),
                                            **({"corrects": [{"lead": "a lead, as the note words it",
                                                              "with": "what its process shows instead, or empty "
                                                                      "to take the lead out"}]}
@@ -1164,10 +1194,10 @@ class Body:
                                                                "exactly from readings"]}
                                                    if config.KNOWLEDGE_DOC_QUOTE_WEB else {}),
                                                 "cites": ["the source event ids it draws on"]}],
-                                   "condense": f"true to replace a document holding at least "
-                                               f"{int(config.KNOWLEDGE_DOC_MAX_CHARS * config.WRITER_CONDENSE_AT)} "
-                                               f"characters with shorter entries (it holds at most "
-                                               f"{config.KNOWLEDGE_DOC_MAX_CHARS})"},
+                                   **({"condense": f"true to replace a document holding at least "
+                                                   f"{int(config.KNOWLEDGE_DOC_MAX_CHARS * config.WRITER_CONDENSE_AT)} "
+                                                   f"characters with shorter entries"}
+                                      if config.WRITER_CONDENSE else {})},
                           **knowledge_doc.offer(self.log)})
         fired = {e["payload"]["alarm"] for e in self._events("alarm_set", "alarm_fired")
                  if e["type"] == "alarm_fired"}
@@ -1316,6 +1346,15 @@ def parse_alarm(text: str, now: datetime) -> datetime:
     except ValueError:
         raise ValueError(f"can't read the time {text!r}: use +minutes, HH:MM or an ISO time") from None
     return (at if at.tzinfo else at.astimezone()).astimezone(timezone.utc)
+
+
+def trim_oldest(text: str, excess: int) -> tuple[str, str]:
+    """Remove at least `excess` characters from the start of the text, up to a word boundary.
+    Returns what is kept and what is removed."""
+    cut = max(excess, 0)
+    while 0 < cut < len(text) and not (text[cut - 1].isspace() or text[cut].isspace()):
+        cut += 1
+    return text[cut:].lstrip(), text[:cut].rstrip()
 
 
 def _fetch(url: str, max_chars: int) -> tuple[int, str]:

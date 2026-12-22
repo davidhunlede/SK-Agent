@@ -1578,6 +1578,28 @@ SUPERMODULE["supermodule_judge_v9"] = PROMPTS["supermodule_judge_v9"] = SUPERMOD
     "\n\n" + _CHANGED + _RECENT.format(unit="claim of your orientation", whole="orientation"))
 
 
+# The designer's: no condensing; new lines remove as many of the oldest characters as they need
+# (action_v31).
+_t = SPECIALISTS["action_v30"]
+_a = _t.index("and an addition that would go past that")
+_b = _t.index("characters.", _t.index("and is allowed only once a section holds at least")) + len("characters.")
+_t = (_t[:_a] + "and an addition that would go past that removes as many characters from the start of the section, "
+      "the oldest, as it needs to fit. Nothing is condensed or rewritten." + _t[_b:])
+_a = _t.index("at 8000 characters it is full") if "at 8000 characters it is full" in _t else _t.index("characters it is full")
+_a = _t.rindex("; ", 0, _a) if "; at " not in _t else _t.index("; at ")
+_b = _t.index("replace them all).", _a) + len("replace them all).")
+_t = (_t[:_a] + f"; it holds at most {_config.KNOWLEDGE_DOC_MAX_CHARS} characters, and new entries remove as many "
+      "characters from the oldest entries as they need to fit." + _t[_b:])
+for _old, _new in ((", and condense the section when its oldest lines still say something you want to keep.", "."),
+                   ("; condense only a full section.", ".")):
+    assert _old in _t, _old
+    _t = _t.replace(_old, _new)
+assert "condens" not in _t.replace("Nothing is condensed or rewritten.", ""), "action_v31 still speaks of condensing"
+SPECIALISTS["action_v31"] = PROMPTS["action_v31"] = _t
+BARE = BARE | {"action_v31"}
+_FORMAT_OF["action_v31"] = _FORMAT_OF["action_v30"]
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

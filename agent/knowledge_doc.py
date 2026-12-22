@@ -3,7 +3,7 @@
 After each checked note, the claims that held (the designer's `knowledge` measure) are the
 knowing the note details. The agent records, through its writer's `record_knowledge`, the
 knowledge that composes each: in its own words, quoting what its sources say. The document
-grows; past KNOWLEDGE_DOC_MAX_CHARS it is full and may be condensed. It is read back from the
+grows; past KNOWLEDGE_DOC_MAX_CHARS new entries remove as many characters from the oldest as they need. It is read back from the
 log (the latest `knowledge_doc` event), so it survives a restart, and action and perception
 get it each tick with the note (the designer's widening of invariant 6's exception). Each
 addition is audited against its cited events alongside the next monitor, logged, never blocked.
@@ -136,6 +136,36 @@ def render(items: list[dict[str, Any]], event_id: str, tick: int | None) -> str:
     return "\n".join(out)
 
 
+def _make_room(items: list[dict[str, Any]], old: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Remove from the oldest entries only as many characters as the new ones need: from an entry's
+    knowledge, then its quotes; an entry with too little left goes whole. `old`: how many of the
+    items were there before (the new ones are never cut)."""
+    from agent.body import trim_oldest
+
+    items, dropped = [dict(x) for x in items], []
+    while old and (excess := size(items) - config.KNOWLEDGE_DOC_MAX_CHARS) > 0:
+        x = items[0]
+        if excess >= size([x]) - len(x["claim"]):  # nothing would be left behind its claim
+            items.pop(0)
+            old -= 1
+            dropped.append({"claim": x["claim"], "removed": size([x]), "whole": True})
+            continue
+        x["knowledge"], gone = trim_oldest(x["knowledge"], excess)
+        removed = gone
+        left = excess - len(gone)
+        quotes = []
+        for q in x.get("quotes", []):
+            if left > 0:
+                q, cut = trim_oldest(q, left)
+                removed, left = f"{removed} {cut}".strip(), left - len(cut)
+            if q:
+                quotes.append(q)
+        if "quotes" in x:
+            x["quotes"] = quotes
+        dropped.append({"claim": x["claim"], "removed": len(removed), "text": removed, "whole": False})
+    return items, dropped
+
+
 def record(log: EventLog, outbox: Path, args: dict[str, Any], tick: int | None) -> str:
     """The effector: add entries (or, with condense, replace them all with a shorter set)."""
     given = args.get("entries") or []
@@ -167,7 +197,10 @@ def record(log: EventLog, outbox: Path, args: dict[str, Any], tick: int | None) 
                     **({"quotes": quotes} if quotes else {})})
     if refused and (condense or not new):  # a condensed set replaces everything: all of it must stand
         raise ValueError("; ".join(f"the entry for {x['claim'][:60]!r}: {x['why']}" for x in refused))
+    if condense and not config.WRITER_CONDENSE:
+        raise ValueError("condensing is off: add entries, and the oldest characters make room")
     old = entries(log)
+    dropped: list[dict[str, Any]] = []
     if condense:
         full_at = int(config.KNOWLEDGE_DOC_MAX_CHARS * config.WRITER_CONDENSE_AT)
         if size(old) < full_at:
@@ -182,12 +215,15 @@ def record(log: EventLog, outbox: Path, args: dict[str, Any], tick: int | None) 
         if not added:
             raise ValueError("the document already records each of these")
         items = old + added
+        if config.WRITER_DROP_OLDEST and size(added) <= config.KNOWLEDGE_DOC_MAX_CHARS:
+            items, dropped = _make_room(items, len(old))
         if size(items) > config.KNOWLEDGE_DOC_MAX_CHARS:
             raise ValueError(f"the document is full ({size(old)} of {config.KNOWLEDGE_DOC_MAX_CHARS} characters): "
                              'condense it first, with "condense": true and shorter entries')
     e = log.append(TYPE, "writer", {"entries": items, "added": added,
                                     "how": "condensed" if condense else "added",
-                                    **({"refused": refused} if refused else {})}, tick)
+                                    **({"refused": refused} if refused else {}),
+                                    **({"dropped": dropped} if dropped else {})}, tick)
     outbox.mkdir(parents=True, exist_ok=True)
     (outbox / FILE).write_text(render(items, e["id"], tick), encoding="utf-8")
     return f"{FILE} {e['id']}: {'condensed to' if condense else 'added'} {len(added)} entr{'y' if len(added) == 1 else 'ies'}"

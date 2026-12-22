@@ -122,6 +122,12 @@ WRITER_CONDENSE_AT = 0.75
 # oldest lines out until it fits, logged with what was dropped (the note event's "dropped"). False:
 # the addition fails and the section must be condensed first.
 WRITER_DROP_OLDEST = True
+# Then only as many characters as the new lines need are removed from the start, the oldest, to the
+# next word boundary; the knowledge document does the same with its oldest entries. Condensing is off
+# (the agent condensed a full section to one sentence and lost the rest); True offers it again.
+WRITER_CONDENSE = False
+# On open, a section that was condensed gets back the text it held before, from the log, once.
+WRITER_RESTORE_CONDENSED = True
 # The designer's: the knowledge document, world/outbox/knowledge.md. After each checked note,
 # action is offered a compulsory record_knowledge (the writer's): for each claim that held and
 # is not yet recorded, the knowledge behind it, quoting its sources. It grows; past

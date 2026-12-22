@@ -86,6 +86,8 @@ def test_an_entry_without_a_real_source_or_a_claim_fails(h: Harness, entry: dict
 
 
 def test_a_full_document_fails_to_grow_and_may_then_be_condensed(h: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(config, "WRITER_DROP_OLDEST", False)
+    monkeypatch.setattr(config, "WRITER_CONDENSE", True)
     monkeypatch.setattr(config, "KNOWLEDGE_DOC_MAX_CHARS", 100)
     h.ticks(1)
     src = h.of("tick_begin")[-1]["id"]
@@ -150,3 +152,26 @@ def test_the_reply_form_lets_a_model_send_quotes() -> None:
     spec = KnowledgeSpec.model_validate({"verb": "record_knowledge", "args": {"entries": [
         {"claim": "c", "knowledge": "k", "cites": ["e-1"], "quotes": ["the words read"]}]}})
     assert spec.model_dump()["args"]["entries"][0]["quotes"] == ["the words read"]
+
+
+def test_a_full_document_removes_old_characters_to_take_new_entries(h: Harness) -> None:
+    """The designer's: the document does what the note does, on its oldest entries."""
+    checked_note(h)
+    src = h.of("note")[-1]["id"]
+    out = h.root / "world" / "outbox"
+
+    def add(claim: str, length: int) -> None:
+        knowledge_doc.record(h.bm.log, out, {"entries": [{"claim": claim, "knowledge": "word " * (length // 5),
+                                                           "cites": [src]}]}, 3)
+
+    add("first", 3000)
+    add("second", 3000)
+    add("third", 2500)  # about 500 too many
+    doc = knowledge_doc.entries(h.bm.log)
+    assert [x["claim"] for x in doc] == ["first", "second", "third"]
+    assert knowledge_doc.size(doc) <= config.KNOWLEDGE_DOC_MAX_CHARS and 2400 < len(doc[0]["knowledge"]) < 2600
+    assert len(doc[1]["knowledge"]) > 2900
+    add("fourth", 5000)  # the first goes whole, the second is cut
+    doc = knowledge_doc.entries(h.bm.log)
+    assert [x["claim"] for x in doc] == ["second", "third", "fourth"]
+    assert h.of("knowledge_doc")[-1]["payload"]["dropped"][0]["whole"] is True
