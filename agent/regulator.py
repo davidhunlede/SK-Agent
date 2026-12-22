@@ -14,7 +14,7 @@ from agent import config
 from agent.llm import LLM, Usage
 from agent.schemas import RegulatorOut, Score
 
-PROMPT = "regulator_v11"  # the designer's: under the membrane; circular claims not counted
+PROMPT = "regulator_v12"  # the designer's: under the membrane; filed self claims count, repeats do not
 
 
 @dataclass(frozen=True)

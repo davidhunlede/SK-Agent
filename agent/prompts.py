@@ -1724,6 +1724,22 @@ for _name, _from, _old, _new in (
     _FORMAT_OF[_name] = _FORMAT_OF[_from]
 
 
+# The designer's: claims filed in the self-knowledge document count towards the need (regulator_v12).
+_r = PROMPTS["regulator_v11"]
+for _old, _new in (
+        ("How much it knows of itself is measured by amount: how many of the claims about itself in its own note (the "
+         "section about itself that its writer keeps) hold against what its process shows and are not already compiled "
+         "as knowledge (in its knowledge document); a claim already compiled is circular and does not count.",
+         "How much it knows of itself is measured by amount: the claims about itself it has shown, kept in its "
+         "self-knowledge document, together with those in its note's section about itself that hold against what its "
+         "process shows and are not already there; repeating one already there adds nothing."),
+        ("in claims about itself in its note that hold and are not already compiled (negative",
+         "in claims about itself shown and not already counted (negative")):
+    assert _old in _r, _old
+    _r = _r.replace(_old, _new)
+PROMPTS["regulator_v12"] = _r
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

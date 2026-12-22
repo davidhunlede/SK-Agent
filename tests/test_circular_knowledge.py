@@ -93,6 +93,7 @@ def test_it_can_be_turned_off(h: Harness, monkeypatch: pytest.MonkeyPatch) -> No
 def test_the_regulator_and_the_supermodule_are_told_circular_claims_do_not_count() -> None:
     from agent.anatomy import NEED_AND_LEARNING
     from agent.regulator import PROMPT as REGULATOR_PROMPT
-    assert REGULATOR_PROMPT == "regulator_v11"
-    assert "already compiled is circular and does not count" in system_prompt(REGULATOR_PROMPT)
-    assert "is circular and is not counted" in NEED_AND_LEARNING
+    assert REGULATOR_PROMPT == "regulator_v12"
+    assert "not already compiled as knowledge" in system_prompt(REGULATOR_PROMPT)  # the world
+    assert "repeating one already there adds nothing" in system_prompt(REGULATOR_PROMPT)
+    assert "is circular and adds nothing" in NEED_AND_LEARNING

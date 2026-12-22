@@ -126,7 +126,7 @@ async def measure(log: EventLog, llm: LLM, note: dict[str, Any], tick: int | Non
     worldc = [c.model_dump() for c in out.world_claims]
     log.append(TYPE, "machinery", {
         # the designer's: a claim already compiled as knowledge (circular) is not counted
-        "note": note["id"], "need": counted(selfc), "want": counted(worldc),
+        "note": note["id"], "need": need_of(log, selfc), "want": counted(worldc),
         "self_claims": selfc, "world_claims": worldc,
     }, tick)
     return res.usage
@@ -144,6 +144,20 @@ def _learning(log: EventLog) -> dict[str, Any]:
 def counted(claims: list[dict[str, Any]]) -> int:
     """How many claims hold and are not circular (already compiled as knowledge)."""
     return sum(1 for c in claims if c["holds"] and not c.get("circular"))
+
+
+def need_of(log: EventLog, claims: list[dict[str, Any]]) -> int:
+    """The designer's: what it knows of itself is every claim filed in the self-knowledge document,
+    with those newly shown in the note, so the need does not fall when shown claims move out."""
+    e = next((e for e in reversed(log._events) if e["type"] == "self_knowledge_doc"), None)
+    if not config.SELF_KNOWLEDGE_DOC or e is None:
+        return counted(claims)
+    filed = {_plain(x["claim"]) for x in e["payload"]["entries"]}
+    return len(filed) + counted([c for c in claims if _plain(c.get("text", "")) not in filed])
+
+
+def _plain(text: str) -> str:
+    return " ".join(str(text).lower().split()).strip(" .!?;:")
 
 
 def compiled(log: EventLog) -> list[dict[str, Any]]:

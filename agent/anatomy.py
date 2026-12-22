@@ -95,10 +95,10 @@ RULES = [
 
 NEED_AND_LEARNING = (
     "The agent has one need, to know itself, and a want, to know the world, in proportion to the need. Both are "
-    "measured by amount when a note is written: the need is how many claims in the note's section about itself "
-    "hold against its process; the want, how many in its section about the world hold against what reached it from "
-    "the world. A claim the knowledge document already compiles is circular and is not counted, so both measure "
-    "knowing not yet compiled. Its own writing (its note, its knowledge document, its writer's acts, the note read "
+    "measured by amount when a note is written: the need is the claims about itself in its self-knowledge "
+    "document together with those newly shown in the note's section about itself; the want, how many in its section about the world hold against what reached it from "
+    "the world. A claim already compiled is circular and adds nothing: the want counts only what is not yet in "
+    "the knowledge document, and the need counts each claim about itself once. Its own writing (its note, its knowledge document, its writer's acts, the note read "
     "back) is not evidence for a claim about itself: a self claim holds only if what its process did shows it. The "
     "self claims that do not hold are leads, subjects it must verify and correct: the self module evaluates the agent "
     "by them, and action's writer may correct each in the note. A self claim found shown moves to the self-knowledge document. "

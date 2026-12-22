@@ -89,3 +89,22 @@ def test_what_the_last_check_showed_is_filed_on_open(h: Harness) -> None:
     h.open()
     assert [x["claim"] for x in self_knowledge.entries(h.bm.log)] == ["My specialists bid each tick."]
     assert "bid each tick" not in h.loop.body.note()["self"]
+
+
+def test_filed_claims_count_towards_the_need(h: Harness) -> None:
+    """The designer's: moving a shown claim out does not lower the need."""
+    first, second = "My specialists bid each tick.", "My effectors run behind a token."
+    def check(claim: str):
+        return lambda p: {"self_claims": [{"text": claim, "sources": [], "holds": True, "why": "shown",
+                                           "circular": False}], "world_claims": []}
+    h.ticks(1)
+    h.llm.overrides["knowledge"] = check(first)
+    h.actions[:] = [write(first, None)]
+    h.ticks(3)
+    assert knowledge.amounts(h.bm.log).need == 1
+    h.llm.overrides["knowledge"] = check(second)
+    h.actions[:] = [write(second, None)]
+    h.ticks(3)
+    assert [x["claim"] for x in self_knowledge.entries(h.bm.log)] == [first, second]
+    assert knowledge.amounts(h.bm.log).need == 2
+    assert knowledge.need_of(h.bm.log, [{"text": first, "holds": True}]) == 2  # once each
