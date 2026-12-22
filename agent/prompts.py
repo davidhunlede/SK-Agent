@@ -1655,6 +1655,14 @@ BARE = BARE | {"action_v35"}
 _FORMAT_OF["action_v35"] = _FORMAT_OF["action_v34"]
 
 
+# The designer's: morphology learns from what was pruned (morphology_v22).
+SPECIALISTS["morphology_v22"] = PROMPTS["morphology_v22"] = SPECIALISTS["morphology_v21"] + (
+    ' "pruned" lists every part your body has pruned, each with why and the event: learn from them, and do not '
+    "propose or invent those parts again, or others that would be removed for the same reason.")
+BARE = BARE | {"morphology_v22"}
+_FORMAT_OF["morphology_v22"] = _FORMAT_OF["morphology_v21"]
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

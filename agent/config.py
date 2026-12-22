@@ -115,6 +115,19 @@ REMOVED_PARTS: tuple[str, ...] = ("clock", "self_module", "awareness_module", "c
                                   # the designer pruned the invented stats senses; their names can't be invented again
                                   "note_stats", "outbox_stats", "disk_stats", "event_stats", "library_stats",
                                   "outbox_count")
+# The designer's: every part removed from the body is registered, once, as pruned by the agent, so it
+# learns from the removal: on open, a body with a history gets one `prune` change per part, with why.
+# The designer_mark event (machinery-only) lists which prunes were registered this way. {} turns it off.
+_COUNTED = "it only counted things; a count added nothing to what the body knows of itself or the world"
+_FOLDED = "it was folded into the supermodule, which does its job as one of three runs"
+REGISTERED_AS_PRUNED: dict[str, str] = {
+    "clock": "the time it gave added nothing to what the body knows of itself or the world",
+    "self_module": _FOLDED, "awareness_module": _FOLDED, "consciousness_module": _FOLDED,
+    "social": "it was replaced by personal, which follows what the body is drawn to",
+    "memory": "it searched the past; the body now keeps what it knows in its note and knowledge document",
+    "note_stats": _COUNTED, "outbox_stats": _COUNTED, "disk_stats": _COUNTED, "event_stats": _COUNTED,
+    "library_stats": _COUNTED, "outbox_count": _COUNTED,
+}
 WRITER_MAX_CHARS = 2000  # each section of the writer's note ("self" and "world")
 # The designer's: a write adds to a section; a section may be condensed (rewritten shorter) only once
 # it is at least this full.

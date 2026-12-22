@@ -36,7 +36,7 @@ REPORT_TYPES = frozenset({"report"})
 # and the agent is not shown what it has learned about its specialists.
 # Scenario markers ("scenario") are the designer's notes for the observation (stage 7).
 PRIVATE_TYPES = frozenset({"usage", "budget", "inspection", "metrics", "credit", "audit", "models", "weights",
-                           "world_proportion", "scenario", "knowledge"})
+                           "world_proportion", "scenario", "knowledge", "designer_mark"})
 # Outbox contents and the verb that writes them.
 OUTBOX_TYPES = frozenset({"outbox_write"})
 OUTBOX_VERBS = frozenset({"write_outbox"})

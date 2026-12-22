@@ -148,8 +148,8 @@ def test_the_stats_senses_are_pruned_and_cannot_be_invented_again(h: Harness) ->
     h.close()
     h.open()
     assert not set(STATS) & set(h.parts)
-    aligned = h.of("body")[-1]["payload"]["change"]
-    assert aligned["verb"] == "align" and set(aligned["removed"]) == set(STATS)
+    aligned = [e["payload"]["change"] for e in h.of("body") if e["payload"]["change"]["verb"] == "align"][-1]
+    assert set(aligned["removed"]) == set(STATS)
     from agent.body import INVENTED, palette_view
     assert not set(STATS) & set(INVENTED) and not set(STATS) & {p["part"] for p in palette_view()}
     bid = {"id": "b-9-9", "action": {"verb": "invent", "args": {
@@ -157,3 +157,20 @@ def test_the_stats_senses_are_pruned_and_cannot_be_invented_again(h: Harness) ->
     assert h.loop.body.invent(bid, h.loop.tick_no) == "refused"
     refused = [e["payload"] for e in h.of("refusal") if e["payload"].get("part") == "note_stats"]
     assert refused and "off the palette" in refused[-1]["reason"]
+
+
+def test_removed_parts_are_registered_once_as_pruned_by_the_agent(h: Harness) -> None:
+    """The designer's: so it learns from their removal; a new body registers nothing."""
+    assert not h.of("designer_mark")
+    h.ticks(1)
+    for _ in range(2):
+        h.close()
+        h.open()
+    mark = h.of("designer_mark")
+    assert len(mark) == 1 and set(mark[0]["payload"]["registered"]) == set(config.REGISTERED_AS_PRUNED)
+    prunes = [e["payload"]["change"] for e in h.of("body") if e["payload"]["change"]["verb"] == "prune"]
+    assert sorted(c["part"] for c in prunes) == sorted(config.REGISTERED_AS_PRUNED)
+    assert all("by" not in c and c["reason"] for c in prunes)
+    seen = h.loop.body.morphology_input(h.loop.tick_no)["pruned"]
+    assert {p["part"] for p in seen} == set(config.REGISTERED_AS_PRUNED) and all(p["why"] for p in seen)
+    h.ticks(1)

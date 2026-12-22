@@ -698,6 +698,23 @@ class Body:
         return None if e is None else {"event": e["id"], "tick": e["tick"],
                                        "self": e["payload"]["self"], "world": e["payload"]["world"]}
 
+    def register_removals(self) -> None:
+        """The designer's: register each removed part as pruned by the agent (REGISTERED_AS_PRUNED),
+        once, in a body that has lived, so it learns from the removal. A machinery-only
+        designer_mark says which prunes were registered rather than decided by the agent."""
+        events = self.log._events
+        ticks = [e["tick"] for e in events if e["type"] == "tick_begin"]
+        if not ticks:
+            return
+        done = {p for e in events if e["type"] == "designer_mark" for p in e["payload"].get("registered", {})}
+        added = {}
+        for part, reason in config.REGISTERED_AS_PRUNED.items():
+            if part not in done and part not in self.parts():
+                added[part] = self.log.append("body", "machinery", {"plan": self.plan, "change": {
+                    "verb": "prune", "part": part, "reason": reason}}, ticks[-1])["id"]
+        if added:
+            self.log.append("designer_mark", "machinery", {"registered": added}, ticks[-1])
+
     def restore_condensed(self) -> None:
         """The designer's: give a section that was condensed back the text it held before, from the
         log, keeping what was added since; once, logged as the designer's change."""
@@ -1320,6 +1337,12 @@ class Body:
             "body": self.plan,
             "realized_dE_by_part": {p: {"sum": round(sum(v), 4), "count": len(v)} for p, v in dE.items()},
             "history": history[-12:],
+            # Every part the body has pruned, with why, however long ago, so it can learn from them.
+            "pruned": list({e["payload"]["change"]["part"]: {"part": e["payload"]["change"]["part"],
+                                                             "why": e["payload"]["change"].get("reason"),
+                                                             "event": e["id"]}
+                            for e in self._events("body")
+                            if e["payload"]["change"]["verb"] == "prune"}.values()),
             "waiting": [r["request"] for r in self._open()],
             "ticks_until_a_change_is_allowed": self.ticks_until_change(tick),
             "standing_approval": {part: dict(values) for part, values in config.STANDING_APPROVAL.items()},
