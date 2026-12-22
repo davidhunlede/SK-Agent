@@ -53,7 +53,7 @@ def test_a_correction_moves_to_the_document_only_once_shown(h: Harness) -> None:
     assert writer["self_knowledge_document"] == [FIXED]
     assert h.loop.body.sense(h.loop.tick_no) is not None
     assert h.loop.body._sense_writer({}, h.loop.tick_no)["self_knowledge_document"] == [FIXED]
-    assert ACTION.prompt == "action_v38" and "self_knowledge_document" in system_prompt(ACTION.prompt)
+    assert ACTION.prompt == "action_v39" and "self_knowledge_document" in system_prompt(ACTION.prompt)
 
 
 def test_the_loop_files_a_correction_the_check_confirms(h: Harness) -> None:
@@ -108,3 +108,29 @@ def test_filed_claims_count_towards_the_need(h: Harness) -> None:
     assert [x["claim"] for x in self_knowledge.entries(h.bm.log)] == [first, second]
     assert knowledge.amounts(h.bm.log).need == 2
     assert knowledge.need_of(h.bm.log, [{"text": first, "holds": True}]) == 2  # once each
+
+
+def test_one_sentence_cannot_replace_many_leads(h: Harness) -> None:
+    """From the designer's run: one replacement given for every lead filled the note with copies."""
+    h.llm.overrides["knowledge"] = lambda p: {"self_claims": [], "world_claims": []}
+    lead_on(h, "I dream.\nI never stop.")
+    h.bm.log.append("knowledge", "machinery", {
+        "note": h.of("note")[-1]["id"], "need": 0, "want": 0, "world_claims": [],
+        "self_claims": [{"text": t, "sources": [], "holds": False, "why": "no"} for t in ("I dream.", "I never stop.")]})
+    both = correct("I dream.", FIXED)
+    both["action"]["args"]["corrects"].append({"lead": "I never stop.", "with": FIXED})
+    h.actions[:] = [both]
+    h.ticks(1)
+    assert h.loop.body.note()["self"].split("\n") == [FIXED, "I never stop."]
+
+
+def test_repeated_and_filed_lines_leave_the_note_on_open(h: Harness) -> None:
+    lead_on(h, "I bid.")
+    shown(h, "I bid.", True)
+    h.loop.body.file_self_knowledge(h.loop.tick_no)
+    h.bm.log.append("note", "machinery", {"self": "I bid.\nI wait.\nI wait.\nI bid.", "world": "",
+                                          "changed": ["self"], "how": "added"}, h.loop.tick_no)
+    h.close()
+    h.open()
+    assert h.loop.body.note()["self"] == "I wait."
+    assert [x["claim"] for x in self_knowledge.entries(h.bm.log)] == ["I bid."]

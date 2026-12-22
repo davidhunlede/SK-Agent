@@ -1740,6 +1740,17 @@ for _old, _new in (
 PROMPTS["regulator_v12"] = _r
 
 
+# The designer's: a replacement repeated, or already known, is refused (action_v39).
+_t = SPECIALISTS["action_v38"]
+_old = 'Correcting a lead means replacing it with a corrected claim: "with" is never empty.'
+assert _old in _t
+_t = _t.replace(_old, _old + " Each replacement says something different: one another line already says, or one "
+                "your self-knowledge document already holds, is refused and that lead stays.")
+SPECIALISTS["action_v39"] = PROMPTS["action_v39"] = _t
+BARE = BARE | {"action_v39"}
+_FORMAT_OF["action_v39"] = _FORMAT_OF["action_v38"]
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

@@ -775,10 +775,11 @@ class Body:
             knowledge_doc.remove_self_entries(self.log, self.outbox, ticks[-1] if ticks else None)
 
     def file_shown_on_open(self) -> None:
-        """The first filing: what the latest check already found shown, before any new note."""
-        if not any(e["type"] == self_knowledge.TYPE for e in self.log._events):
-            ticks = [e["tick"] for e in self.log._events if e["type"] == "tick_begin"]
-            self.file_self_knowledge(ticks[-1] if ticks else None, circular_too=True)
+        """On open: the first filing, of what the latest check already found shown; later, only
+        lines repeating what is filed or said are cleared."""
+        ticks = [e["tick"] for e in self.log._events if e["type"] == "tick_begin"]
+        first = not any(e["type"] == self_knowledge.TYPE for e in self.log._events)
+        self.file_self_knowledge(ticks[-1] if ticks else None, circular_too=first)
 
     def file_self_knowledge(self, tick: int | None, circular_too: bool = False) -> None:
         """The designer's: move each self claim the check found shown out of the note into the
@@ -787,15 +788,24 @@ class Body:
         if not config.SELF_KNOWLEDGE_DOC or last is None:
             return
         found = self_knowledge.verified(self.log, last["self"], circular_too)
-        if not found:
-            return
         lines = last["self"].split("\n")
         for x in found:
             lines = [line.replace(x["claim"], "").strip() if x["claim"] in line else
                      ("" if self_knowledge._norm(line) == self_knowledge._norm(x["claim"]) else line)
                      for line in lines]
-        note = {"self": "\n".join(line for line in lines if line.strip(" .!?;:")), "world": last["world"]}
-        self_knowledge.add(self.log, self.outbox, found, tick)
+        # A line that only repeats a filed claim, or a line above it, leaves the note too.
+        seen = {self_knowledge._norm(x["claim"]) for x in [*self_knowledge.entries(self.log), *found]}
+        kept = []
+        for line in lines:
+            key = self_knowledge._norm(line)
+            if key and key not in seen:
+                kept.append(line)
+                seen.add(key)
+        note = {"self": "\n".join(kept), "world": last["world"]}
+        if not found and note["self"] == last["self"]:
+            return
+        if found:
+            self_knowledge.add(self.log, self.outbox, found, tick)
         e = self.log.append("note", "machinery", {**note, "changed": ["self"], "how": "filed",
                                                   "filed": [x["claim"] for x in found]}, tick)
         self._save_note(e, note)
@@ -1104,6 +1114,8 @@ class Body:
             raise ValueError('"corrects" is a list of {"lead", "with"}')
         open_leads = {" ".join(x["claim"].lower().split()) for x in leads(self.log)}
         lines = note["self"].split("\n")
+        filed = {self_knowledge._norm(x["claim"]) for x in self_knowledge.entries(self.log)} \
+            if config.SELF_KNOWLEDGE_DOC else set()
         done, refused = [], []
         for c in corrects:
             c = c if isinstance(c, dict) else {}
@@ -1128,8 +1140,13 @@ class Body:
             else:
                 refused.append(f"give the lead {lead[:60]!r} as the note words it")
                 continue
-            if fixed.strip() and fixed.strip() in note["self"]:
+            said = self_knowledge._norm("\n".join(line for i, line in enumerate(lines) if i != at))
+            if self_knowledge._norm(with_) in said:  # as it stands now, this write's replacements included
                 refused.append("the self section already says that; give what it now knows instead of the lead")
+                continue
+            if self_knowledge._norm(with_) in filed:
+                refused.append("the self-knowledge document already holds that; give what it now knows "
+                               "instead of the lead")
                 continue
             lines[at] = fixed.strip()
             done.append({"lead": lead, "with": with_})
