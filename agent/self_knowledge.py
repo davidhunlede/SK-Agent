@@ -1,10 +1,10 @@
 """The self-knowledge document (the designer's): world/outbox/self_knowledge.md.
 
-A corrected claim about the agent stays in the note until the check finds its process shows it;
-then it moves out of the note into this document, so what is shown never mixes with what is not.
-The claim is the agent's own words; the machinery only moves it. The document is read back from
-the log (the latest `self_knowledge_doc` event) by action and perception (the designer's widening
-of invariant 6's exception), and it holds at most SELF_KNOWLEDGE_MAX_CHARS, the oldest going first.
+A claim about the agent that the check finds its process shows goes straight here and leaves the
+note, so what is shown never mixes with what is not. The claim is the agent's own words; the
+machinery only moves it. The document is read back from the log (the latest `self_knowledge_doc`
+event) by action and perception (the designer's widening of invariant 6's exception), and it holds
+at most SELF_KNOWLEDGE_MAX_CHARS, the oldest going first.
 """
 from __future__ import annotations
 
@@ -27,28 +27,22 @@ def entries(log: EventLog) -> list[dict[str, Any]]:
     return [] if e is None else list(e["payload"]["entries"])
 
 
-def verified(log: EventLog, note_self: str) -> list[dict[str, Any]]:
-    """The corrected claims still in the note that the latest check found to hold, not filed yet."""
+def verified(log: EventLog, note_self: str, circular_too: bool = False) -> list[dict[str, Any]]:
+    """The claims in the note's self section that the latest check found to hold. A circular one
+    says what is compiled already, so it is not filed again (`circular_too` for the first filing,
+    when what it repeated has just left the knowledge document)."""
     check = next((e for e in reversed(log._events) if e["type"] == "knowledge"), None)
     if check is None:
         return []
-    claims = check["payload"].get("self_claims", [])
-    held = [c for c in claims if c.get("holds") and _norm(c["text"])]
-    failed = [_norm(c["text"]) for c in claims if not c.get("holds") and _norm(c["text"])]
     done = {_norm(x["claim"]) for x in entries(log)}
-    said, found = _norm(note_self), []
-    for e in log._events:
-        if e["type"] != "note":
+    lines, found = note_self.split("\n"), []
+    for c in check["payload"].get("self_claims", []):
+        text, key = str(c.get("text", "")).strip(), _norm(c.get("text", ""))
+        if not c.get("holds") or not key or key in done or (c.get("circular") and not circular_too):
             continue
-        for c in e["payload"].get("corrected", []):
-            w, key = c.get("with", "").strip(), _norm(c.get("with", ""))
-            if not key or key in done or key not in said or any(f in key for f in failed):
-                continue
-            covering = [h for h in held if key in _norm(h["text"]) or _norm(h["text"]) in key]
-            if covering:
-                done.add(key)
-                found.append({"claim": w, "why": covering[0].get("why", ""),
-                              "cites": list(covering[0].get("sources", []))})
+        if any(text in line or _norm(line) == key for line in lines):  # in the note, so it can leave it
+            done.add(key)
+            found.append({"claim": text, "why": c.get("why", ""), "cites": list(c.get("sources", []))})
     return found
 
 
@@ -61,7 +55,7 @@ def add(log: EventLog, outbox: Path, found: list[dict[str, Any]], tick: int | No
     e = log.append(TYPE, "machinery", {"entries": items, "added": added,
                                        **({"dropped": dropped} if dropped else {})}, tick)
     out = [f"# What the agent knows of itself ({e['id']}, tick {tick})", "",
-           "Each claim it corrected that its process was then found to show, in its own words.", ""]
+           "Each claim about itself that its process was found to show, in its own words.", ""]
     for x in items:
         out += [f"## {x['claim']}", "", x["why"], "",
                 f"Sources: {', '.join(x['cites']) or 'none'} (shown at tick {x.get('tick')})", ""]

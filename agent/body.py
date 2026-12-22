@@ -774,13 +774,19 @@ class Body:
             ticks = [e["tick"] for e in self.log._events if e["type"] == "tick_begin"]
             knowledge_doc.remove_self_entries(self.log, self.outbox, ticks[-1] if ticks else None)
 
-    def file_self_knowledge(self, tick: int) -> None:
-        """The designer's: move each corrected claim the check found shown out of the note into
-        the self-knowledge document."""
+    def file_shown_on_open(self) -> None:
+        """The first filing: what the latest check already found shown, before any new note."""
+        if not any(e["type"] == self_knowledge.TYPE for e in self.log._events):
+            ticks = [e["tick"] for e in self.log._events if e["type"] == "tick_begin"]
+            self.file_self_knowledge(ticks[-1] if ticks else None, circular_too=True)
+
+    def file_self_knowledge(self, tick: int | None, circular_too: bool = False) -> None:
+        """The designer's: move each self claim the check found shown out of the note into the
+        self-knowledge document."""
         last = self.note()
         if not config.SELF_KNOWLEDGE_DOC or last is None:
             return
-        found = self_knowledge.verified(self.log, last["self"])
+        found = self_knowledge.verified(self.log, last["self"], circular_too)
         if not found:
             return
         lines = last["self"].split("\n")

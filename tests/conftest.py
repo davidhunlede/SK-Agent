@@ -7,6 +7,8 @@ from typing import Any
 
 import pytest
 
+from agent import config
+
 from agent.bookmark import Bookmark
 from agent.integrity import Integrity
 
@@ -75,3 +77,10 @@ def pytest_pyfunc_call(pyfuncitem: pytest.Function) -> bool | None:
         asyncio.run(asyncio.wait_for(pyfuncitem.obj(**args), timeout=60))
         return True
     return None
+
+
+@pytest.fixture(autouse=True)
+def shown_claims_stay_in_the_note(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Filing shown claims away has its own tests; the others test the note with its claims in place."""
+    if request.module.__name__.split(".")[-1] != "test_self_knowledge":
+        monkeypatch.setattr(config, "SELF_KNOWLEDGE_DOC", False)

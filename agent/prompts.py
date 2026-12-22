@@ -1709,6 +1709,21 @@ PROMPTS["knowledge_v5"] = PROMPTS["knowledge_v4"].replace(
     _old, _old + " Give each claim in the note's own words, copied exactly from it, not reworded.")
 
 
+# The designer's: every self claim that holds goes to the self-knowledge document (perception_v20, action_v38).
+for _name, _from, _old, _new in (
+        ("perception_v20", "perception_v19", "the claims about itself it corrected that were then shown, moved there "
+         "from the note", "the claims about itself that its process was found to show, moved there from the note"),
+        ("action_v38", "action_v37", "each claim about itself you corrected moves there from the note once it is found "
+         "shown, so the note's self section holds only what is not yet corrected or shown",
+         "each claim about itself moves there from the note as soon as its process is found to show it, so the note's "
+         "self section holds only what is not yet shown")):
+    _t = SPECIALISTS[_from]
+    assert _old in _t, _old
+    SPECIALISTS[_name] = PROMPTS[_name] = _t.replace(_old, _new)
+    BARE = BARE | {_name}
+    _FORMAT_OF[_name] = _FORMAT_OF[_from]
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

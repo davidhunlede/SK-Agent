@@ -179,6 +179,7 @@ class Loop:
         self.body.restore_condensed()  # the designer's
         self.body.restore_deleted_leads()  # the designer's
         self.body.keep_world_knowledge()  # the designer's
+        self.body.file_shown_on_open()  # the designer's
         self.body.register_removals()  # the designer's
         for verb in DESIGN_VERBS:
             self.integrity.gate.register(verb, self.body.design(verb))
@@ -622,7 +623,7 @@ class Loop:
             if config.KNOWLEDGE_DOC and (circ := knowledge_doc.circular_claims(self.log)):
                 # the designer's: knowing that rests only on its own writing is not offered; logged
                 self.log.append("circular_knowledge", "machinery", {"note": note["id"], "claims": circ}, t)
-            self.body.file_self_knowledge(t)  # the designer's: shown corrections leave the note
+            self.body.file_self_knowledge(t)  # the designer's: shown self claims leave the note
         if doc is not None and extra and extra[0] is not None:
             self._usage("verifier", extra[0], t)
         self._usage("monitor", res.usage, t)

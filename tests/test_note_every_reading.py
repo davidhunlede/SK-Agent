@@ -116,7 +116,7 @@ def test_the_judge_reads_what_personal_is_drawn_to(tmp_path: Path) -> None:
 
 
 def test_the_prompts_and_the_palette_say_the_note_only_grows() -> None:
-    assert ACTION.prompt == "action_v37"
+    assert ACTION.prompt == "action_v38"
     words = system_prompt(ACTION.prompt)
     assert '"note_due": true' in words and "The note only grows" in words
     assert "What personal is drawn to is your direction" in system_prompt(JUDGE_PROMPT)

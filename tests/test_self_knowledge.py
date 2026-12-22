@@ -8,6 +8,7 @@ from agent.specialists import ACTION
 from tests.test_knowledge_doc import checked_note
 from tests.test_leads import LEAD, correct, h, lead_on, no_standing_approval  # noqa: F401 (fixtures)
 from tests.test_stage5_body import Harness
+from tests.test_writer import write
 
 FIXED = "My specialists each run one model call a tick."
 
@@ -33,6 +34,7 @@ def shown(h: Harness, claim: str, holds: bool) -> None:
 
 
 def test_a_correction_moves_to_the_document_only_once_shown(h: Harness) -> None:
+    h.llm.overrides["knowledge"] = lambda p: {"self_claims": [], "world_claims": []}  # nothing shown yet
     lead_on(h)
     h.actions[:] = [correct(LEAD, FIXED)]
     h.ticks(1)
@@ -51,10 +53,11 @@ def test_a_correction_moves_to_the_document_only_once_shown(h: Harness) -> None:
     assert writer["self_knowledge_document"] == [FIXED]
     assert h.loop.body.sense(h.loop.tick_no) is not None
     assert h.loop.body._sense_writer({}, h.loop.tick_no)["self_knowledge_document"] == [FIXED]
-    assert ACTION.prompt == "action_v37" and "self_knowledge_document" in system_prompt(ACTION.prompt)
+    assert ACTION.prompt == "action_v38" and "self_knowledge_document" in system_prompt(ACTION.prompt)
 
 
 def test_the_loop_files_a_correction_the_check_confirms(h: Harness) -> None:
+    h.llm.overrides["knowledge"] = lambda p: {"self_claims": [], "world_claims": []}  # nothing shown yet
     lead_on(h)
     h.llm.overrides["knowledge"] = lambda p: {
         "self_claims": [{"text": FIXED, "sources": [], "holds": True, "why": "shown", "circular": False}],
@@ -63,3 +66,26 @@ def test_the_loop_files_a_correction_the_check_confirms(h: Harness) -> None:
     h.ticks(3)
     assert [x["claim"] for x in self_knowledge.entries(h.bm.log)] == [FIXED]
     assert FIXED not in h.loop.body.note()["self"]
+
+
+def test_a_shown_claim_goes_straight_to_the_document(h: Harness) -> None:
+    """Never a lead, never corrected: it holds, so it moves."""
+    mine = "My specialists bid each tick."
+    h.llm.overrides["knowledge"] = lambda p: {
+        "self_claims": [{"text": mine, "sources": [], "holds": True, "why": "shown", "circular": False}],
+        "world_claims": []}
+    h.ticks(1)
+    h.actions[:] = [write(mine, None)]
+    h.ticks(3)
+    assert [x["claim"] for x in self_knowledge.entries(h.bm.log)] == [mine]
+    assert mine not in h.loop.body.note()["self"]
+
+
+def test_what_the_last_check_showed_is_filed_on_open(h: Harness) -> None:
+    h.llm.overrides["knowledge"] = lambda p: {"self_claims": [], "world_claims": []}  # nothing shown yet
+    lead_on(h, "My specialists bid each tick.")
+    shown(h, "My specialists bid each tick.", True)
+    h.close()
+    h.open()
+    assert [x["claim"] for x in self_knowledge.entries(h.bm.log)] == ["My specialists bid each tick."]
+    assert "bid each tick" not in h.loop.body.note()["self"]

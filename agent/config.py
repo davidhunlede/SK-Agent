@@ -147,7 +147,7 @@ WRITER_RESTORE_CONDENSED = True
 WRITER_RESTORE_DELETED_LEADS = True
 # The knowledge document keeps claims about the world only; self claims it held are taken out on open.
 KNOWLEDGE_DOC_WORLD_ONLY = True
-# A corrected self claim that the check finds shown moves out of the note into
+# A self claim that the check finds shown moves out of the note into
 # world/outbox/self_knowledge.md, which action and perception read back.
 SELF_KNOWLEDGE_DOC = True
 SELF_KNOWLEDGE_MAX_CHARS = 8000
