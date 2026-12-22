@@ -1040,7 +1040,7 @@ class Body:
 
     def _correct(self, note: dict[str, str], corrects: Any) -> list[dict[str, str]]:
         """The designer's: replace each lead (a claim about itself its process has not shown) in the
-        self section with what it now knows instead, or take it out when "with" is empty."""
+        self section with the corrected claim in "with". A lead is replaced, never just taken out."""
         from agent.knowledge import leads
         if not isinstance(corrects, list):
             raise ValueError('"corrects" is a list of {"lead", "with"}')
@@ -1054,6 +1054,9 @@ class Body:
             if key not in open_leads:
                 refused.append(f"{lead[:60]!r} is not one of the leads; only a claim about itself that its "
                                  "process has not shown may be corrected")
+                continue
+            if not with_ or " ".join(with_.lower().split()) == key:
+                refused.append(f'correcting {lead[:60]!r} means replacing it: give the corrected claim in "with"')
                 continue
             at = next((i for i, line in enumerate(lines) if key in " ".join(line.lower().split())), None)
             if at is None:
@@ -1070,10 +1073,7 @@ class Body:
             if fixed.strip() and fixed.strip() in note["self"]:
                 refused.append("the self section already says that; give what it now knows instead of the lead")
                 continue
-            if fixed.strip():
-                lines[at] = fixed.strip()
-            else:
-                del lines[at]
+            lines[at] = fixed.strip()
             done.append({"lead": lead, "with": with_})
         if refused and not done:  # nothing stood: the write fails with the first reason
             raise ValueError(refused[0])
@@ -1186,8 +1186,7 @@ class Body:
                                                            f"characters with a shorter text"}
                                               if config.WRITER_CONDENSE else {}),
                                            **({"corrects": [{"lead": "a lead, as the note words it",
-                                                             "with": "what its process shows instead, or empty "
-                                                                     "to take the lead out"}]}
+                                                             "with": "the corrected claim: what its process does show"}]}
                                               if config.SELF_EVIDENCE_NOT_OWN_WRITING else {})}}
                                  if part == "writer" else {}),
                               # the designer's: the claims about itself its process has not shown, to verify and correct

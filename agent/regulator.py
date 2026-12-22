@@ -71,7 +71,8 @@ def corrects_lead(bid: dict[str, Any]) -> bool:
     """A write_note that corrects at least one lead (the designer's)."""
     action = bid.get("action") or {}
     return (bid.get("kind") == "action" and action.get("verb") == NOTE_VERB
-            and bool((action.get("args") or {}).get("corrects")))
+            and any(isinstance(c, dict) and str(c.get("with") or "").strip()
+                    for c in (action.get("args") or {}).get("corrects") or []))
 
 
 def uncorrected(leads: list[dict[str, Any]], bids: list[dict[str, Any]]) -> list[str]:
@@ -80,7 +81,7 @@ def uncorrected(leads: list[dict[str, Any]], bids: list[dict[str, Any]]) -> list
         return " ".join(str(text or "").lower().split())
 
     done = {key(c.get("lead")) for b in bids if corrects_lead(b)
-            for c in b["action"]["args"]["corrects"] if isinstance(c, dict)}
+            for c in b["action"]["args"]["corrects"] if isinstance(c, dict) and str(c.get("with") or "").strip()}
     return [x["claim"] for x in leads if key(x["claim"]) not in done]
 
 

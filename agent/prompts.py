@@ -1663,6 +1663,21 @@ BARE = BARE | {"morphology_v22"}
 _FORMAT_OF["morphology_v22"] = _FORMAT_OF["morphology_v21"]
 
 
+# The designer's: correcting a lead is replacing it with a corrected claim, never taking it out (action_v36).
+_t = SPECIALISTS["action_v35"]
+for _old, _new in (
+        ('"with" left empty takes a lead out when nothing it can show stands in its place.',
+         'Correcting a lead means replacing it with a corrected claim: "with" is never empty. When its process shows '
+         'nothing of what the lead says, "with" states what its process does show on that subject, a different claim '
+         'for each lead.'),
+        (', or "with" left empty to take the lead out when nothing it can show stands in its place.', '.')):
+    assert _old in _t, _old
+    _t = _t.replace(_old, _new)
+SPECIALISTS["action_v36"] = PROMPTS["action_v36"] = _t
+BARE = BARE | {"action_v36"}
+_FORMAT_OF["action_v36"] = _FORMAT_OF["action_v35"]
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

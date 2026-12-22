@@ -89,7 +89,7 @@ def test_the_leads_reach_action_and_the_self_module(h: Harness) -> None:
     assert concluded.payload["leads"] == knowledge.leads(h.bm.log)
     assert "subject to evaluate the agent by" in system_prompt(CONCLUDE_PROMPT)
     assert CONCLUDE_PROMPT == "supermodule_conclude_v9" and SHORT_PROMPT == "supermodule_conclude_short_v9"
-    assert "leads" in system_prompt(ACTION.prompt) and ACTION.prompt == "action_v35"
+    assert "leads" in system_prompt(ACTION.prompt) and ACTION.prompt == "action_v36"
     assert "correct the lead" in system_prompt(PLAN_PROMPT) and PLAN_PROMPT == "supermodule_plan_v10"
 
 
@@ -107,11 +107,15 @@ def test_a_lead_is_corrected_in_place(h: Harness) -> None:
     assert note["how"] == "corrected" and note["corrected"][0]["lead"] == LEAD
 
 
-def test_an_empty_correction_takes_the_lead_out(h: Harness) -> None:
+def test_a_lead_is_replaced_never_just_taken_out(h: Harness) -> None:
+    """The designer's: correcting a lead means replacing it with a corrected claim."""
     lead_on(h)
-    h.actions[:] = [correct(LEAD, "")]
-    h.ticks(1)
-    assert LEAD not in h.of("note")[-1]["payload"]["self"]
+    for empty in ("", LEAD):
+        h.actions[:] = [correct(LEAD, empty)]
+        h.ticks(1)
+        assert LEAD in h.of("note")[-1]["payload"]["self"]
+        failed = [e["payload"] for e in h.of("effector_result") if not e["payload"]["ok"]]
+        assert "means replacing it" in failed[-1]["detail"]
 
 
 def test_only_a_lead_may_be_corrected(h: Harness) -> None:

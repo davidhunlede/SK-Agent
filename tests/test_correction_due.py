@@ -51,14 +51,14 @@ def test_the_correcting_write_is_floored_and_carried_out(h: Harness) -> None:
 
 def test_a_corrected_lead_is_no_longer_a_lead_so_nothing_is_due(h: Harness) -> None:
     lead_on(h)
-    h.actions[:] = [correct(LEAD, "")]
+    h.actions[:] = [correct(LEAD, "My specialists each run one model call a tick.")]
     h.ticks(1)
     assert knowledge.leads(h.bm.log) == []
     assert "correction_due" not in writer_entry(h)
 
 
 def test_action_is_told_and_it_can_be_turned_off(h: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert ACTION.prompt == "action_v35" and "correction_due" in system_prompt(ACTION.prompt)
+    assert ACTION.prompt == "action_v36" and "correction_due" in system_prompt(ACTION.prompt)
     monkeypatch.setattr(config, "CORRECT_LEADS_EVERY_TICK", False)
     lead_on(h)
     h.actions[:] = []
@@ -69,9 +69,9 @@ def test_action_is_told_and_it_can_be_turned_off(h: Harness, monkeypatch: pytest
 def test_every_lead_is_due_and_one_bad_correction_keeps_the_others() -> None:
     """The designer's: correct all of them; what is left is logged."""
     leads = [{"claim": "I dream."}, {"claim": "I never stop."}]
-    assert uncorrected(leads, [correct("i  dream.", "")]) == ["I never stop."]
-    both = correct("I dream.", "")
-    both["action"]["args"]["corrects"].append({"lead": "I never stop.", "with": ""})
+    assert uncorrected(leads, [correct("i  dream.", "I bid.")]) == ["I never stop."]
+    both = correct("I dream.", "I bid.")
+    both["action"]["args"]["corrects"].append({"lead": "I never stop.", "with": "I stop on /pause."})
     assert uncorrected(leads, [both]) == []
     assert uncorrected(leads, [write("something new", None)]) == ["I dream.", "I never stop."]
 
@@ -84,3 +84,8 @@ def test_a_correction_that_cannot_be_applied_does_not_stop_the_rest(h: Harness) 
     h.ticks(1)
     assert LEAD not in h.of("note")[-1]["payload"]["self"]
     assert [c["lead"] for c in h.of("note")[-1]["payload"]["corrected"]] == [LEAD]
+
+
+def test_an_empty_replacement_does_not_count_as_correcting() -> None:
+    assert not corrects_lead(correct("I dream.", ""))
+    assert uncorrected([{"claim": "I dream."}], [correct("I dream.", "")]) == ["I dream."]
