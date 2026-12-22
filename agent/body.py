@@ -36,7 +36,7 @@ from typing import Any, Callable
 from agent import config
 from agent.bookmark import Bookmark
 from agent.integrity import CURRENT_BID
-from agent import invention, knowledge_doc
+from agent import invention, knowledge_doc, self_knowledge
 from agent.invention import INVENT_VERB, USE_VERB
 from agent.mesh import Mesh, MeshError
 from agent.mesh_servers import check_url, inbox_files
@@ -768,6 +768,32 @@ class Body:
                             notes[-1]["tick"])
         self._save_note(e, note)
 
+    def keep_world_knowledge(self) -> None:
+        """The designer's: take claims about the agent out of the knowledge document."""
+        if config.KNOWLEDGE_DOC and config.KNOWLEDGE_DOC_WORLD_ONLY:
+            ticks = [e["tick"] for e in self.log._events if e["type"] == "tick_begin"]
+            knowledge_doc.remove_self_entries(self.log, self.outbox, ticks[-1] if ticks else None)
+
+    def file_self_knowledge(self, tick: int) -> None:
+        """The designer's: move each corrected claim the check found shown out of the note into
+        the self-knowledge document."""
+        last = self.note()
+        if not config.SELF_KNOWLEDGE_DOC or last is None:
+            return
+        found = self_knowledge.verified(self.log, last["self"])
+        if not found:
+            return
+        lines = last["self"].split("\n")
+        for x in found:
+            lines = [line.replace(x["claim"], "").strip() if x["claim"] in line else
+                     ("" if self_knowledge._norm(line) == self_knowledge._norm(x["claim"]) else line)
+                     for line in lines]
+        note = {"self": "\n".join(line for line in lines if line.strip(" .!?;:")), "world": last["world"]}
+        self_knowledge.add(self.log, self.outbox, found, tick)
+        e = self.log.append("note", "machinery", {**note, "changed": ["self"], "how": "filed",
+                                                  "filed": [x["claim"] for x in found]}, tick)
+        self._save_note(e, note)
+
     def _save_note(self, e: dict[str, Any], note: dict[str, str]) -> None:
         self.notes.mkdir(parents=True, exist_ok=True)
         (self.notes / "note.md").write_text(
@@ -786,6 +812,8 @@ class Body:
         reading = {"self": note["self"], "world": note["world"], "written": note["event"]}
         if config.KNOWLEDGE_DOC and (doc := knowledge_doc.entries(self.log)):  # the designer's, read back with the note
             reading["knowledge_document"] = doc
+        if config.SELF_KNOWLEDGE_DOC and (mine := self_knowledge.entries(self.log)):
+            reading["self_knowledge_document"] = [x["claim"] for x in mine]
         return reading
 
     def _sense_self_meter(self, params: dict[str, Any], tick: int) -> dict[str, Any]:
@@ -1219,6 +1247,9 @@ class Body:
                               **({"correction_due": True} if part == "writer" and correction_due else {}),
                               # the designer's: action sees the note it corrects, the latest only
                               **({"current_note": self._current_note()} if part == "writer" else {}),
+                              **({"self_knowledge_document": [x["claim"] for x in mine]}
+                                 if part == "writer" and config.SELF_KNOWLEDGE_DOC
+                                 and (mine := self_knowledge.entries(self.log)) else {}),
                               **({"note_due": True, "learned_from": [
                                   {"event": r["id"], **section}
                                   for r in new_readings or [] for section in read_sections(r)]}

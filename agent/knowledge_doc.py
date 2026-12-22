@@ -95,7 +95,10 @@ def _held(log: EventLog, recorded_too: bool = False) -> list[tuple[str, dict[str
     if k is None:
         return []
     done = set() if recorded_too else {_norm(x["claim"]) for x in entries(log)}
-    return [(section, c) for section, key in (("self", "self_claims"), ("world", "world_claims"))
+    sections = (("self", "self_claims"), ("world", "world_claims"))
+    if config.KNOWLEDGE_DOC_WORLD_ONLY and not recorded_too:
+        sections = sections[1:]
+    return [(section, c) for section, key in sections
             for c in k["payload"].get(key, []) if c.get("holds") and _norm(c["text"]) not in done]
 
 
@@ -104,7 +107,8 @@ def circular_claims(log: EventLog) -> list[dict[str, Any]]:
     if not config.KNOWLEDGE_DOC_NO_CIRCULAR:
         return []
     return [{"claim": c["text"], "section": section, "sources": list(c.get("sources", []))}
-            for section, c in _held(log, recorded_too=True) if c.get("circular")]
+            for section, c in _held(log, recorded_too=True)
+            if c.get("circular") and not (config.KNOWLEDGE_DOC_WORLD_ONLY and section == "self")]
 
 
 def to_record(log: EventLog) -> list[dict[str, Any]]:
@@ -177,6 +181,30 @@ def _make_room(items: list[dict[str, Any]], old: int) -> tuple[list[dict[str, An
             continue
         dropped.append({"claim": x["claim"], "removed": len(removed), "text": removed, "whole": False})
     return items, dropped
+
+
+def self_claims(log: EventLog) -> set[str]:
+    """Every claim a check has read as being about the agent, and never as about the world."""
+    mine: set[str] = set()
+    world: set[str] = set()
+    for e in log._events:
+        if e["type"] == "knowledge":
+            mine |= {_norm(c["text"]) for c in e["payload"].get("self_claims", [])}
+            world |= {_norm(c["text"]) for c in e["payload"].get("world_claims", [])}
+    return mine - world
+
+
+def remove_self_entries(log: EventLog, outbox: Path, tick: int | None) -> None:
+    """The designer's: the document keeps claims about the world only."""
+    mine, items = self_claims(log), entries(log)
+    kept = [x for x in items if _norm(x["claim"]) not in mine]
+    if len(kept) == len(items):
+        return
+    e = log.append(TYPE, "machinery", {
+        "entries": kept, "added": [], "how": "pruned_self", "by": "designer",
+        "removed": [x["claim"] for x in items if _norm(x["claim"]) in mine]}, tick)
+    outbox.mkdir(parents=True, exist_ok=True)
+    (outbox / FILE).write_text(render(kept, e["id"], tick), encoding="utf-8")
 
 
 def record(log: EventLog, outbox: Path, args: dict[str, Any], tick: int | None) -> str:

@@ -15,6 +15,12 @@ from tests.test_writer import write
 
 
 @pytest.fixture(autouse=True)
+def any_claim_recorded(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These test the document's mechanics on whichever claims hold; the world-only rule has its own tests."""
+    monkeypatch.setattr(config, "KNOWLEDGE_DOC_WORLD_ONLY", False)
+
+
+@pytest.fixture(autouse=True)
 def no_standing_approval(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(config, "STANDING_APPROVAL", {})
 

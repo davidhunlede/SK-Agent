@@ -90,6 +90,8 @@ def changes(log: EventLog, tick: int | None) -> list[dict[str, Any]]:
             failed = [c["text"] for c in p.get("self_claims", []) + p.get("world_claims", []) if not c.get("holds")]
             item = {"note_checked": {"knows_of_itself": p.get("need"), "knows_of_the_world": p.get("want")},
                     **({"claims_failed": failed} if failed else {})}
+        elif t == "self_knowledge_doc":
+            item = {"known_of_itself": [x["claim"] for x in p.get("added", [])]}
         elif t == "knowledge_doc":
             item = {"knowledge_recorded": len(p.get("added", [])), "how": p.get("how")}
         elif t == "credit" and p.get("measure") == "need":

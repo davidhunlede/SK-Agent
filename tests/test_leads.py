@@ -62,7 +62,7 @@ def test_its_own_writing_is_left_out_of_the_evidence(h: Harness) -> None:
                 in ("write_note", "record_knowledge")]
     signs = payload["its_learning"]["knowledge"]
     assert signs and "self_claims" not in signs and "world_claims" not in signs  # the note's claims are not evidence
-    assert "is not evidence for a claim about itself" in system_prompt(CHECK_PROMPT) and CHECK_PROMPT == "knowledge_v4"
+    assert "is not evidence for a claim about itself" in system_prompt(CHECK_PROMPT) and CHECK_PROMPT == "knowledge_v5"
 
 
 def test_what_counts_as_its_own_writing(h: Harness) -> None:
@@ -89,7 +89,7 @@ def test_the_leads_reach_action_and_the_self_module(h: Harness) -> None:
     assert concluded.payload["leads"] == knowledge.leads(h.bm.log)
     assert "subject to evaluate the agent by" in system_prompt(CONCLUDE_PROMPT)
     assert CONCLUDE_PROMPT == "supermodule_conclude_v9" and SHORT_PROMPT == "supermodule_conclude_short_v9"
-    assert "leads" in system_prompt(ACTION.prompt) and ACTION.prompt == "action_v36"
+    assert "leads" in system_prompt(ACTION.prompt) and ACTION.prompt == "action_v37"
     assert "correct the lead" in system_prompt(PLAN_PROMPT) and PLAN_PROMPT == "supermodule_plan_v10"
 
 

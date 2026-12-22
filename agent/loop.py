@@ -178,6 +178,7 @@ class Loop:
                          max_tokens_per_day=max_tokens_per_day, max_ticks_per_hour=max_ticks_per_hour)
         self.body.restore_condensed()  # the designer's
         self.body.restore_deleted_leads()  # the designer's
+        self.body.keep_world_knowledge()  # the designer's
         self.body.register_removals()  # the designer's
         for verb in DESIGN_VERBS:
             self.integrity.gate.register(verb, self.body.design(verb))
@@ -399,9 +400,9 @@ class Loop:
         need_before = knowledge.amounts(log).need
         note = doc = None
         for e in reversed(log._events[window_start:mbegin_index]):
-            if e["type"] == "note" and note is None:
+            if e["type"] == "note" and note is None and e["payload"].get("how") != "filed":
                 note = e
-            if e["type"] == knowledge_doc.TYPE and doc is None:
+            if e["type"] == knowledge_doc.TYPE and doc is None and e["payload"].get("added"):
                 doc = e
         reflection = await self._monitor_and_self(trace, t, note, doc)
 
@@ -621,6 +622,7 @@ class Loop:
             if config.KNOWLEDGE_DOC and (circ := knowledge_doc.circular_claims(self.log)):
                 # the designer's: knowing that rests only on its own writing is not offered; logged
                 self.log.append("circular_knowledge", "machinery", {"note": note["id"], "claims": circ}, t)
+            self.body.file_self_knowledge(t)  # the designer's: shown corrections leave the note
         if doc is not None and extra and extra[0] is not None:
             self._usage("verifier", extra[0], t)
         self._usage("monitor", res.usage, t)

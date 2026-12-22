@@ -123,6 +123,6 @@ def test_the_tally_is_counts_not_a_measure(h: Harness) -> None:
 
 def test_perception_is_told_what_it_is_and_the_self_module_is_not() -> None:
     from agent.specialists import PERCEPTION
-    assert PERCEPTION.prompt == "perception_v18"
+    assert PERCEPTION.prompt == "perception_v19"
     assert '"served" in your input' in system_prompt(PERCEPTION.prompt)
     assert '"served"' not in system_prompt(PROMPT)

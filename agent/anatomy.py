@@ -81,7 +81,8 @@ RULES = [
     "The chat is unreadable to the agent: no part rereads the conversation, and the trace has the chat taken out.",
     "The monitor's report is hidden from every part but the regulator.",
     "No stored self-model: the report is rebuilt every tick. The one exception is the writer's note and its "
-    "knowledge document, which the agent reads back.",
+    "knowledge document (about the world) and self-knowledge document (each corrected claim about itself that was "
+    "then shown, moved out of the note), which the agent reads back.",
     "The agent reaches the world only through parts from the palette; outward parts need the designer's approval "
     "(standing for some). It never gets a shell, code execution (except an invented part the designer approved) or "
     "write access outside world/outbox/.",
@@ -100,7 +101,8 @@ NEED_AND_LEARNING = (
     "knowing not yet compiled. Its own writing (its note, its knowledge document, its writer's acts, the note read "
     "back) is not evidence for a claim about itself: a self claim holds only if what its process did shows it. The "
     "self claims that do not hold are leads, subjects it must verify and correct: the self module evaluates the agent "
-    "by them, and action's writer may correct each in the note. Verifying and correcting them is what raises the "
+    "by them, and action's writer may correct each in the note. A correction found shown moves to the self-knowledge document. "
+    "Verifying and correcting them is what raises the "
     "need. The change in the need is credited to the items admitted the tick before, and each specialist's "
     "weight moves by how far the realized change differed from the regulator's prediction. The world proportion is "
     "(need + 1) / (want + 1), bounded. The body is the agent's environment; the world is whatever its parts reach "

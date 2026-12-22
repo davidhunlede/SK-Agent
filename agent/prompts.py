@@ -1678,6 +1678,37 @@ BARE = BARE | {"action_v36"}
 _FORMAT_OF["action_v36"] = _FORMAT_OF["action_v35"]
 
 
+# The designer's: the knowledge document is about the world; shown corrections move to the
+# self-knowledge document (perception_v19, action_v37).
+_t = SPECIALISTS["perception_v18"]
+_old = "the knowledge behind each claim of its note that held"
+assert _old in _t
+_t = _t.replace(_old, "the knowledge behind each claim about the world in its note that held") + (
+    ' It may also carry its self-knowledge document ("self_knowledge_document"): the claims about itself it '
+    "corrected that were then shown, moved there from the note. It too is the agent's own words.")
+SPECIALISTS["perception_v19"] = PROMPTS["perception_v19"] = _t
+BARE = BARE | {"perception_v19"}
+_FORMAT_OF["perception_v19"] = _FORMAT_OF["perception_v18"]
+_t = SPECIALISTS["action_v36"]
+_old = "for each claim of its note that was found to hold,"
+assert _old in _t
+_t = _t.replace(_old, "for each claim about the world in its note that was found to hold,") + (
+    ' The agent\'s knowledge of itself is kept apart, in its self-knowledge document ("self_knowledge_document" '
+    "in the writer's entry): each claim about itself you corrected moves there from the note once it is found "
+    "shown, so the note's self section holds only what is not yet corrected or shown. Don't add those claims to "
+    "the note again, and don't record claims about itself in the knowledge document.")
+SPECIALISTS["action_v37"] = PROMPTS["action_v37"] = _t
+BARE = BARE | {"action_v37"}
+_FORMAT_OF["action_v37"] = _FORMAT_OF["action_v36"]
+
+
+# The designer's: claims are quoted from the note, so a shown correction can be moved out of it (knowledge_v5).
+_old = "Split a sentence that makes two claims."
+assert _old in PROMPTS["knowledge_v4"]
+PROMPTS["knowledge_v5"] = PROMPTS["knowledge_v4"].replace(
+    _old, _old + " Give each claim in the note's own words, copied exactly from it, not reworded.")
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

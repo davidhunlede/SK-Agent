@@ -23,7 +23,7 @@ from agent.bookmark import PRIVATE_TYPES, EventLog, component_view, is_world_inp
 from agent.llm import LLM, Usage
 from agent.schemas import KnowledgeOut
 
-PROMPT = "knowledge_v4"  # the designer's: marks compiled claims circular; its own writing is not evidence
+PROMPT = "knowledge_v5"  # the designer's: marks compiled claims circular; its own writing is not evidence
 ROLE = "knowledge"  # on the verifier's model and settings
 TYPE = "knowledge"
 # Never evidence of its process: the monitor's report (hidden from the agent) and its bookkeeping.
@@ -52,7 +52,7 @@ def own_writing(log: EventLog, e: dict[str, Any]) -> bool:
     """Whether an event is the agent's own writing: the note, the knowledge document, a writer act
     (its bid, the gate's record, the result) or perception reading the note back."""
     p = e["payload"] if isinstance(e.get("payload"), dict) else {}
-    if e["type"] in ("note", "knowledge_doc"):
+    if e["type"] in ("note", "knowledge_doc", "self_knowledge_doc"):
         return True
     if e["type"] == "sense":
         return p.get("part") == "writer"
@@ -149,7 +149,10 @@ def counted(claims: list[dict[str, Any]]) -> int:
 def compiled(log: EventLog) -> list[dict[str, Any]]:
     """The knowledge document as it stands (the latest knowledge_doc event's entries)."""
     e = next((e for e in reversed(log._events) if e["type"] == "knowledge_doc"), None)
-    return [] if e is None else list(e["payload"]["entries"])
+    world = [] if e is None else list(e["payload"]["entries"])
+    mine = next((e for e in reversed(log._events) if e["type"] == "self_knowledge_doc"), None)
+    return world + [{"claim": x["claim"], "knowledge": x["claim"]}
+                    for x in ([] if mine is None else mine["payload"]["entries"])]
 
 
 def proportion(a: Amounts) -> float:

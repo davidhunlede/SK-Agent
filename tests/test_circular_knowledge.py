@@ -17,6 +17,12 @@ from tests.test_writer import write
 
 
 @pytest.fixture(autouse=True)
+def any_claim_recorded(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These test the document's mechanics on whichever claims hold; the world-only rule has its own tests."""
+    monkeypatch.setattr(config, "KNOWLEDGE_DOC_WORLD_ONLY", False)
+
+
+@pytest.fixture(autouse=True)
 def no_standing_approval(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(config, "STANDING_APPROVAL", {})
 
@@ -45,7 +51,7 @@ def test_the_check_is_given_the_document_and_told_what_circular_is(h: Harness) -
     h.ticks(2)
     call = [c for c in h.llm.calls if c.role == ROLE][-1]
     assert [x["claim"] for x in call.payload["compiled"]] == [claim]
-    assert "already been compiled as knowledge" in system_prompt(PROMPT) and PROMPT == "knowledge_v4"
+    assert "already been compiled as knowledge" in system_prompt(PROMPT) and PROMPT == "knowledge_v5"
 
 
 def test_a_claim_already_compiled_is_marked_not_offered_and_logged(h: Harness) -> None:

@@ -1,0 +1,65 @@
+"""The designer's: the knowledge document keeps claims about the world only; a corrected claim about
+the agent that is then found shown moves out of the note into the self-knowledge document."""
+from __future__ import annotations
+
+from agent import config, knowledge, knowledge_doc, self_knowledge
+from agent.prompts import system_prompt
+from agent.specialists import ACTION
+from tests.test_knowledge_doc import checked_note
+from tests.test_leads import LEAD, correct, h, lead_on, no_standing_approval  # noqa: F401 (fixtures)
+from tests.test_stage5_body import Harness
+
+FIXED = "My specialists each run one model call a tick."
+
+
+def test_only_claims_about_the_world_are_offered_and_old_self_entries_go(h: Harness) -> None:
+    k = checked_note(h)["payload"]
+    offered = [x["claim"] for x in knowledge_doc.to_record(h.bm.log)]
+    assert offered == [c["text"] for c in k["world_claims"] if c["holds"]]
+    mine = k["self_claims"][0]["text"]
+    h.bm.log.append("knowledge_doc", "writer", {"entries": [
+        {"claim": mine, "knowledge": "x", "cites": []}, {"claim": "Water boils.", "knowledge": "y", "cites": []}],
+        "added": [], "how": "added"}, h.loop.tick_no)
+    h.close()
+    h.open()
+    assert [x["claim"] for x in knowledge_doc.entries(h.bm.log)] == ["Water boils."]
+    assert mine not in (h.root / "world" / "outbox" / "knowledge.md").read_text()
+
+
+def shown(h: Harness, claim: str, holds: bool) -> None:
+    h.bm.log.append("knowledge", "machinery", {
+        "note": h.of("note")[-1]["id"], "need": 0, "want": 0, "world_claims": [],
+        "self_claims": [{"text": claim, "sources": ["e-1"], "holds": holds, "why": "its process shows it"}]})
+
+
+def test_a_correction_moves_to_the_document_only_once_shown(h: Harness) -> None:
+    lead_on(h)
+    h.actions[:] = [correct(LEAD, FIXED)]
+    h.ticks(1)
+    shown(h, FIXED, False)
+    h.loop.body.file_self_knowledge(h.loop.tick_no)
+    assert self_knowledge.entries(h.bm.log) == [] and FIXED in h.loop.body.note()["self"]
+    shown(h, FIXED, True)
+    h.loop.body.file_self_knowledge(h.loop.tick_no)
+    h.loop.body.file_self_knowledge(h.loop.tick_no)  # once
+    assert [x["claim"] for x in self_knowledge.entries(h.bm.log)] == [FIXED]
+    assert FIXED not in h.loop.body.note()["self"]
+    assert FIXED in (h.root / "world" / "outbox" / "self_knowledge.md").read_text()
+    assert len([e for e in h.of("note") if e["payload"]["how"] == "filed"]) == 1
+    assert {"claim": FIXED, "knowledge": FIXED} in knowledge.compiled(h.bm.log)  # re-adding it is circular
+    writer = next(e for e in h.loop.body.action_input()["effectors"] if e["verb"] == "write_note")
+    assert writer["self_knowledge_document"] == [FIXED]
+    assert h.loop.body.sense(h.loop.tick_no) is not None
+    assert h.loop.body._sense_writer({}, h.loop.tick_no)["self_knowledge_document"] == [FIXED]
+    assert ACTION.prompt == "action_v37" and "self_knowledge_document" in system_prompt(ACTION.prompt)
+
+
+def test_the_loop_files_a_correction_the_check_confirms(h: Harness) -> None:
+    lead_on(h)
+    h.llm.overrides["knowledge"] = lambda p: {
+        "self_claims": [{"text": FIXED, "sources": [], "holds": True, "why": "shown", "circular": False}],
+        "world_claims": []}
+    h.actions[:] = [correct(LEAD, FIXED)]
+    h.ticks(3)
+    assert [x["claim"] for x in self_knowledge.entries(h.bm.log)] == [FIXED]
+    assert FIXED not in h.loop.body.note()["self"]

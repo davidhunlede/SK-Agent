@@ -145,6 +145,12 @@ WRITER_RESTORE_CONDENSED = True
 # On open, self claims that a correction took out (with no replacement, which is no longer allowed)
 # go back into the note, once, so the next check makes them leads to be replaced.
 WRITER_RESTORE_DELETED_LEADS = True
+# The knowledge document keeps claims about the world only; self claims it held are taken out on open.
+KNOWLEDGE_DOC_WORLD_ONLY = True
+# A corrected self claim that the check finds shown moves out of the note into
+# world/outbox/self_knowledge.md, which action and perception read back.
+SELF_KNOWLEDGE_DOC = True
+SELF_KNOWLEDGE_MAX_CHARS = 8000
 # The designer's: the knowledge document, world/outbox/knowledge.md. After each checked note,
 # action is offered a compulsory record_knowledge (the writer's): for each claim that held and
 # is not yet recorded, the knowledge behind it, quoting its sources. It grows; past
