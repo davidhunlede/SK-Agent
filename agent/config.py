@@ -113,7 +113,8 @@ BORN_PARTS: tuple[str, ...] = (
 REMOVED_PARTS: tuple[str, ...] = ("clock", "self_module", "awareness_module", "consciousness_module",
                                   "social",  # social: replaced by personal
                                   # the designer pruned the invented stats senses; their names can't be invented again
-                                  "note_stats", "outbox_stats", "disk_stats", "event_stats", "library_stats")
+                                  "note_stats", "outbox_stats", "disk_stats", "event_stats", "library_stats",
+                                  "outbox_count")
 WRITER_MAX_CHARS = 2000  # each section of the writer's note ("self" and "world")
 # The designer's: a write adds to a section; a section may be condensed (rewritten shorter) only once
 # it is at least this full.
@@ -239,7 +240,7 @@ NOTE_EVERY_READING = True
 NOTE_SENSES = ("web_read", "inbox")
 # The designer's: while the note has leads (self claims its process has not shown), correcting them in
 # writing is compulsory every tick: the writer's entry carries correction_due, action is told to propose a
-# write_note that corrects at least one, the best such write is floored like the chat and never held by
+# write_note that corrects every one (by the designer's later choice; at least one before), the best such write is floored like the chat and never held by
 # the gate, and a tick without one is logged as missed_correction, never forced. Needs
 # SELF_EVIDENCE_NOT_OWN_WRITING (which makes the leads). False: correcting stays optional.
 CORRECT_LEADS_EVERY_TICK = True

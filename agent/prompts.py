@@ -1642,6 +1642,19 @@ BARE = BARE | {"action_v34"}
 _FORMAT_OF["action_v34"] = _FORMAT_OF["action_v33"]
 
 
+# The designer's: every lead is corrected, so the note is up to date before new ones come (action_v35).
+_t = SPECIALISTS["action_v34"]
+for _old, _new in (
+        ("corrects at least one lead, giving the lead", "corrects every lead in \"leads\", one entry each, giving the lead"),
+        ("The leads left uncorrected stay due on the next ticks.",
+         "Leave none out: a write that corrects only some does not finish it, and the rest are logged as left and stay due.")):
+    assert _old in _t, _old
+    _t = _t.replace(_old, _new)
+SPECIALISTS["action_v35"] = PROMPTS["action_v35"] = _t
+BARE = BARE | {"action_v35"}
+_FORMAT_OF["action_v35"] = _FORMAT_OF["action_v34"]
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

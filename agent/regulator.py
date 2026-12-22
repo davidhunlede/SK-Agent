@@ -74,6 +74,16 @@ def corrects_lead(bid: dict[str, Any]) -> bool:
             and bool((action.get("args") or {}).get("corrects")))
 
 
+def uncorrected(leads: list[dict[str, Any]], bids: list[dict[str, Any]]) -> list[str]:
+    """The leads no write_note among the bids corrects (the designer's: all are due)."""
+    def key(text: Any) -> str:
+        return " ".join(str(text or "").lower().split())
+
+    done = {key(c.get("lead")) for b in bids if corrects_lead(b)
+            for c in b["action"]["args"]["corrects"] if isinstance(c, dict)}
+    return [x["claim"] for x in leads if key(x["claim"]) not in done]
+
+
 def adds_world(bid: dict[str, Any]) -> bool:
     """A write_note that adds to the world section: what the due note after a reading must be."""
     action = bid.get("action") or {}

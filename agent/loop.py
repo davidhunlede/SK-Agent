@@ -46,7 +46,7 @@ from agent.llm import LLM, Usage, describe_models
 from agent.metrics import exactness, learn_weights
 from agent import knowledge, knowledge_doc
 from agent.monitor import write_report
-from agent.regulator import adds_world, admit, compulsory, rank, score_twice
+from agent.regulator import adds_world, admit, compulsory, rank, score_twice, uncorrected
 from agent.schemas import SpecialistOut
 from agent.self_module import audit_and_log, conclude, self_view
 from agent.supermodule import learning, learning_events, process, process_events
@@ -277,7 +277,7 @@ class Loop:
         # is given the text).
         new_text = [r for r in readings if read_sections(r)] if config.NOTE_EVERY_READING else []
         note_due = bool(new_text) and "writer" in self.body.parts()
-        # The designer's: while the note has leads, correcting at least one in writing is due.
+        # The designer's: while the note has leads, correcting them in writing is due.
         open_leads_now = (knowledge.leads(log) if config.CORRECT_LEADS_EVERY_TICK
                           and config.SELF_EVIDENCE_NOT_OWN_WRITING and "writer" in self.body.parts() else [])
         correction_due = bool(open_leads_now)
@@ -360,11 +360,11 @@ class Loop:
             if (s.name == "action" and note_due
                     and not any(adds_world(to_bid(d, "", s.name)) for d in kept)):
                 log.append("missed_note", "machinery", {"specialist": "action", "readings": [r["id"] for r in new_text]}, t)
-            # The designer's: while there are leads, correct at least one in writing; logged, never forced.
-            if (s.name == "action" and correction_due
-                    and not any(d.kind == "action" and getattr(d.action, "verb", None) == "write_note"
-                                and getattr(getattr(d.action, "args", None), "corrects", None) for d in kept)):
-                log.append("missed_correction", "machinery", {"specialist": "action", "leads": len(open_leads_now)}, t)
+            # The designer's: while there are leads, correct all of them in writing; logged, never forced.
+            if s.name == "action" and correction_due and (left := uncorrected(open_leads_now, [
+                    to_bid(d, "", s.name) for d in kept])):
+                log.append("missed_correction", "machinery", {"specialist": "action", "leads": len(open_leads_now),
+                                                              "left": left}, t)
         # Observer notes enter as percepts from "observer", word for word.
         for e in arrived:
             if e["type"] == "observer_note":

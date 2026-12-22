@@ -1029,31 +1029,37 @@ class Body:
             raise ValueError('"corrects" is a list of {"lead", "with"}')
         open_leads = {" ".join(x["claim"].lower().split()) for x in leads(self.log)}
         lines = note["self"].split("\n")
-        done = []
+        done, refused = [], []
         for c in corrects:
             c = c if isinstance(c, dict) else {}
             lead, with_ = str(c.get("lead", "")).strip(), str(c.get("with", "")).strip()
             key = " ".join(lead.lower().split())
             if key not in open_leads:
-                raise ValueError(f"{lead[:60]!r} is not one of the leads; only a claim about itself that its "
+                refused.append(f"{lead[:60]!r} is not one of the leads; only a claim about itself that its "
                                  "process has not shown may be corrected")
+                continue
             at = next((i for i, line in enumerate(lines) if key in " ".join(line.lower().split())), None)
             if at is None:
-                raise ValueError(f"the self section has no line saying {lead[:60]!r}")
+                refused.append(f"the self section has no line saying {lead[:60]!r}")
+                continue
             line = lines[at]
             if lead in line:
                 fixed = line.replace(lead, with_)
             elif " ".join(line.lower().split()) == key:
                 fixed = with_
             else:
-                raise ValueError(f"give the lead {lead[:60]!r} as the note words it")
+                refused.append(f"give the lead {lead[:60]!r} as the note words it")
+                continue
             if fixed.strip() and fixed.strip() in note["self"]:
-                raise ValueError("the self section already says that; give what it now knows instead of the lead")
+                refused.append("the self section already says that; give what it now knows instead of the lead")
+                continue
             if fixed.strip():
                 lines[at] = fixed.strip()
             else:
                 del lines[at]
             done.append({"lead": lead, "with": with_})
+        if refused and not done:  # nothing stood: the write fails with the first reason
+            raise ValueError(refused[0])
         note["self"] = "\n".join(lines).strip()
         return done
 

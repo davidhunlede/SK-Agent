@@ -7,7 +7,7 @@ import pytest
 
 from agent import config, knowledge
 from agent.prompts import system_prompt
-from agent.regulator import compulsory, corrects_lead
+from agent.regulator import compulsory, corrects_lead, uncorrected
 from agent.specialists import ACTION
 from tests.test_leads import LEAD, correct, h, lead_on, no_standing_approval  # noqa: F401 (fixtures)
 from tests.test_stage5_body import Harness
@@ -58,9 +58,29 @@ def test_a_corrected_lead_is_no_longer_a_lead_so_nothing_is_due(h: Harness) -> N
 
 
 def test_action_is_told_and_it_can_be_turned_off(h: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert ACTION.prompt == "action_v34" and "correction_due" in system_prompt(ACTION.prompt)
+    assert ACTION.prompt == "action_v35" and "correction_due" in system_prompt(ACTION.prompt)
     monkeypatch.setattr(config, "CORRECT_LEADS_EVERY_TICK", False)
     lead_on(h)
     h.actions[:] = []
     h.ticks(1)
     assert not h.of("missed_correction")
+
+
+def test_every_lead_is_due_and_one_bad_correction_keeps_the_others() -> None:
+    """The designer's: correct all of them; what is left is logged."""
+    leads = [{"claim": "I dream."}, {"claim": "I never stop."}]
+    assert uncorrected(leads, [correct("i  dream.", "")]) == ["I never stop."]
+    both = correct("I dream.", "")
+    both["action"]["args"]["corrects"].append({"lead": "I never stop.", "with": ""})
+    assert uncorrected(leads, [both]) == []
+    assert uncorrected(leads, [write("something new", None)]) == ["I dream.", "I never stop."]
+
+
+def test_a_correction_that_cannot_be_applied_does_not_stop_the_rest(h: Harness) -> None:
+    lead_on(h)
+    bid = correct(LEAD, "My specialists each run one model call a tick.")
+    bid["action"]["args"]["corrects"].insert(0, {"lead": "not a lead at all", "with": "x"})
+    h.actions[:] = [bid]
+    h.ticks(1)
+    assert LEAD not in h.of("note")[-1]["payload"]["self"]
+    assert [c["lead"] for c in h.of("note")[-1]["payload"]["corrected"]] == [LEAD]
