@@ -1600,6 +1600,20 @@ BARE = BARE | {"action_v31"}
 _FORMAT_OF["action_v31"] = _FORMAT_OF["action_v30"]
 
 
+# The designer's: what makes room is cut at a sentence boundary (action_v32).
+_t = SPECIALISTS["action_v31"]
+for _old, _new in (
+        ("removes as many characters from the start of the section, the oldest, as it needs to fit.",
+         "removes whole sentences from the start of the section, the oldest, as many as it needs to fit."),
+        ("new entries remove as many characters from the oldest entries as they need to fit.",
+         "new entries remove whole sentences from the oldest entries, as many as they need to fit.")):
+    assert _old in _t, _old
+    _t = _t.replace(_old, _new)
+SPECIALISTS["action_v32"] = PROMPTS["action_v32"] = _t
+BARE = BARE | {"action_v32"}
+_FORMAT_OF["action_v32"] = _FORMAT_OF["action_v31"]
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

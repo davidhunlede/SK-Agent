@@ -161,7 +161,7 @@ def test_a_full_document_removes_old_characters_to_take_new_entries(h: Harness) 
     out = h.root / "world" / "outbox"
 
     def add(claim: str, length: int) -> None:
-        knowledge_doc.record(h.bm.log, out, {"entries": [{"claim": claim, "knowledge": "word " * (length // 5),
+        knowledge_doc.record(h.bm.log, out, {"entries": [{"claim": claim, "knowledge": "A word. " * (length // 8),
                                                            "cites": [src]}]}, 3)
 
     add("first", 3000)

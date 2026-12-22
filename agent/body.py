@@ -104,8 +104,8 @@ PALETTE: dict[str, PartSpec] = {p.name: p for p in (
              "Adds to one note in its own words, a section about itself and one about the world, saved in "
              "`world/notes/`: each write adds what it newly knows to the end of a section and keeps what it said; it "
              "never rewrites the note (but a lead, a claim about itself its process has not shown, may be "
-             "corrected). When an addition does not fit, as many of the section's oldest characters as it "
-             "needs drop off. Each tick perception reads it back",
+             "corrected). When an addition does not fit, the section's oldest sentences, as many as it "
+             "needs, drop off. Each tick perception reads it back",
              verb="write_note"),
     # Grown from the palette. (clock was taken off by the designer: REMOVED_PARTS in config.py.)
     PartSpec("self_meter", "sense", "inside", "Its own token use, call latency, ticks today and budget left",
@@ -1348,12 +1348,16 @@ def parse_alarm(text: str, now: datetime) -> datetime:
     return (at if at.tzinfo else at.astimezone()).astimezone(timezone.utc)
 
 
+# Where a sentence or a line ends: the next one starts after the whitespace.
+_SENTENCE_END = re.compile(r"""\n+|[.!?]["'\u201d\u2019)\]]*\s+(?=["'\u201c\u2018(\[]*[A-Z0-9])""")
+
+
 def trim_oldest(text: str, excess: int) -> tuple[str, str]:
-    """Remove at least `excess` characters from the start of the text, up to a word boundary.
-    Returns what is kept and what is removed."""
-    cut = max(excess, 0)
-    while 0 < cut < len(text) and not (text[cut - 1].isspace() or text[cut].isspace()):
-        cut += 1
+    """Remove at least `excess` characters from the start of the text, whole sentences (or lines)
+    at a time, so what is kept starts at one. Returns what is kept and what is removed."""
+    if excess <= 0:
+        return text, ""
+    cut = next((m.end() for m in _SENTENCE_END.finditer(text) if m.end() >= excess), len(text))
     return text[cut:].lstrip(), text[:cut].rstrip()
 
 

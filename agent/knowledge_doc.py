@@ -137,8 +137,8 @@ def render(items: list[dict[str, Any]], event_id: str, tick: int | None) -> str:
 
 
 def _make_room(items: list[dict[str, Any]], old: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Remove from the oldest entries only as many characters as the new ones need: from an entry's
-    knowledge, then its quotes; an entry with too little left goes whole. `old`: how many of the
+    """Remove from the oldest entries only as many sentences as the new ones need room for: from an
+    entry's knowledge, then its quotes; an entry with too little left goes whole. `old`: how many of the
     items were there before (the new ones are never cut)."""
     from agent.body import trim_oldest
 
@@ -162,6 +162,11 @@ def _make_room(items: list[dict[str, Any]], old: int) -> tuple[list[dict[str, An
                 quotes.append(q)
         if "quotes" in x:
             x["quotes"] = quotes
+        if not x["knowledge"] and not quotes:  # its last sentence went: the whole entry goes
+            items.pop(0)
+            old -= 1
+            dropped.append({"claim": x["claim"], "removed": len(removed), "text": removed, "whole": True})
+            continue
         dropped.append({"claim": x["claim"], "removed": len(removed), "text": removed, "whole": False})
     return items, dropped
 

@@ -146,7 +146,7 @@ def test_the_never_allowed_list_names_the_writer_as_the_one_exception() -> None:
 
 
 def test_action_and_perception_are_told_of_the_writer() -> None:
-    assert ACTION.prompt == "action_v31" and PERCEPTION.prompt == "perception_v18"
+    assert ACTION.prompt == "action_v32" and PERCEPTION.prompt == "perception_v18"
     assert "write_note" in system_prompt("action_v19")
     assert '"writer"' in system_prompt("perception_v15")
 
@@ -171,17 +171,17 @@ def test_a_full_section_removes_as_many_old_characters_as_the_new_lines_need(h: 
     """The designer's: an addition past WRITER_MAX_CHARS removes only the oldest characters it needs
     (to a word boundary), logged as `dropped`; the other section stays; condensing is off."""
     h.ticks(1)
-    first = " ".join(["alpha"] * 300)  # 1,799 characters
+    first = " ".join(["Alpha is one."] * 128)  # 1,791 characters
     h.actions[:] = [write(first, world="the world stays")]
     h.ticks(1)
-    added = " ".join(["beta"] * 80)  # 399 characters: 199 too many
+    added = " ".join(["Beta is two."] * 31)  # 402 characters: 194 too many
     h.actions[:] = [write(added)]
     h.ticks(1)
     last = h.of("note")[-1]["payload"]
     gone = last["dropped"]["self"][0]
-    assert 199 <= len(gone) <= 199 + len("alpha ")
-    assert last["self"].startswith("alpha") and last["self"].endswith(added) and last["world"] == "the world stays"
-    assert config.WRITER_MAX_CHARS - len("alpha ") <= len(last["self"]) <= config.WRITER_MAX_CHARS
+    assert 194 <= len(gone) <= 194 + len("Alpha is one. ") and gone.endswith(".")
+    assert last["self"].startswith("Alpha is one.") and last["self"].endswith(added) and last["world"] == "the world stays"
+    assert config.WRITER_MAX_CHARS - len("Alpha is one. ") <= len(last["self"]) <= config.WRITER_MAX_CHARS
     h.actions[:] = [write("tiny", condense=True)]
     h.ticks(1)
     assert "condensing is off" in [e["payload"] for e in h.of("effector_result") if not e["payload"]["ok"]][-1]["detail"]
@@ -240,3 +240,13 @@ def test_adding_what_a_section_already_says_fails(h: Harness) -> None:
     h.ticks(1)
     assert len(h.of("note")) == 1
     assert "already says this" in [e["payload"] for e in h.of("effector_result") if not e["payload"]["ok"]][-1]["detail"]
+
+
+def test_making_room_cuts_at_a_sentence_boundary() -> None:
+    from agent.body import trim_oldest
+    text = "First one. Second, e.g. this, goes on. Third?\nA line without a stop\nLast."
+    assert trim_oldest(text, 0) == (text, "")
+    assert trim_oldest(text, 3) == (text[11:], "First one.")
+    assert trim_oldest(text, 12)[0].startswith("Third?")  # "e.g. this" is not a sentence end
+    assert trim_oldest(text, 45)[0] == "A line without a stop\nLast."
+    assert trim_oldest("no stop at all", 3) == ("", "no stop at all")
