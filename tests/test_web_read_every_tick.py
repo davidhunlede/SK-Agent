@@ -84,7 +84,7 @@ def test_it_can_be_turned_off(h: Harness, monkeypatch: pytest.MonkeyPatch) -> No
 
 def test_action_is_told_to_read_every_tick() -> None:
     words = system_prompt(ACTION.prompt)
-    assert ACTION.prompt == "action_v29" and "propose one read_web every tick" in words
+    assert ACTION.prompt == "action_v30" and "propose one read_web every tick" in words
 
 
 def test_seven_thoughts_from_the_information_it_gathers() -> None:
@@ -93,7 +93,7 @@ def test_seven_thoughts_from_the_information_it_gathers() -> None:
     for name in (PROMPT, SHORT_PROMPT):
         words = system_prompt(name)
         assert "write 7 thoughts, every tick," in words and "from the information it gathers" in words
-        assert "only records an act" in words
+        assert "concludes nothing" in words
 
 
 def test_a_page_read_again_continues_and_its_links_are_listed(h: Harness) -> None:

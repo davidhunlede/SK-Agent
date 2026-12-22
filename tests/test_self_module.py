@@ -125,14 +125,15 @@ def test_the_instructions_say_what_each_part_now_receives() -> None:
 
 
 def test_the_self_module_is_told_what_a_thought_is_for() -> None:
-    # The designer's: a thought is what the agent now knows about itself, not a record of acts.
+    # The designer's: a thought states a conclusion about the agent's actions.
     from agent import self_module
     from agent.prompts import system_prompt
-    assert (self_module.PROMPT, self_module.SHORT_PROMPT) == ("supermodule_conclude_v8", "supermodule_conclude_short_v8")
+    assert (self_module.PROMPT, self_module.SHORT_PROMPT) == ("supermodule_conclude_v9", "supermodule_conclude_short_v9")
     for name in (self_module.PROMPT, self_module.SHORT_PROMPT):
         text = system_prompt(name)
-        assert "A thought is for what the agent now knows about itself" in text
-        assert "An event is evidence for a thought, not the thought" in text
+        assert "A thought states a conclusion about the agent's actions" in text
+        assert "A conclusion is drawn from actions, not a report of them" in text
+        assert "A thought is for what the agent now knows about itself" not in text
         assert "from what the trace shows it did" not in text
         assert "You have no given voice. Work out your own, and use it." in text  # its voice stays its own
 

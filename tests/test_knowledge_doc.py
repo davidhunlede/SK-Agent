@@ -120,3 +120,24 @@ def test_chat_sources_are_given_without_their_words(h: Harness) -> None:
     h.ticks(1)
     msg = h.bm.log.append("user_message", "user", {"text": "SECRET-WORDS"}, None)
     assert knowledge_doc._excerpt(h.bm.log, msg["id"]) == {"type": "user_message"}
+
+
+def test_an_entry_citing_a_page_must_quote_the_section_it_read(h: Harness) -> None:
+    """The designer's: a knowledge entry quotes the web_read sections it references, word for word."""
+    checked_note(h)
+    text = "Epistemology is the branch of philosophy that examines the nature of knowledge."
+    page = h.bm.log.append("sense", "web_read", {"part": "web_read", "via": "action",
+                                                 "reading": {"url": "https://en.wikipedia.org/wiki/E", "text": text}}, 3)
+    entry = {"claim": "Epistemology studies knowledge.", "knowledge": "It asks what knowledge is.",
+             "cites": [page["id"]]}
+    out = h.root / "world" / "outbox"
+    for quotes in ([], ["it is the branch of logic that examines nothing"], ["Epistemology"]):
+        with pytest.raises(ValueError, match="word for word|no quote from"):
+            knowledge_doc.record(h.bm.log, out, {"entries": [{**entry, "quotes": quotes}]}, 3)
+    good = {**entry, "quotes": ["the branch of philosophy that examines the nature of knowledge"]}
+    bad = {**entry, "claim": "Another claim.", "quotes": []}
+    knowledge_doc.record(h.bm.log, out, {"entries": [good, bad]}, 3)  # the good one is kept
+    doc = knowledge_doc.entries(h.bm.log)
+    assert [x["quotes"] for x in doc] == [good["quotes"]]
+    assert f"> {good['quotes'][0]}" in (out / "knowledge.md").read_text(encoding="utf-8")
+    assert h.of("knowledge_doc")[-1]["payload"]["refused"][0]["claim"] == "Another claim."

@@ -37,7 +37,33 @@ def entries(log: EventLog) -> list[dict[str, Any]]:
 
 
 def size(items: list[dict[str, Any]]) -> int:
-    return sum(len(x["claim"]) + len(x["knowledge"]) for x in items)
+    return sum(len(x["claim"]) + len(x["knowledge"]) + sum(map(len, x.get("quotes", []))) for x in items)
+
+
+def _web_text(log: EventLog, eid: str) -> str | None:
+    """The section a web_read event read, or None if the event is not such a reading."""
+    e = log.get(eid)
+    if e is None or e["type"] != "sense" or e["payload"].get("part") != "web_read":
+        return None
+    return str((e["payload"].get("reading") or {}).get("text", "")) or None
+
+
+def _quote_problem(log: EventLog, claim: str, cites: list[str], quotes: list[str]) -> str | None:
+    """Why the entry's quotes do not quote the web_read sections it references, or None."""
+    read = {c: _norm(t) for c in cites if (t := _web_text(log, c)) is not None}
+    if not read:  # a claim held from readings must cite, and so quote, at least one of them
+        held = next((c for _, c in _held(log, recorded_too=True) if _norm(c["text"]) == _norm(claim)), {})
+        if any(_web_text(log, s) is not None for s in held.get("sources", [])):
+            return "it rests on a web page it read: cite that reading and quote it"
+        return None
+    for q in map(_norm, quotes):
+        if len(q) > config.KNOWLEDGE_DOC_WEB_QUOTE_MAX:
+            return f"a quote is over {config.KNOWLEDGE_DOC_WEB_QUOTE_MAX} characters"
+        if not any(q in t and len(q) >= min(config.KNOWLEDGE_DOC_WEB_QUOTE_MIN, len(t)) for t in read.values()):
+            return (f"{q[:60]!r} is not {config.KNOWLEDGE_DOC_WEB_QUOTE_MIN} characters or more, word for word, "
+                    "of a section it cites")
+    unquoted = [c for c, t in read.items() if not any(_norm(q) in t for q in quotes)]
+    return f"no quote from {', '.join(unquoted)}" if unquoted else None
 
 
 def _excerpt(log: EventLog, eid: str) -> dict[str, Any] | None:
@@ -46,6 +72,8 @@ def _excerpt(log: EventLog, eid: str) -> dict[str, Any] | None:
         return None
     if e["type"] in _CHAT:  # the chat stays unreadable: only that it was said
         return {"type": e["type"]}
+    if config.KNOWLEDGE_DOC_QUOTE_WEB and _web_text(log, eid) is not None:
+        return {"type": "sense", "source": "web_read", "quote_from": f'readings["{eid}"]'}
     view = component_view(e)
     text = json.dumps(view["payload"], ensure_ascii=False)
     cut = config.KNOWLEDGE_DOC_QUOTE_CHARS
@@ -88,9 +116,13 @@ def to_record(log: EventLog) -> list[dict[str, Any]]:
 def offer(log: EventLog) -> dict[str, Any]:
     """What action is given with the writer: the document and the knowing still to record."""
     items = entries(log)
-    return {"knowledge_document": {"entries": items, "chars": size(items),
+    pending = to_record(log)
+    readings = {s: {"url": log.get(s)["payload"]["reading"].get("url"), "text": _web_text(log, s)}
+                for x in pending for s in x["sources"] if config.KNOWLEDGE_DOC_QUOTE_WEB and _web_text(log, s)}
+    return {**({"readings": readings} if readings else {}),
+            "knowledge_document": {"entries": items, "chars": size(items),
                                    "max_chars": config.KNOWLEDGE_DOC_MAX_CHARS},
-            "to_record": to_record(log),
+            "to_record": pending,
             **({"not_offered_circular": [x["claim"] for x in circ]} if (circ := circular_claims(log)) else {})}
 
 
@@ -99,6 +131,7 @@ def render(items: list[dict[str, Any]], event_id: str, tick: int | None) -> str:
            "The knowledge behind each claim of its note that held, in its own words, with its sources.", ""]
     for x in items:
         out += [f"## {x['claim']}", "", x["knowledge"], "",
+                *[line for q in x.get("quotes", []) for line in (f"> {' '.join(q.split())}", "")],
                 f"Sources: {', '.join(x['cites']) or 'none'} (recorded at tick {x.get('tick')})", ""]
     return "\n".join(out)
 
@@ -110,7 +143,8 @@ def record(log: EventLog, outbox: Path, args: dict[str, Any], tick: int | None) 
         raise ValueError('give "entries": [{"claim", "knowledge", "cites"}]')
     condense = args.get("condense") in (True, "true", "True", 1, "1")
     circular_now = {_norm(x["claim"]) for x in circular_claims(log)}
-    new = []
+    new: list[dict[str, Any]] = []
+    refused: list[dict[str, str]] = []
     for g in given:
         g = g if isinstance(g, dict) else {}
         claim, knowledge = str(g.get("claim", "")).strip(), str(g.get("knowledge", "")).strip()
@@ -124,7 +158,15 @@ def record(log: EventLog, outbox: Path, args: dict[str, Any], tick: int | None) 
             raise ValueError(f"no such event: {', '.join(missing)}")
         if config.KNOWLEDGE_DOC_NO_CIRCULAR and _norm(claim) in circular_now:
             raise ValueError(f"the claim {claim[:60]!r} is circular: it has already been compiled as knowledge")
-        new.append({"claim": claim, "knowledge": knowledge, "cites": cites, "tick": tick})
+        raw = g.get("quotes") or []
+        quotes = [t for q in (raw if isinstance(raw, list) else [raw]) if (t := str(q).strip().strip('"\u201c\u201d').strip())]
+        if config.KNOWLEDGE_DOC_QUOTE_WEB and (why := _quote_problem(log, claim, cites, quotes)):
+            refused.append({"claim": claim, "why": why})
+            continue
+        new.append({"claim": claim, "knowledge": knowledge, "cites": cites, "tick": tick,
+                    **({"quotes": quotes} if quotes else {})})
+    if refused and (condense or not new):  # a condensed set replaces everything: all of it must stand
+        raise ValueError("; ".join(f"the entry for {x['claim'][:60]!r}: {x['why']}" for x in refused))
     old = entries(log)
     if condense:
         full_at = int(config.KNOWLEDGE_DOC_MAX_CHARS * config.WRITER_CONDENSE_AT)
@@ -144,7 +186,8 @@ def record(log: EventLog, outbox: Path, args: dict[str, Any], tick: int | None) 
             raise ValueError(f"the document is full ({size(old)} of {config.KNOWLEDGE_DOC_MAX_CHARS} characters): "
                              'condense it first, with "condense": true and shorter entries')
     e = log.append(TYPE, "writer", {"entries": items, "added": added,
-                                    "how": "condensed" if condense else "added"}, tick)
+                                    "how": "condensed" if condense else "added",
+                                    **({"refused": refused} if refused else {})}, tick)
     outbox.mkdir(parents=True, exist_ok=True)
     (outbox / FILE).write_text(render(items, e["id"], tick), encoding="utf-8")
     return f"{FILE} {e['id']}: {'condensed to' if condense else 'added'} {len(added)} entr{'y' if len(added) == 1 else 'ies'}"

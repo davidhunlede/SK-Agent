@@ -1160,6 +1160,9 @@ class Body:
                           "args": {"entries": [{"claim": "a claim from to_record, as given",
                                                 "knowledge": "the knowledge that composes it, in its own words, "
                                                              "quoting its sources",
+                                                **({"quotes": ["each cited web_read section's own words, copied "
+                                                               "exactly from readings"]}
+                                                   if config.KNOWLEDGE_DOC_QUOTE_WEB else {}),
                                                 "cites": ["the source event ids it draws on"]}],
                                    "condense": f"true to replace a document holding at least "
                                                f"{int(config.KNOWLEDGE_DOC_MAX_CHARS * config.WRITER_CONDENSE_AT)} "

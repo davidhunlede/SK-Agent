@@ -41,7 +41,7 @@ def test_in_words_only_never_a_measure(h: Harness) -> None:
 
 
 def test_it_is_told_what_they_are_and_to_cite_events() -> None:
-    assert PROMPT == "supermodule_conclude_v8"
+    assert PROMPT == "supermodule_conclude_v9"
     words = system_prompt(PROMPT)
     assert '"need" and "want" in your input' in words and "cite events, never them" in words
 

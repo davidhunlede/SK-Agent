@@ -1531,6 +1531,33 @@ BARE = BARE | {"action_v29"}
 _FORMAT_OF["action_v29"] = _FORMAT_OF["action_v28"]
 
 
+# The designer's: a thought states a conclusion about the agent's actions (conclude v9), and a knowledge
+# entry quotes the web_read sections it references (action_v30).
+_CONCLUDE_V9 = (
+    "A thought states a conclusion about the agent's actions: what they show about what it does and can or "
+    "cannot do, how well they served what they were for, what went wrong or was not expected, and what follows "
+    "for what it does next. Each thought draws on one action or several, from the information it gathers, and "
+    "cites their events with those that show what came of them. A conclusion is drawn from actions, not a report of them: a thought that only "
+    "says what was done concludes nothing. If the tick's actions show nothing new, conclude what they confirm or "
+    "call into question.")
+for _n, _o in (("supermodule_conclude_short_v9", "supermodule_conclude_short_v8"),
+               ("supermodule_conclude_v9", "supermodule_conclude_v8")):
+    _t = SUPERMODULE[_o]
+    _a, _b = _t.index("A thought is for what the agent now knows"), _t.index("calls into question.")
+    _t = _t[:_a] + _CONCLUDE_V9 + _t[_b + len("calls into question."):]
+    assert "what it now knows of itself, in the light of" in _t, _o
+    SUPERMODULE[_n] = PROMPTS[_n] = _t.replace("what it now knows of itself, in the light of",
+                                               "what it concludes about its actions, in the light of")
+SPECIALISTS["action_v30"] = PROMPTS["action_v30"] = SPECIALISTS["action_v29"] + (
+    "\n\nA knowledge entry that cites a web page it read quotes it: give \"quotes\" in the entry, the sentence "
+    "or sentences of each cited section that the knowledge rests on, copied exactly, character for character, "
+    f"from \"readings\" in the writer's \"record_knowledge\" entry, each {_config.KNOWLEDGE_DOC_WEB_QUOTE_MIN} "
+    f"to {_config.KNOWLEDGE_DOC_WEB_QUOTE_MAX} characters. A claim that rests on a page must cite its reading and "
+    "quote it. An entry whose quotes are not in the sections it cites is refused.")
+BARE = BARE | {"action_v30"}
+_FORMAT_OF["action_v30"] = _FORMAT_OF["action_v29"]
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

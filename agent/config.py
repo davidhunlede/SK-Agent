@@ -141,6 +141,11 @@ WEB_READ_LINKS = 30
 INBOX_FILES_PER_TICK = 3
 WEB_PAGE_MAX_CHARS = 200_000  # of a page's text kept to read through
 KNOWLEDGE_DOC_MAX_CHARS = 8000
+# The designer's: an entry that cites a web_read reading quotes it word for word ("quotes"), checked
+# by the machinery; action is given the whole section read to quote from. False: no quotes asked.
+KNOWLEDGE_DOC_QUOTE_WEB = True
+KNOWLEDGE_DOC_WEB_QUOTE_MIN = 40  # characters, or the whole section if it is shorter
+KNOWLEDGE_DOC_WEB_QUOTE_MAX = 500
 KNOWLEDGE_DOC_QUOTE_CHARS = 600  # of each source event given to action to quote from
 # The designer's: the knowledge check is given the document and marks a note claim circular when
 # it has already been compiled as knowledge (it says what an entry already says, however worded).
@@ -329,7 +334,7 @@ GEMINI_MAX_TOKENS_PER_DAY = 10_000_000
 # The designer's: on Gemini the watchdog allows a tick this long (WATCHDOG_SECONDS stays for
 # Claude). Gemini's answers vary from seconds to over a minute a call, and a tick has five
 # rounds one after another, so 180 seconds aborted ticks that were still working.
-GEMINI_WATCHDOG_SECONDS = 240.0
+GEMINI_WATCHDOG_SECONDS = 300.0
 
 # --- Chat ---
 WEB_HOST = "127.0.0.1"  # never other interfaces
