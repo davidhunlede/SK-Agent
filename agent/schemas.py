@@ -137,6 +137,7 @@ class KnowledgeEntry(BaseModel):
     claim: str  # a claim of its note that held
     knowledge: str  # the knowledge behind it, in its own words, quoting its sources
     cites: list[str] = Field(default_factory=list)  # the events it draws on
+    quotes: list[str] | None = None  # the designer's: the words of each cited web page section, exact
 
 
 class KnowledgeArgs(BaseModel):

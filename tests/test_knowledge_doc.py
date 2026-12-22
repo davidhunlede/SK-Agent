@@ -141,3 +141,12 @@ def test_an_entry_citing_a_page_must_quote_the_section_it_read(h: Harness) -> No
     assert [x["quotes"] for x in doc] == [good["quotes"]]
     assert f"> {good['quotes'][0]}" in (out / "knowledge.md").read_text(encoding="utf-8")
     assert h.of("knowledge_doc")[-1]["payload"]["refused"][0]["claim"] == "Another claim."
+
+
+def test_the_reply_form_lets_a_model_send_quotes() -> None:
+    # A real model can only fill the fields of its reply schema: quotes must be one, and survive parsing.
+    from agent.schemas import KnowledgeSpec, SpecialistOut
+    assert "quotes" in str(SpecialistOut.model_json_schema())
+    spec = KnowledgeSpec.model_validate({"verb": "record_knowledge", "args": {"entries": [
+        {"claim": "c", "knowledge": "k", "cites": ["e-1"], "quotes": ["the words read"]}]}})
+    assert spec.model_dump()["args"]["entries"][0]["quotes"] == ["the words read"]
