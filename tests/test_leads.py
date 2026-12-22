@@ -193,6 +193,9 @@ def test_claims_a_correction_deleted_come_back_once_to_be_replaced(h: Harness) -
     restored = [e["payload"] for e in h.of("note") if "restored_leads" in e["payload"]]
     assert len(restored) == 1 and restored[0]["restored_leads"] == [gone]
     assert restored[0]["self"].startswith(gone) and last["self"] in restored[0]["self"]
+    assert gone in [x["claim"] for x in knowledge.leads(h.bm.log)]  # due from the first tick
+    h.actions[:] = []
+    h.ticks(1)  # the harness closes without a pause, so effectors come back after one complete tick
+    h.actions[:] = [correct(gone, "My specialists each run one model call a tick.")]
     h.ticks(1)
-    restored_id = [e["id"] for e in h.of("note") if "restored_leads" in e["payload"]][0]
-    assert h.of("knowledge")[-1]["payload"]["note"] == restored_id  # checked at once, so it can become a lead
+    assert gone not in h.of("note")[-1]["payload"]["self"]

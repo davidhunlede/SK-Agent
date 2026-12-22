@@ -71,14 +71,17 @@ def leads(log: EventLog) -> list[dict[str, Any]]:
     shown: subjects it must verify and correct."""
     if not config.SELF_EVIDENCE_NOT_OWN_WRITING:
         return []
-    k = next((e for e in reversed(log._events) if e["type"] == TYPE), None)
-    if k is None:
-        return []
+    at = next((i for i in range(len(log._events) - 1, -1, -1) if log._events[i]["type"] == TYPE), -1)
+    checked = log._events[at]["payload"].get("self_claims", []) if at >= 0 else []
+    # Claims the designer restored since that check are leads at once: deleted, never replaced.
+    restored = [{"text": t, "holds": False, "why": "an earlier correction deleted it without a replacement"}
+                for e in log._events[at + 1:] if e["type"] == "note"
+                for t in e["payload"].get("restored_leads", [])]
     # Only those the note still says: a lead corrected or taken out since the measure is no longer one.
     note = next((e for e in reversed(log._events) if e["type"] == "note"), None)
     said = " ".join(str((note or {}).get("payload", {}).get("self", "")).lower().split())
     return [{"claim": c["text"], "not_shown_because": c.get("why", "")}
-            for c in k["payload"].get("self_claims", []) if not c.get("holds")
+            for c in checked + restored if not c.get("holds")
             and (note is None or " ".join(c["text"].lower().split()) in said)]
 
 
