@@ -11,6 +11,7 @@ addition is audited against its cited events alongside the next monitor, logged,
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +29,16 @@ _CHAT = frozenset({"user_message", "guest_message", "utterance"})
 
 def _norm(text: str) -> str:
     return " ".join(str(text).lower().split())
+
+
+# The designer's: a claim that speaks of the user, the designer or the agent itself is not about the
+# world, whichever section of the note it stood in. ("type I" and "World War I" are not the agent.)
+_ABOUT_US = re.compile(r"\b(?:[Tt]he (?:user|designer|agent)|[Tt]his agent|[Mm]y|[Mm]yself|me|"
+                       r"(?<![Tt]ype )(?<!War )I(?=['\u2019 ][a-z]))\b")
+
+
+def about_us(claim: str) -> bool:
+    return _ABOUT_US.search(str(claim)) is not None
 
 
 def entries(log: EventLog) -> list[dict[str, Any]]:
@@ -98,8 +109,10 @@ def _held(log: EventLog, recorded_too: bool = False) -> list[tuple[str, dict[str
     sections = (("self", "self_claims"), ("world", "world_claims"))
     if config.KNOWLEDGE_DOC_WORLD_ONLY and not recorded_too:
         sections = sections[1:]
+    world_only = config.KNOWLEDGE_DOC_WORLD_ONLY and not recorded_too
     return [(section, c) for section, key in sections
-            for c in k["payload"].get(key, []) if c.get("holds") and _norm(c["text"]) not in done]
+            for c in k["payload"].get(key, []) if c.get("holds") and _norm(c["text"]) not in done
+            if not (world_only and about_us(c.get("text", "")))]
 
 
 def circular_claims(log: EventLog) -> list[dict[str, Any]]:
@@ -195,14 +208,16 @@ def self_claims(log: EventLog) -> set[str]:
 
 
 def remove_self_entries(log: EventLog, outbox: Path, tick: int | None) -> None:
-    """The designer's: the document keeps claims about the world only."""
+    """The designer's: the document keeps claims about the world only: none a check read as about
+    the agent, and none that speaks of the user or the agent."""
     mine, items = self_claims(log), entries(log)
-    kept = [x for x in items if _norm(x["claim"]) not in mine]
+    gone = [x["claim"] for x in items if _norm(x["claim"]) in mine or about_us(x["claim"])]
+    kept = [x for x in items if x["claim"] not in gone]
     if len(kept) == len(items):
         return
     e = log.append(TYPE, "machinery", {
         "entries": kept, "added": [], "how": "pruned_self", "by": "designer",
-        "removed": [x["claim"] for x in items if _norm(x["claim"]) in mine]}, tick)
+        "removed": gone}, tick)
     outbox.mkdir(parents=True, exist_ok=True)
     (outbox / FILE).write_text(render(kept, e["id"], tick), encoding="utf-8")
 

@@ -134,3 +134,20 @@ def test_repeated_and_filed_lines_leave_the_note_on_open(h: Harness) -> None:
     h.open()
     assert h.loop.body.note()["self"] == "I wait."
     assert [x["claim"] for x in self_knowledge.entries(h.bm.log)] == ["I bid."]
+
+
+def test_claims_about_the_user_or_the_agent_leave_the_knowledge_document(h: Harness) -> None:
+    ours = ["The user asked about what I have learned", "directing my focus toward epistemology."]
+    world = ["Humans remain unaware of the rules of their speech.", "A type I error is a false positive."]
+    assert all(map(knowledge_doc.about_us, ours)) and not any(map(knowledge_doc.about_us, world))
+    h.ticks(1)
+    h.bm.log.append("knowledge_doc", "writer", {"entries": [{"claim": c, "knowledge": "x", "cites": []}
+                                                            for c in ours + world], "added": [], "how": "added"},
+                    h.loop.tick_no)
+    h.bm.log.append("knowledge", "machinery", {
+        "note": "e-1", "need": 0, "want": 0, "self_claims": [],
+        "world_claims": [{"text": "The user is prompting me.", "sources": [], "holds": True, "why": "shown"}]})
+    assert knowledge_doc.to_record(h.bm.log) == []
+    h.close()
+    h.open()
+    assert [x["claim"] for x in knowledge_doc.entries(h.bm.log)] == world
