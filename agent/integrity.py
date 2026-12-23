@@ -430,18 +430,16 @@ def speech_context(log: EventLog, bid: dict[str, Any], tick: int | None) -> dict
     return {"world_knowledge": context["world_knowledge"],
             "self_knowledge": {"report": report, "self_thoughts": context["self_knowledge"]["self_thoughts"]},
             "cited_events": context["cited_events"],
-            **({"also_known": _also_known(log, bid, tick, context)} if config.SPEECH_FILTER_WIDE else {})}
+            **({"also_known": _also_known(log, bid, tick)} if config.SPEECH_FILTER_SELF_KNOWING else {})}
 
 
-def _also_known(log: EventLog, bid: dict[str, Any], tick: int | None, context: dict[str, Any]) -> dict[str, Any]:
-    """The designer's: what else the part that proposed the words had this tick."""
+def _also_known(log: EventLog, bid: dict[str, Any], tick: int | None) -> dict[str, Any]:
+    """The designer's: the self-knowing the part that proposed the words had this tick."""
     inp = next((e for e in reversed(log._events) if e["type"] == "specialist_input" and e["tick"] == tick
                 and e["payload"]["specialist"] == bid["source"]), None)
     own = (inp["payload"].get("own") or {}) if inp is not None else {}
     knowing = next((x["self_knowing"] for x in own.get("effectors") or [] if x.get("self_knowing")), [])
-    return {"self_knowing": list(knowing), "self_thinking": own.get("self_thinking"),
-            "plan": list(own.get("plan") or []), "orientation": list(own.get("orientation") or []),
-            "in_focus": context["self_knowledge"]["items"]}
+    return {"self_knowing": list(knowing)}
 
 
 async def filter_utterance(log: EventLog, llm: LLM, bid: dict[str, Any], tick: int | None,

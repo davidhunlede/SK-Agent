@@ -45,7 +45,7 @@ def test_it_grows_from_new_claims_is_read_and_survives(h: Harness) -> None:
     writer = next(e for e in h.loop.body.action_input()["effectors"] if e["verb"] == "write_note")
     assert writer["self_knowing"] == both
     also = speech_context(h.bm.log, {"source": "action", "cites": []}, h.loop.tick_no)["also_known"]
-    assert also["self_knowing"] == both and set(also) == {"self_knowing", "self_thinking", "plan", "orientation", "in_focus"}
+    assert also["self_knowing"] == both and set(also) == {"self_knowing"}
     assert "also_known" in system_prompt(SPEECH_FILTER_PROMPT)
     assert ACTION.prompt == "action_v41" and "self-knowing" in system_prompt(ACTION.prompt)
 
