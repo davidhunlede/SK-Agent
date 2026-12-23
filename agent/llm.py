@@ -258,6 +258,8 @@ def mock_self(payload: dict[str, Any]) -> dict[str, Any]:
     picks = [trace[min(len(trace) - 1, i * len(trace) // n)] for i in range(n)]
     return {**({"self_knowing": [{"text": f"I know that {c['claim']}", "cites": [c["id"]]}
                                  for c in payload["new_self_claims"]]} if payload.get("new_self_claims") else {}),
+            **({"knowing": [{"text": f"I know that {c['claim']}", "cites": [c["id"]]}
+                            for c in payload["new_claims"]]} if payload.get("new_claims") else {}),
             "thoughts": [{"text": f"A {e['type']} came from {e['source']}.", "cites": [e["id"]]} for e in picks],
             "thinking": {"text": f"Taken together, {n} events came from {len({e['source'] for e in picks})} sources.",
                          "cites": sorted({e["id"] for e in picks})}}

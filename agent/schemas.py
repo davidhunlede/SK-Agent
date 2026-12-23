@@ -198,6 +198,7 @@ class SelfOut(BaseModel):
     thinking: Claim | None = None
     # The designer's: sentences to add to the agent's self-knowing, each citing the new claims' ids.
     self_knowing: list[Claim] = Field(default_factory=list)
+    knowing: list[Claim] = Field(default_factory=list)  # and to its knowing of the world
 
 
 class PlanStep(BaseModel):

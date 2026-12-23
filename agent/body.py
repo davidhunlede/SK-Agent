@@ -101,8 +101,8 @@ PALETTE: dict[str, PartSpec] = {p.name: p for p in (
     PartSpec("central_modeler", "architecture", "born",
              "Receives morphology's proposals, analyzes the body's capacity, and grows, prunes or tunes its palette parts"),
     PartSpec("self_memory", "architecture", "born",
-             "The agent's memory of what it knows of itself: keeps its self-knowing, only ever added to, in "
-             "`body/memory/`, and gives all of it to the supermodule and action each tick"),
+             "The agent's memory: keeps its self-knowing and its knowing of the world, only ever added to, in "
+             "`body/memory/`, and gives all of both to the supermodule and action each tick"),
     PartSpec("writer", "act", "born",
              "Adds to one note in its own words, a section about itself and one about the world, saved in "
              "`world/notes/`: each write adds what it newly knows to the end of a section and keeps what it said; it "
@@ -286,7 +286,8 @@ class Body:
         self._loaded: dict[str, dict[str, Any]] = {}  # an invented part's code, run once, by its hash
         INVENTED.clear()
         if self_knowing.save(self.log, self.memory):  # its file moved from world/outbox/
-            (self.outbox / self_knowing.FILE).unlink(missing_ok=True)
+            (self.outbox / self_knowing.SELF.file).unlink(missing_ok=True)
+        self_knowing.save(self.log, self.memory, self_knowing.WORLD)
         for e in self._events("invention"):
             if e["payload"]["part"] not in config.REMOVED_PARTS:  # the designer took it off the palette
                 self._register(e["payload"])
@@ -1304,9 +1305,8 @@ class Body:
                               **({"knowledge_document": [x["claim"] for x in filed]}
                                  if part == "writer" and config.KNOWLEDGE_DOC and config.KNOWLEDGE_FILED_BY_MACHINERY
                                  and (filed := knowledge_doc.entries(self.log)) else {}),
-                              **({"self_knowing": built}
-                                 if part == "writer" and self_knowing.on()
-                                 and (built := self_knowing.texts(self.log)) else {}),
+                              **({k: v for k, v in self_knowing.given(self.log).items() if v}
+                                 if part == "writer" else {}),
                               **({"self_knowledge_document": [x["claim"] for x in mine]}
                                  if part == "writer" and config.SELF_KNOWLEDGE_DOC
                                  and (mine := self_knowledge.entries(self.log)) else {}),

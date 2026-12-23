@@ -66,7 +66,7 @@ class _Reflection:
     self_out: Any
     seen: list[dict[str, Any]]
     also: frozenset[str]
-    new: tuple[dict[str, str], ...] = ()  # self claims offered for its self-knowing
+    new: tuple[tuple[Any, list[dict[str, str]]], ...] = ()  # claims offered for each knowing
 
 
 @dataclass(frozen=True)
@@ -318,8 +318,7 @@ class Loop:
             env = self.body.environment_map(self.present()) if config.ENVIRONMENT_MAP else None
             aware_payload = awareness_input(log, self.body.parts(), readings,
                                             [e["id"] for e in arrived if e["type"] in MESSAGE_TYPES], t, env)
-            if self_knowing.on():
-                aware_payload["self_knowing"] = self_knowing.texts(log)
+            aware_payload.update(self_knowing.given(log))  # the designer's: its knowings
             log.append("awareness_input", "machinery", {"prompt": AWARENESS_PROMPT, "own": aware_payload}, t)
             aware = asyncio.ensure_future(plan_body(self.llm, aware_payload))
         try:
@@ -442,8 +441,7 @@ class Loop:
                 log, focus, fresh, mine,
                 self.body.environment_map(self.present()) if config.ENVIRONMENT_MAP else None,
                 what_the_agent_is(self.body.parts()) if config.SUPERMODULE_KNOWS_AGENT else None, drawn, t)
-            if self_knowing.on():
-                conscious_payload["self_knowing"] = self_knowing.texts(log)
+            conscious_payload.update(self_knowing.given(log))  # the designer's: its knowings
             log.append("consciousness_input", "machinery", {"prompt": CONSCIOUSNESS_PROMPT, "own": conscious_payload}, t)
             conscious = asyncio.ensure_future(orient(self.llm, conscious_payload))
 
@@ -615,14 +613,14 @@ class Loop:
             signs = learning(self.log)  # the designer's: signs of its learning
             # the designer's: the claims about itself its process has not shown, subjects to evaluate itself by
             open_leads = knowledge.leads(self.log) if config.SELF_EVIDENCE_NOT_OWN_WRITING else None
-        building = self_knowing.on() and not self.blind
-        new = self_knowing.new_claims(self.log) if building else []
+        kinds = [] if self.blind else [k for k in self_knowing.KINDS if k.on()]
+        new = [(k, self_knowing.new_claims(self.log, k)) for k in kinds]
+        built = {k.type: self_knowing.texts(self.log, k) for k in kinds}
+        built.update({k.new_key: claims for k, claims in new if claims})
         calls = [write_report(self.llm, trace, self._past_reports()), conclude(self.llm, given, record, signs,
                                                                                   what_the_agent_is(self.body.parts())
                                                                                   if config.SUPERMODULE_KNOWS_AGENT else None,
-                                                                                  open_leads,
-                                                                                  self_knowing.texts(self.log)
-                                                                                  if building else None, new)]
+                                                                                  open_leads, built)]
         if note is not None:
             calls.append(knowledge.measure(self.log, self.llm, note, t))
         if doc is not None:  # the designer's: the knowledge document's additions, audited, never blocked
@@ -640,19 +638,20 @@ class Loop:
         self._usage("monitor", res.usage, t)
         self._usage("self", sres.usage, t)
         return _Reflection(res.output, sres.output, seen,
-                           frozenset() if self.blind else process_events(record) | learning_events(signs), tuple(new))
+                           frozenset() if self.blind else process_events(record) | learning_events(signs), tuple((k, c) for k, c in new if c))
 
     async def _check(self, r: "_Reflection", t: int | None, items: tuple[dict[str, Any], ...]) -> None:
         """The report is verified (enforced or audited per INTEGRITY_MODE); the thoughts are
         audited, never blocked; together, in one round (the designer's)."""
         calls = [check_and_log_report(self.log, self.llm, r.report, t, self.mode),
                  audit_and_log(self.log, self.llm, r.self_out, r.seen, t, r.also)]
-        if r.new and r.self_out.self_knowing:  # the designer's: only supported sentences are added
-            calls.append(self_knowing.weave(self.log, self.llm, self.body.memory, list(r.new),
-                                            r.self_out.self_knowing, t))
+        for kind, claims in r.new:  # the designer's: only supported sentences are added to a knowing
+            if written := getattr(r.self_out, kind.type):
+                calls.append(self_knowing.weave(self.log, self.llm, self.body.memory, claims, written, t, kind))
         check, thoughts, *woven = await asyncio.gather(*calls)
-        if woven and woven[0]:
-            self._usage("verifier", woven[0], t)
+        for usage in woven:
+            if usage:
+                self._usage("verifier", usage, t)
         if check.usage:
             self._usage("verifier", check.usage, t)
         if thoughts.usage:

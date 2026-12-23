@@ -58,7 +58,7 @@ def test_a_corrected_lead_is_no_longer_a_lead_so_nothing_is_due(h: Harness) -> N
 
 
 def test_action_is_told_and_it_can_be_turned_off(h: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert ACTION.prompt == "action_v41" and "correction_due" in system_prompt(ACTION.prompt)
+    assert ACTION.prompt == "action_v42" and "correction_due" in system_prompt(ACTION.prompt)
     monkeypatch.setattr(config, "CORRECT_LEADS_EVERY_TICK", False)
     lead_on(h)
     h.actions[:] = []

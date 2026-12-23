@@ -1,55 +1,82 @@
-"""The agent's self-knowing (the designer's): its memory of itself, held by the born self_memory part,
-body/memory/self_knowing.md.
+"""The agent's two knowings (the designer's), its memory, held by the born self_memory part in
+body/memory/: self_knowing.md, of itself, built from the self-knowledge document, and knowing.md,
+of the world, built from the knowledge document.
 
-As claims reach the self-knowledge document, the supermodule's conclude run is given the new ones
-with what it has built so far, and writes what to add. Each new sentence is checked against the
-claims it rests on; only a supported one is added. Nothing is ever rewritten or trimmed. It is read
-back from the log (the latest `self_knowing` event) by the supermodule's three runs and by action:
-the designer's exception to invariant 6.
+As claims reach a document, the supermodule's conclude run is given the new ones with what it has
+built so far, and writes what to add. Each new sentence is checked against the claims it rests on;
+only a supported one is added. Nothing is ever rewritten or trimmed. A knowing is read back from the
+log (the latest event of its type) by the supermodule's three runs and by action.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
-from agent import config, self_knowledge
+from agent import config, knowledge_doc, self_knowledge
 from agent.bookmark import EventLog
 from agent.integrity import VERIFIER_PROMPT
 from agent.llm import LLM, Usage
 from agent.schemas import VerifierOut
 
-TYPE = "self_knowing"
-FILE = "self_knowing.md"
+
+@dataclass(frozen=True)
+class Knowing:
+    type: str  # its events' type, and its key in what the parts are given
+    new_key: str  # the new claims' key in the conclude run's input
+    label: str  # the new claims' id prefix
+    file: str
+    title: str
+    source: str  # which document it is built from, in words
+    entries: Callable[[EventLog], list[dict[str, Any]]]
+    why: str  # the entry's field that says what backs its claim
+    on: Callable[[], bool]
+
+
+SELF = Knowing("self_knowing", "new_self_claims", "k", "self_knowing.md", "The agent's self-knowing",
+               "its self-knowledge", self_knowledge.entries, "why",
+               lambda: config.SELF_KNOWING and config.SELF_KNOWLEDGE_DOC)
+WORLD = Knowing("knowing", "new_claims", "w", "knowing.md", "The agent's knowing of the world",
+                "its knowledge document", knowledge_doc.entries, "knowledge",
+                lambda: config.KNOWING and config.KNOWLEDGE_DOC)
+KINDS = (SELF, WORLD)
+TYPES = tuple(k.type for k in KINDS)
 
 
 def _norm(text: str) -> str:
     return " ".join(str(text).lower().split()).strip(" .!?;:")
 
 
-def sentences(log: EventLog) -> list[dict[str, Any]]:
-    e = next((e for e in reversed(log._events) if e["type"] == TYPE), None)
+def sentences(log: EventLog, kind: Knowing = SELF) -> list[dict[str, Any]]:
+    e = next((e for e in reversed(log._events) if e["type"] == kind.type), None)
     return [] if e is None else list(e["payload"]["sentences"])
 
 
-def texts(log: EventLog) -> list[str]:
-    return [x["text"] for x in sentences(log)]
+def texts(log: EventLog, kind: Knowing = SELF) -> list[str]:
+    return [x["text"] for x in sentences(log, kind)]
 
 
-def new_claims(log: EventLog) -> list[dict[str, str]]:
-    """The claims of the self-knowledge document that no sentence rests on yet, each labelled."""
-    taken = {_norm(c) for e in log._events if e["type"] == TYPE for c in e["payload"].get("taken", [])}
-    pending = [x for x in self_knowledge.entries(log) if _norm(x["claim"]) not in taken]
-    return [{"id": f"k{i + 1}", "claim": x["claim"], "why": x.get("why", "")} for i, x in enumerate(pending)]
+def given(log: EventLog) -> dict[str, list[str]]:
+    """What the parts that read them are given: each knowing that is on."""
+    return {k.type: texts(log, k) for k in KINDS if k.on()}
+
+
+def new_claims(log: EventLog, kind: Knowing = SELF) -> list[dict[str, str]]:
+    """The claims of its document that no sentence rests on yet, each labelled."""
+    taken = {_norm(c) for e in log._events if e["type"] == kind.type for c in e["payload"].get("taken", [])}
+    pending = [x for x in kind.entries(log) if _norm(x["claim"]) not in taken]
+    return [{"id": f"{kind.label}{i + 1}", "claim": x["claim"], "why": x.get(kind.why, "")}
+            for i, x in enumerate(pending)]
 
 
 async def weave(log: EventLog, llm: LLM, memory: Path, offered: list[dict[str, str]],
-                written: list[Any], tick: int | None) -> Usage | None:
+                written: list[Any], tick: int | None, kind: Knowing = SELF) -> Usage | None:
     """Check the sentences the conclude run wrote and add the supported ones; log the rest."""
-    given = {c["id"]: c for c in offered}
-    said = {_norm(x["text"]) for x in sentences(log)}
+    claims = {c["id"]: c for c in offered}
+    said = {_norm(x["text"]) for x in sentences(log, kind)}
     fit, refused = [], []
     for s in written:
-        text, cites = " ".join(str(s.text).split()), [c for c in s.cites if c in given]
+        text, cites = " ".join(str(s.text).split()), [c for c in s.cites if c in claims]
         if not _norm(text) or _norm(text) in said:
             refused.append({"text": text, "why": "it is already there"})
         elif not cites:
@@ -59,8 +86,8 @@ async def weave(log: EventLog, llm: LLM, memory: Path, offered: list[dict[str, s
             fit.append({"text": text, "cites": cites})
     usage = None
     if fit:
-        cited = {c: {"id": c, "type": "self_claim", "source": "self_knowledge",  # shaped as events for the verifier
-                     "payload": {"claim": given[c]["claim"], "why": given[c]["why"]}}
+        cited = {c: {"id": c, "type": "claim", "source": kind.source,  # shaped as events for the verifier
+                     "payload": {"claim": claims[c]["claim"], "why": claims[c]["why"]}}
                  for x in fit for c in x["cites"]}
         res = await llm.call("verifier", VERIFIER_PROMPT, {
             "report": " ".join(x["text"] for x in fit), "claims": fit, "cited_events": cited}, VerifierOut)
@@ -72,28 +99,23 @@ async def weave(log: EventLog, llm: LLM, memory: Path, offered: list[dict[str, s
         fit = [x for i, x in enumerate(fit) if judged.get(i, False)]
     if not fit and not refused:
         return usage
-    added = [{"text": x["text"], "claims": [given[c]["claim"] for c in x["cites"]], "tick": tick} for x in fit]
-    items = sentences(log) + added
-    e = log.append(TYPE, "machinery", {"sentences": items, "added": added,
-                                       "taken": [c for x in added for c in x["claims"]],
-                                       **({"refused": refused} if refused else {})}, tick)
+    added = [{"text": x["text"], "claims": [claims[c]["claim"] for c in x["cites"]], "tick": tick} for x in fit]
+    log.append(kind.type, "machinery", {"sentences": sentences(log, kind) + added, "added": added,
+                                        "taken": [c for x in added for c in x["claims"]],
+                                        **({"refused": refused} if refused else {})}, tick)
     if added:
-        save(log, memory)
+        save(log, memory, kind)
     return usage
 
 
-def save(log: EventLog, memory: Path) -> bool:
-    """Write the file from the log; False when there is nothing to write yet."""
-    e = next((e for e in reversed(log._events) if e["type"] == TYPE and e["payload"].get("added")), None)
+def save(log: EventLog, memory: Path, kind: Knowing = SELF) -> bool:
+    """Write its file from the log; False when there is nothing to write yet."""
+    e = next((e for e in reversed(log._events) if e["type"] == kind.type and e["payload"].get("added")), None)
     if e is None:
         return False
-    lines = [f"# The agent's self-knowing ({e['id']}, tick {e['tick']})", "",
-             "Built by the agent from its self-knowledge; only added to.", ""]
+    lines = [f"# {kind.title} ({e['id']}, tick {e['tick']})", "",
+             f"Built by the agent from {kind.source}; only added to.", ""]
     lines += [f"- {x['text']} (tick {x['tick']}; from: {'; '.join(x['claims'])})" for x in e["payload"]["sentences"]]
     memory.mkdir(parents=True, exist_ok=True)
-    (memory / FILE).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (memory / kind.file).write_text("\n".join(lines) + "\n", encoding="utf-8")
     return True
-
-
-def on() -> bool:
-    return config.SELF_KNOWING and config.SELF_KNOWLEDGE_DOC

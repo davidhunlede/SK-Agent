@@ -1841,6 +1841,31 @@ SUPERMODULE["speech_filter_v2"] = PROMPTS["speech_filter_v2"] = _t[:_a] + (
     'part that proposed these words had. What it says counts as evidence, like the rest. ') + _t[_a:]
 
 
+# The designer's: its knowing of the world, built from its knowledge (conclude v11, plan v12,
+# judge v11, action_v42).
+_BUILD_WORLD = (
+    '\n\n"knowing" in your input is the agent\'s knowing of the world: its memory of what it knows of the world, '
+    'built as "self_knowing" is, tick by tick and never rewritten. When your input carries "new_claims" (claims about '
+    "the world newly recorded as knowledge, each with an id and its knowledge), write in \"knowing\" the sentences to "
+    "add: what these claims mean for what the agent knows of the world, in connection with what its knowing already "
+    'holds. Each sentence cites the ids of the new claims it rests on ("cites": ["w1"]); one those claims do not '
+    "support is left out, and one already there is not added. Without new claims, add nothing.")
+for _n, _o in (("supermodule_conclude_short_v11", "supermodule_conclude_short_v10"),
+               ("supermodule_conclude_v11", "supermodule_conclude_v10")):
+    SUPERMODULE[_n] = PROMPTS[_n] = SUPERMODULE[_o] + _BUILD_WORLD
+_READ_WORLD = ('\n\n"knowing" in your input is the agent\'s knowing of the world: its memory of what it knows of the '
+               "world, built from the knowledge it recorded. {use} It is not an event: cite events, never it.")
+SUPERMODULE["supermodule_plan_v12"] = PROMPTS["supermodule_plan_v12"] = SUPERMODULE["supermodule_plan_v11"] + \
+    _READ_WORLD.format(use="Plan from it: what to find out next, building on what is known.")
+SUPERMODULE["supermodule_judge_v11"] = PROMPTS["supermodule_judge_v11"] = SUPERMODULE["supermodule_judge_v10"] + \
+    _READ_WORLD.format(use="Judge and orient from it: what would add to it.")
+SPECIALISTS["action_v42"] = PROMPTS["action_v42"] = SPECIALISTS["action_v41"] + (
+    '\n\n"knowing" in the writer\'s entry is the agent\'s knowing of the world: its memory of what it knows of the '
+    "world, built from the knowledge it recorded. Build on it in what you propose and in what speech says.")
+BARE = BARE | {"action_v42"}
+_FORMAT_OF["action_v42"] = _FORMAT_OF["action_v41"]
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

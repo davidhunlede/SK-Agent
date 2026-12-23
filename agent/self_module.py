@@ -24,8 +24,8 @@ from agent.llm import LLM, LLMResult, Usage
 from agent.schemas import SelfOut, VerifierOut
 from agent.supermodule import SOURCE as SUPERMODULE
 
-PROMPT = "supermodule_conclude_v10"  # the full trace, under the survival membrane (the designer's)
-SHORT_PROMPT = "supermodule_conclude_short_v10"  # the same, told its inputs are shortened, readings whole
+PROMPT = "supermodule_conclude_v11"  # the full trace, under the survival membrane (the designer's)
+SHORT_PROMPT = "supermodule_conclude_short_v11"  # the same, told its inputs are shortened, readings whole
 THOUGHTS_TYPE = "self_thoughts"
 
 
@@ -35,7 +35,7 @@ def self_view(trace: list[dict[str, Any]]) -> list[dict[str, Any]]:
     received them)."""
     out = []
     for e in trace:
-        if e["type"] in REPORT_TYPES or e["type"] in (THOUGHTS_TYPE, "self_knowing"):
+        if e["type"] in REPORT_TYPES or e["type"] in (THOUGHTS_TYPE, "self_knowing", "knowing"):
             continue
         if e["type"] == "integrity" and e["payload"].get("kind") == "report_rejected":
             continue
@@ -49,7 +49,7 @@ def self_view(trace: list[dict[str, Any]]) -> list[dict[str, Any]]:
 async def conclude(llm: LLM, trace: list[dict[str, Any]], record: dict[str, Any] | None = None,
                    signs: dict[str, Any] | None = None, agent_is: dict[str, Any] | None = None,
                    leads: list[dict[str, Any]] | None = None,
-                   knowing: list[str] | None = None, new: list[dict[str, str]] | None = None) -> LLMResult:
+                   built: dict[str, Any] | None = None) -> LLMResult:
     # The designer's: the self module is told the agent's need and want, in the same words
     # the consciousness module is told, so they can be among what the agent knows of itself.
     payload: dict[str, Any] = {"trace": self_view(trace), "membrane": config.MEMBRANE}  # under the membrane (the designer's)
@@ -63,10 +63,7 @@ async def conclude(llm: LLM, trace: list[dict[str, Any]], record: dict[str, Any]
         payload["what_the_agent_is"] = agent_is
     if leads is not None:  # the designer's: the claims about itself its process has not shown, to evaluate
         payload["leads"] = leads
-    if knowing is not None:  # the designer's: its self-knowing, and the claims not yet built into it
-        payload["self_knowing"] = knowing
-        if new:
-            payload["new_self_claims"] = new
+    payload.update(built or {})  # the designer's: its knowings, and the claims not yet built into them
     # The designer's: no tally of how its actions served them (perception still gets it).
     return await llm.call("self", SHORT_PROMPT if config.SHORT_TRACE else PROMPT, payload, SelfOut)
 

@@ -111,7 +111,7 @@ def gather_morphology(ctx: GatherContext) -> dict[str, Any]:
 PERSONAL = Specialist("personal", "personal_v2", gather_personal)
 PERCEPTION = Specialist("perception", "perception_v21", gather_perception,
                         wants=lambda ctx: bool(_perceived(ctx) or ctx.heard))
-ACTION = Specialist("action", "action_v41", gather_action)  # speech is always there
+ACTION = Specialist("action", "action_v42", gather_action)  # speech is always there
 MORPHOLOGY = Specialist("morphology", "morphology_v22", gather_morphology, every=config.MORPHOLOGY_EVERY)
 STAGE_2: tuple[Specialist, ...] = (PERSONAL,)
 STAGE_3: tuple[Specialist, ...] = (PERSONAL, PERCEPTION, ACTION)  # hearing and speaking
