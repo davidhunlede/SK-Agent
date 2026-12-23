@@ -1876,6 +1876,20 @@ SUPERMODULE["speech_filter_v3"] = PROMPTS["speech_filter_v3"] = _t[:_a] + (
     "What they say counts as evidence, like the rest. " + _t[_b + len("What it says counts as evidence, like the rest. "):]
 
 
+# The designer's: action is given its parts, and the filter counts them (action_v43, speech_filter_v4).
+SPECIALISTS["action_v43"] = PROMPTS["action_v43"] = SPECIALISTS["action_v42"] + (
+    '\n\n"parts" in your input is every part of the body as it is now, those it was born with and those grown onto '
+    "it, each with its kind and what it does. When asked about its parts, or speaking of them, name them from this.")
+BARE = BARE | {"action_v43"}
+_FORMAT_OF["action_v43"] = _FORMAT_OF["action_v42"]
+_t = SUPERMODULE["speech_filter_v3"]
+_old = 'and its knowing of the world ("knowing"). '
+assert _old in _t
+SUPERMODULE["speech_filter_v4"] = PROMPTS["speech_filter_v4"] = _t.replace(
+    _old, 'its knowing of the world ("knowing"), and the list of the parts of its body as they are now, each with what '
+    'it does ("parts": a claim that it has a part, or what a part does, is supported by it). ')
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

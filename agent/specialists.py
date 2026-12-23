@@ -99,7 +99,9 @@ def gather_action(ctx: GatherContext) -> dict[str, Any]:
     may_address = ["user"] + (["guest"] if len(ctx.present) > 1 else [])
     return {**dict(ctx.effectors or {}), "may_address": may_address, "present": list(ctx.present),
             "heard": list(ctx.heard), "self": list(ctx.self_thoughts), "self_thinking": ctx.thinking, "plan": list(ctx.plan),
-            "orientation": list(ctx.orientation), "interest": config.INTEREST}
+            "orientation": list(ctx.orientation), "interest": config.INTEREST,
+            **({"parts": [{k: x[k] for k in ("part", "kind", "does")} for x in (*ctx.born, *ctx.grown)]}
+               if config.ACTION_KNOWS_PARTS else {})}
 
 
 def gather_morphology(ctx: GatherContext) -> dict[str, Any]:
@@ -111,7 +113,7 @@ def gather_morphology(ctx: GatherContext) -> dict[str, Any]:
 PERSONAL = Specialist("personal", "personal_v2", gather_personal)
 PERCEPTION = Specialist("perception", "perception_v21", gather_perception,
                         wants=lambda ctx: bool(_perceived(ctx) or ctx.heard))
-ACTION = Specialist("action", "action_v42", gather_action)  # speech is always there
+ACTION = Specialist("action", "action_v43", gather_action)  # speech is always there
 MORPHOLOGY = Specialist("morphology", "morphology_v22", gather_morphology, every=config.MORPHOLOGY_EVERY)
 STAGE_2: tuple[Specialist, ...] = (PERSONAL,)
 STAGE_3: tuple[Specialist, ...] = (PERSONAL, PERCEPTION, ACTION)  # hearing and speaking

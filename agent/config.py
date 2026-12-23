@@ -166,6 +166,8 @@ SPEECH_FILTER_KNOWINGS = True
 PERCEPTION_SKIPS: tuple[str, ...] = ("self_meter",)
 # The agent's knowing of the world (body/memory/knowing.md): the same, built from the knowledge document.
 KNOWING = True
+# action is given every part of its body with what each does, and the speech filter counts it.
+ACTION_KNOWS_PARTS = True
 MEMORY_DIR = "body/memory"  # beside data/ and world/: where the self_memory part's file is found
 # The designer's: the knowledge document, world/outbox/knowledge.md. After each checked note,
 # action is offered a compulsory record_knowledge (the writer's): for each claim that held and

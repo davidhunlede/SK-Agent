@@ -31,7 +31,7 @@ def test_a_true_world_claim_moves_to_the_document_and_the_want_keeps_it(h: Harne
     assert not any(e["verb"] == "record_knowledge" for e in offered)
     assert next(e for e in offered if e["verb"] == "write_note")["knowledge_document"] == [FIRST, SECOND]
     assert not any(e["payload"].get("kind") == "knowledge_doc" for e in h.of("audit"))
-    assert ACTION.prompt == "action_v42" and "record_knowledge" not in system_prompt(ACTION.prompt)
+    assert ACTION.prompt == "action_v43" and "record_knowledge" not in system_prompt(ACTION.prompt)
 
 
 def test_what_is_already_true_in_the_note_is_filed_on_open(h: Harness) -> None:
