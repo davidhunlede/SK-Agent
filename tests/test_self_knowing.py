@@ -3,6 +3,7 @@ and it is preserved as its memory."""
 from __future__ import annotations
 
 from agent import self_knowing, self_knowledge
+from agent.integrity import SPEECH_FILTER_PROMPT, speech_context
 from agent.prompts import system_prompt
 from agent.specialists import ACTION
 from tests.test_stage5_body import Harness, h, no_standing_approval  # noqa: F401 (fixtures)
@@ -43,6 +44,9 @@ def test_it_grows_from_new_claims_is_read_and_survives(h: Harness) -> None:
     assert h.of("consciousness_input")[-1]["payload"]["own"]["self_knowing"] == both
     writer = next(e for e in h.loop.body.action_input()["effectors"] if e["verb"] == "write_note")
     assert writer["self_knowing"] == both
+    also = speech_context(h.bm.log, {"source": "action", "cites": []}, h.loop.tick_no)["also_known"]
+    assert also["self_knowing"] == both and set(also) == {"self_knowing", "self_thinking", "plan", "orientation", "in_focus"}
+    assert "also_known" in system_prompt(SPEECH_FILTER_PROMPT)
     assert ACTION.prompt == "action_v41" and "self-knowing" in system_prompt(ACTION.prompt)
 
 

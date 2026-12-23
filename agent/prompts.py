@@ -1833,6 +1833,15 @@ BARE = BARE | {"personal_v2"}
 _FORMAT_OF["personal_v2"] = _FORMAT_OF.get("personal_v1", "personal_v1")
 
 
+# The designer's: more counts as support (speech_filter_v2).
+_t = SUPERMODULE["speech_filter_v1"]
+_a = _t.index("A sentence is supported when that evidence shows what it claims")
+SUPERMODULE["speech_filter_v2"] = PROMPTS["speech_filter_v2"] = _t[:_a] + (
+    'A claim of either kind may also rest on "also_known", what the part that proposed these words had besides: the '
+    'agent\'s self-knowing ("self_knowing"), its connected thinking ("self_thinking"), its plan, its orientation and '
+    'the items in focus ("in_focus"). What any of them says counts as evidence, like the rest. ') + _t[_a:]
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

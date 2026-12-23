@@ -160,6 +160,9 @@ SELF_KNOWLEDGE_MAX_CHARS = 8000
 # claims of the self-knowledge document; only supported sentences are added, nothing is ever removed,
 # and the supermodule's runs and action read all of it.
 SELF_KNOWING = True
+# The speech filter also counts as support what action had besides the report and thoughts: the
+# self-knowing, the self module's thinking, the plan, the orientation and what was in focus.
+SPEECH_FILTER_WIDE = True
 MEMORY_DIR = "body/memory"  # beside data/ and world/: where the self_memory part's file is found
 # The designer's: the knowledge document, world/outbox/knowledge.md. After each checked note,
 # action is offered a compulsory record_knowledge (the writer's): for each claim that held and
