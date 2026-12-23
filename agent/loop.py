@@ -403,7 +403,8 @@ class Loop:
         for e in reversed(log._events[window_start:mbegin_index]):
             if e["type"] == "note" and note is None and e["payload"].get("how") != "filed":
                 note = e
-            if e["type"] == knowledge_doc.TYPE and doc is None and e["payload"].get("added"):
+            if e["type"] == knowledge_doc.TYPE and doc is None and e["payload"].get("added") \
+                    and e["payload"].get("how") != "filed":
                 doc = e
         reflection = await self._monitor_and_self(trace, t, note, doc)
 
@@ -624,6 +625,7 @@ class Loop:
                 # the designer's: knowing that rests only on its own writing is not offered; logged
                 self.log.append("circular_knowledge", "machinery", {"note": note["id"], "claims": circ}, t)
             self.body.file_self_knowledge(t)  # the designer's: shown self claims leave the note
+            self.body.file_knowledge(t)  # and so do true claims about the world
         if doc is not None and extra and extra[0] is not None:
             self._usage("verifier", extra[0], t)
         self._usage("monitor", res.usage, t)

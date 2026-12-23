@@ -138,6 +138,53 @@ def to_record(log: EventLog) -> list[dict[str, Any]]:
     return pending
 
 
+def to_file(log: EventLog, note_world: str, circular_too: bool = False) -> list[dict[str, Any]]:
+    """The claims in the note's world section that the latest check found to hold, to move into the
+    document (`circular_too` for the first filing, when the document may not yet hold them)."""
+    lines, done, found = note_world.split("\n"), {_plain(x["claim"]) for x in entries(log)}, []
+    for section, c in _held(log):
+        text, key = str(c.get("text", "")).strip(), _plain(c.get("text", ""))
+        if section != "world" or not key or key in done or (c.get("circular") and not circular_too):
+            continue
+        if any(text in line or _plain(line) == key for line in lines):  # in the note, so it can leave it
+            done.add(key)
+            found.append({"claim": text, "knowledge": c.get("why", ""),
+                          "cites": [s for s in c.get("sources", []) if log.get(s) is not None]})
+    return found
+
+
+def left_in_note(log: EventLog, note_world: str, found: list[dict[str, Any]]) -> str:
+    """The note's world section without what is in the document, and without repeated lines."""
+    lines = note_world.split("\n")
+    for x in found:
+        lines = [line.replace(x["claim"], "").strip() if x["claim"] in line else
+                 ("" if _plain(line) == _plain(x["claim"]) else line) for line in lines]
+    seen = {_plain(x["claim"]) for x in [*entries(log), *found]}
+    kept = []
+    for line in lines:
+        key = _plain(line)
+        if key and key not in seen:
+            kept.append(line)
+            seen.add(key)
+    return "\n".join(kept)
+
+
+def add(log: EventLog, outbox: Path, found: list[dict[str, Any]], tick: int | None) -> str:
+    """The machinery files the claims; the oldest entries make room, as for any entry."""
+    old = entries(log)
+    added = [{**x, "tick": tick} for x in found]
+    items, dropped = _make_room(old + added, len(old))
+    e = log.append(TYPE, "machinery", {"entries": items, "added": added, "how": "filed",
+                                       **({"dropped": dropped} if dropped else {})}, tick)
+    outbox.mkdir(parents=True, exist_ok=True)
+    (outbox / FILE).write_text(render(items, e["id"], tick), encoding="utf-8")
+    return e["id"]
+
+
+def _plain(text: str) -> str:
+    return _norm(text).strip(" .!?;:")
+
+
 def offer(log: EventLog) -> dict[str, Any]:
     """What action is given with the writer: the document and the knowing still to record."""
     items = entries(log)
@@ -153,7 +200,7 @@ def offer(log: EventLog) -> dict[str, Any]:
 
 def render(items: list[dict[str, Any]], event_id: str, tick: int | None) -> str:
     out = [f"# What the agent knows ({event_id}, tick {tick})", "",
-           "The knowledge behind each claim of its note that held, in its own words, with its sources.", ""]
+           "The knowledge behind each claim of its note that held, with its sources.", ""]
     for x in items:
         out += [f"## {x['claim']}", "", x["knowledge"], "",
                 *[line for q in x.get("quotes", []) for line in (f"> {' '.join(q.split())}", "")],

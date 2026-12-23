@@ -780,6 +780,9 @@ class Body:
         ticks = [e["tick"] for e in self.log._events if e["type"] == "tick_begin"]
         first = not any(e["type"] == self_knowledge.TYPE for e in self.log._events)
         self.file_self_knowledge(ticks[-1] if ticks else None, circular_too=first)
+        first = not any(e["type"] == knowledge_doc.TYPE and e["payload"].get("how") == "filed"
+                        for e in self.log._events)
+        self.file_knowledge(ticks[-1] if ticks else None, circular_too=first)
 
     def file_self_knowledge(self, tick: int | None, circular_too: bool = False) -> None:
         """The designer's: move each self claim the check found shown out of the note into the
@@ -807,6 +810,23 @@ class Body:
         if found:
             self_knowledge.add(self.log, self.outbox, found, tick)
         e = self.log.append("note", "machinery", {**note, "changed": ["self"], "how": "filed",
+                                                  "filed": [x["claim"] for x in found]}, tick)
+        self._save_note(e, note)
+
+    def file_knowledge(self, tick: int | None, circular_too: bool = False) -> None:
+        """The designer's: move each world claim the check found true out of the note into the
+        knowledge document."""
+        last = self.note()
+        if not (config.KNOWLEDGE_DOC and config.KNOWLEDGE_FILED_BY_MACHINERY) or last is None:
+            return
+        found = knowledge_doc.to_file(self.log, last["world"], circular_too)
+        world = knowledge_doc.left_in_note(self.log, last["world"], found)
+        if not found and world == last["world"]:
+            return
+        if found:
+            knowledge_doc.add(self.log, self.outbox, found, tick)
+        note = {"self": last["self"], "world": world}
+        e = self.log.append("note", "machinery", {**note, "changed": ["world"], "how": "filed",
                                                   "filed": [x["claim"] for x in found]}, tick)
         self._save_note(e, note)
 
@@ -1270,6 +1290,9 @@ class Body:
                               **({"correction_due": True} if part == "writer" and correction_due else {}),
                               # the designer's: action sees the note it corrects, the latest only
                               **({"current_note": self._current_note()} if part == "writer" else {}),
+                              **({"knowledge_document": [x["claim"] for x in filed]}
+                                 if part == "writer" and config.KNOWLEDGE_DOC and config.KNOWLEDGE_FILED_BY_MACHINERY
+                                 and (filed := knowledge_doc.entries(self.log)) else {}),
                               **({"self_knowledge_document": [x["claim"] for x in mine]}
                                  if part == "writer" and config.SELF_KNOWLEDGE_DOC
                                  and (mine := self_knowledge.entries(self.log)) else {}),
@@ -1280,7 +1303,7 @@ class Body:
                               **({"domains": params["domains"], **self._web_reads()} if part == "web_read" else {}),
                               **({"folder": params["folder"], "files_read": self._file_reads()}
                                  if part == "folder_read" else {})})
-        if config.KNOWLEDGE_DOC and "writer" in parts:  # the designer's knowledge document
+        if config.KNOWLEDGE_DOC and "writer" in parts and not config.KNOWLEDGE_FILED_BY_MACHINERY:
             offer.append({"part": "writer", "verb": knowledge_doc.VERB,
                           "does": "Adds to its knowledge document (world/outbox/knowledge.md): for each claim of "
                                   "its note that held, the knowledge behind it, quoting what its sources say"

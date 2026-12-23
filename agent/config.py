@@ -150,6 +150,10 @@ KNOWLEDGE_DOC_WORLD_ONLY = True
 # A self claim that the check finds shown moves out of the note into
 # world/outbox/self_knowledge.md, which action and perception read back.
 SELF_KNOWLEDGE_DOC = True
+# The designer's: the machinery itself files each world claim the check finds true into the
+# knowledge document, with the check's reason and sources, and takes it out of the note; the
+# agent no longer records entries. False: action records them (record_knowledge), as before.
+KNOWLEDGE_FILED_BY_MACHINERY = True
 SELF_KNOWLEDGE_MAX_CHARS = 8000
 # The designer's: the knowledge document, world/outbox/knowledge.md. After each checked note,
 # action is offered a compulsory record_knowledge (the writer's): for each claim that held and

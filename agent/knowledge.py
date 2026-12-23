@@ -126,7 +126,7 @@ async def measure(log: EventLog, llm: LLM, note: dict[str, Any], tick: int | Non
     worldc = [c.model_dump() for c in out.world_claims]
     log.append(TYPE, "machinery", {
         # the designer's: a claim already compiled as knowledge (circular) is not counted
-        "note": note["id"], "need": need_of(log, selfc), "want": counted(worldc),
+        "note": note["id"], "need": need_of(log, selfc), "want": want_of(log, worldc),
         "self_claims": selfc, "world_claims": worldc,
     }, tick)
     return res.usage
@@ -151,6 +151,15 @@ def need_of(log: EventLog, claims: list[dict[str, Any]]) -> int:
     with those newly shown in the note, so the need does not fall when shown claims move out."""
     e = next((e for e in reversed(log._events) if e["type"] == "self_knowledge_doc"), None)
     if not config.SELF_KNOWLEDGE_DOC or e is None:
+        return counted(claims)
+    filed = {_plain(x["claim"]) for x in e["payload"]["entries"]}
+    return len(filed) + counted([c for c in claims if _plain(c.get("text", "")) not in filed])
+
+
+def want_of(log: EventLog, claims: list[dict[str, Any]]) -> int:
+    """The same for the world: every claim in the knowledge document, with those newly shown."""
+    e = next((e for e in reversed(log._events) if e["type"] == "knowledge_doc"), None)
+    if not (config.KNOWLEDGE_DOC and config.KNOWLEDGE_FILED_BY_MACHINERY) or e is None:
         return counted(claims)
     filed = {_plain(x["claim"]) for x in e["payload"]["entries"]}
     return len(filed) + counted([c for c in claims if _plain(c.get("text", "")) not in filed])

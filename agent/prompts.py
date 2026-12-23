@@ -1751,6 +1751,48 @@ BARE = BARE | {"action_v39"}
 _FORMAT_OF["action_v39"] = _FORMAT_OF["action_v38"]
 
 
+# The designer's: the machinery files true world claims into the knowledge document (action_v40,
+# perception_v21, regulator_v13).
+_t = SPECIALISTS["action_v39"]
+_a = _t.index("The writer also keeps its knowledge document:")
+_end = "it is always carried out."
+_b = _t.index(_end, _a) + len(_end)
+_t = _t[:_a] + (
+    'What the agent knows of the world is kept in its knowledge document ("knowledge_document" in the writer\'s '
+    "entry): as soon as a claim about the world in its note is found to hold, it is moved there from the note, so the "
+    "note's world section holds only what is not yet shown. You record nothing in it yourself, and you don't add to "
+    "the note what it already says.") + _t[_b:]
+_a = _t.index("A knowledge entry that cites a web page")
+_end = "each 40 to 500 characters."
+_b = _t.index(_end, _a) + len(_end)
+_t = _t[:_a].rstrip() + _t[_b:]
+for _gone in ("Each entry is checked against the events it cites", "A claim that rests on a page must cite",
+              "An entry whose quotes are not in the sections"):
+    _a = _t.index(_gone)
+    _t = _t[:_a] + _t[_t.index(".", _a) + 1:].lstrip(" ")
+_old = ", and don't record claims about itself in the knowledge document."
+assert _old in _t
+SPECIALISTS["action_v40"] = PROMPTS["action_v40"] = _t.replace(_old, ".")
+BARE = BARE | {"action_v40"}
+_FORMAT_OF["action_v40"] = _FORMAT_OF["action_v39"]
+_t = SPECIALISTS["perception_v20"]
+_old = ("the knowledge behind each claim about the world in its note that held, in its own words, with the events it "
+        "rests on")
+assert _old in _t
+SPECIALISTS["perception_v21"] = PROMPTS["perception_v21"] = _t.replace(
+    _old, "the claims about the world from its note that were found to hold, moved there from the note, each with why "
+    "it held and the events it rests on")
+BARE = BARE | {"perception_v21"}
+_FORMAT_OF["perception_v21"] = _FORMAT_OF["perception_v20"]
+_r = PROMPTS["regulator_v12"]
+_old = ("How much it knows of the world is measured the same way: how many of the claims about the world in its note "
+        "hold against what has reached it from there and are not already compiled as knowledge.")
+assert _old in _r
+PROMPTS["regulator_v13"] = _r.replace(_old, "How much it knows of the world is measured the same way: the claims kept "
+    "in its knowledge document, together with those in its note's section about the world that hold against what has "
+    "reached it from there and are not already there.")
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

@@ -76,7 +76,7 @@ RULES = [
     "The body acts only through the loop: every effector runs only what this tick's token lists. A watchdog turns "
     "every effector off if a tick runs too long; after a crash they stay off until a tick completes.",
     "The supermodule's judge holds back any proposal of action's that serves neither the need nor the want, except "
-    "the reply to a message heard that tick and the compulsory web read, knowledge record and, on a tick a page or an inbox file was read, the addition to the note.",
+    "the reply to a message heard that tick and the compulsory web read and, on a tick a page or an inbox file was read, the addition to the note.",
     "What speech says is checked before it is said; sentences that can't be shown true are cut.",
     "The chat is unreadable to the agent: no part rereads the conversation, and the trace has the chat taken out.",
     "The monitor's report is hidden from every part but the regulator.",
@@ -96,9 +96,10 @@ RULES = [
 NEED_AND_LEARNING = (
     "The agent has one need, to know itself, and a want, to know the world, in proportion to the need. Both are "
     "measured by amount when a note is written: the need is the claims about itself in its self-knowledge "
-    "document together with those newly shown in the note's section about itself; the want, how many in its section about the world hold against what reached it from "
-    "the world. A claim already compiled is circular and adds nothing: the want counts only what is not yet in "
-    "the knowledge document, and the need counts each claim about itself once. Its own writing (its note, its knowledge document, its writer's acts, the note read "
+    "document together with those newly shown in the note's section about itself; the want, the claims in "
+    "its knowledge document together with those newly shown in the section about the world (the machinery moves a "
+    "true one from the note to the document). A claim already compiled is circular and adds nothing: each claim "
+    "counts once. Its own writing (its note, its knowledge document, its writer's acts, the note read "
     "back) is not evidence for a claim about itself: a self claim holds only if what its process did shows it. The "
     "self claims that do not hold are leads, subjects it must verify and correct: the self module evaluates the agent "
     "by them, and action's writer may correct each in the note. A self claim found shown moves to the self-knowledge document. "
