@@ -415,6 +415,19 @@ def render_payload(payload: dict[str, Any]) -> str:
     return "Your input for this tick, as JSON:\n\n" + json.dumps(payload, ensure_ascii=False, indent=1, default=str)
 
 
+UNCHANGING = ("code", "palette", "never_allowed", "what_the_agent_is", "membrane")
+
+
+def split_unchanging(payload: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The keys that rarely change apart from the rest, each where it was (top level or "own")."""
+    fixed = {k: v for k, v in payload.items() if k in UNCHANGING}
+    rest = {k: v for k, v in payload.items() if k not in UNCHANGING}
+    if isinstance(own := rest.get("own"), dict) and any(k in own for k in UNCHANGING):
+        fixed["own"] = {k: v for k, v in own.items() if k in UNCHANGING}
+        rest["own"] = {k: v for k, v in own.items() if k not in UNCHANGING}
+    return fixed, rest
+
+
 class AnthropicLLM:
     """Calls the Claude API with structured output: `messages.parse` validates the
     reply against the component's Pydantic schema. One client for every call."""
@@ -449,6 +462,15 @@ class AnthropicLLM:
         }
         if settings.effort is not None:
             kwargs["output_config"] = {"effort": settings.effort}
+        if config.CACHE_UNCHANGING:  # the designer's: what rarely changes is read from the cache
+            mark = {"cache_control": {"type": "ephemeral"}}
+            kwargs["system"] = [{"type": "text", "text": kwargs["system"], **mark}]
+            fixed, rest = split_unchanging(payload)
+            if fixed:
+                kwargs["messages"] = [{"role": "user", "content": [
+                    {"type": "text", "text": "The part of your input that rarely changes, as JSON:\n\n"
+                     + json.dumps(fixed, ensure_ascii=False, indent=1, default=str), **mark},
+                    {"type": "text", "text": render_payload(rest)}]}]
         start = time.monotonic()
         response = await self.client.messages.parse(**kwargs)
         latency_ms = int((time.monotonic() - start) * 1000)

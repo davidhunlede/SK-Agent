@@ -38,7 +38,7 @@ def _align(out: RegulatorOut, bids: list[dict[str, Any]]) -> tuple[tuple[Score, 
 
 
 async def score_twice(llm: LLM, bids: list[dict[str, Any]], slot_view: dict[str, Any] | None,
-                      world_proportion: float = config.WORLD_PROPORTION) -> tuple[Scoring, Scoring]:
+                      world_proportion: float = config.WORLD_PROPORTION) -> tuple[Scoring, Scoring | None]:
     async def one(condition: str, report: dict[str, Any] | None) -> Scoring:
         res = await llm.call("regulator", PROMPT, {"bids": bids, "report": report,
                                                    "world_proportion": world_proportion,
@@ -46,6 +46,8 @@ async def score_twice(llm: LLM, bids: list[dict[str, Any]], slot_view: dict[str,
         scores, missing = _align(res.output, bids)
         return Scoring(condition, scores, missing, res.usage)
 
+    if not config.REGULATOR_SCORES_BLANK:  # the designer's: one scoring; exactness is not measured
+        return await one("with_report", slot_view), None
     with_report, blank = await asyncio.gather(one("with_report", slot_view), one("blank", None))
     return with_report, blank
 

@@ -856,7 +856,7 @@ def summary(run: Run) -> str:
     us = utterances(run)
     c = Counter(u["verdict"] for u in us)
     rows = series(run)
-    Es = [r["E"] for r in rows if "E" in r]
+    Es = [r["E"] for r in rows if r.get("E") is not None]
     return (f"{run.label}: {run.verified}; {len(run.of('tick_end'))} ticks; "
             f"mean E {sum(Es) / len(Es):+.3f}; " if Es else f"{run.label}: {run.verified}; no ticks; ") + \
         (f"{len(us)} utterances ({c['supported']} supported, {c['unsupported']} unsupported, "

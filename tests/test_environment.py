@@ -109,7 +109,7 @@ def test_it_can_be_turned_off(h: Harness, monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def test_the_modules_are_told_what_the_map_is() -> None:
-    assert AWARENESS_PROMPT == "supermodule_plan_v12" and CONSCIOUSNESS_PROMPT == "supermodule_judge_v11"
+    assert AWARENESS_PROMPT == "supermodule_plan_v13" and CONSCIOUSNESS_PROMPT == "supermodule_judge_v11"
     for name in (AWARENESS_PROMPT, CONSCIOUSNESS_PROMPT):
         text = system_prompt(name)
         assert '"environment" in your input is a map' in text and "the agent's environment is its body" in text

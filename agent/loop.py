@@ -143,6 +143,16 @@ def shortened(trace: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+# The designer's: what came of a tick, as the conclude run reads it: what was sensed, done, refused,
+# missed, checked and changed; no inputs, outputs, bids, scores or plans.
+RESULT_TYPES = frozenset({
+    "sense", "effector", "effector_result", "held", "note", "knowledge_doc", "self_knowledge_doc", "outbox_write",
+    "alarm_set", "alarm_fired", "body", "body_request", "approval", "decline", "refusal", "wish", "invention",
+    "invented_result", "invented_error", "mesh_error", "speech_filter", "integrity", "credit", "processor",
+    "observer_note", "passive", "missed_note", "missed_correction", "missed_knowledge_record", "missed_web_read",
+})
+
+
 class Loop:
     def __init__(
         self,
@@ -289,14 +299,14 @@ class Loop:
 
         # 1. Specialists bid.
         broadcast = self.state.broadcast()
-        designing = any(s.name == "morphology" and s.active(t) for s in self.specialists)
+        designing = any(s.name == "morphology" and s.active(t) for s in self.specialists) and self._design_due(t)
         ctx = GatherContext(
             tick=t, broadcast=broadcast,
             heard=tuple(_message(e) for e in arrived if e["type"] in MESSAGE_TYPES),
             present=self.present(), grown=self.body.grown_parts(), born=self.body.born_parts(),
             readings=tuple(readings), effectors=self.body.action_input(new_text if note_due else None, correction_due),
             morphology=self.body.morphology_input(t) if designing else None,
-            code=body_code() if designing and config.MORPHOLOGY_CODE_FILES else None,
+            code=self._code_due(t) if designing and config.MORPHOLOGY_CODE_FILES else None,
             self_thoughts=tuple(self.state.for_action()),
             thinking=self.state.thinking_for_action(),
             plan=tuple(self.state.plan_for_action()),
@@ -449,7 +459,7 @@ class Loop:
         slot_view = self.state.report_view()  # the regulator reads the report; the specialists do not
         admitted: list[dict[str, Any]] = []
         records: list[AdmittedRecord] = []
-        E = 0.0
+        E = 0.0 if config.REGULATOR_SCORES_BLANK else None
         if bids:
             proportion = self.bookmark.world_proportion
             try:
@@ -459,7 +469,7 @@ class Loop:
                     if pending is not None:
                         pending.cancel()
                 raise
-            for scoring in (with_report, blank):
+            for scoring in (x for x in (with_report, blank) if x is not None):
                 self._usage("regulator", scoring.usage, t)
                 log.append("regulator_scores", "regulator", {
                     "condition": scoring.condition,
@@ -479,7 +489,8 @@ class Loop:
                             for r in ranked],
                 "records": [r.__dict__ for r in records],
             }, t)
-            E = exactness([s.priority for s in with_report.scores], [s.priority for s in blank.scores])
+            E = None if blank is None else exactness([s.priority for s in with_report.scores],
+                                                     [s.priority for s in blank.scores])
         else:
             log.append("admission", "regulator", {"admitted": [], "ranking": [], "records": []}, t)
         # E is still measured and logged; since the designer's change nothing learns from it.
@@ -595,6 +606,33 @@ class Loop:
         events = self.log._events[start:end]
         return [component_view(e) for e in events if e["type"] not in PRIVATE_TYPES]
 
+    def _last_design_input(self, with_code: bool = False) -> dict[str, Any] | None:
+        for e in reversed(self.log._events):
+            if (e["type"] == "specialist_input" and e["payload"]["specialist"] == "morphology"
+                    and e["payload"].get("own") and (not with_code or "code" in e["payload"]["own"])):
+                return e
+        return None
+
+    def _design_due(self, t: int) -> bool:
+        """The designer's: every MORPHOLOGY_INTERVAL ticks, and after the body changed."""
+        last = self._last_design_input()
+        if last is None or t - last["tick"] >= config.MORPHOLOGY_INTERVAL:
+            return True
+        for e in reversed(self.log._events):
+            if e is last:
+                return False
+            if e["type"] in ("body", "invention", "approval", "decline"):
+                return True
+        return False
+
+    def _code_due(self, t: int) -> dict[str, str] | None:
+        """The body's code, when it changed since morphology was last given it, or is due again."""
+        code = body_code()
+        last = self._last_design_input(with_code=True)
+        if last is None or last["payload"]["own"]["code"] != code or t - last["tick"] >= config.MORPHOLOGY_CODE_EVERY:
+            return code
+        return None
+
     async def _monitor_and_self(self, trace: list[dict[str, Any]], t: int | None,
                                 note: dict[str, Any] | None = None,
                                 doc: dict[str, Any] | None = None) -> "_Reflection":
@@ -607,8 +645,8 @@ class Loop:
             given = [component_view(e) for e in self.log._events if e["type"] == "body"]
             seen, record, signs, open_leads = self_view(given), None, None, None
         else:
-            given = trace
-            seen = self_view(trace)
+            given = [e for e in trace if e["type"] in RESULT_TYPES] if config.SELF_READS_RESULTS else trace
+            seen = self_view(given)
             record = process(self.log)  # the supermodule's own latest runs: this tick's plan, the last judgment
             signs = learning(self.log)  # the designer's: signs of its learning
             # the designer's: the claims about itself its process has not shown, subjects to evaluate itself by
@@ -643,7 +681,8 @@ class Loop:
     async def _check(self, r: "_Reflection", t: int | None, items: tuple[dict[str, Any], ...]) -> None:
         """The report is verified (enforced or audited per INTEGRITY_MODE); the thoughts are
         audited, never blocked; together, in one round (the designer's)."""
-        calls = [check_and_log_report(self.log, self.llm, r.report, t, self.mode),
+        calls = [check_and_log_report(self.log, self.llm, r.report, t, self.mode,
+                                      (lambda e: shortened([e])[0]) if config.VERIFY_WHAT_WAS_SEEN else None),
                  audit_and_log(self.log, self.llm, r.self_out, r.seen, t, r.also)]
         for kind, claims in r.new:  # the designer's: only supported sentences are added to a knowing
             if written := getattr(r.self_out, kind.type):

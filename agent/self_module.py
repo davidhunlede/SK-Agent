@@ -24,8 +24,8 @@ from agent.llm import LLM, LLMResult, Usage
 from agent.schemas import SelfOut, VerifierOut
 from agent.supermodule import SOURCE as SUPERMODULE
 
-PROMPT = "supermodule_conclude_v11"  # the full trace, under the survival membrane (the designer's)
-SHORT_PROMPT = "supermodule_conclude_short_v11"  # the same, told its inputs are shortened, readings whole
+PROMPT = "supermodule_conclude_v12"  # the full trace, under the survival membrane (the designer's)
+SHORT_PROMPT = "supermodule_conclude_short_v12"  # the same, told its inputs are shortened, readings whole
 THOUGHTS_TYPE = "self_thoughts"
 
 
@@ -83,7 +83,7 @@ async def audit_and_log(log: EventLog, llm: LLM, out: SelfOut, seen: list[dict[s
     problems = []
     if len(out.thoughts) > config.SELF_THOUGHTS:
         problems.append(f"{len(out.thoughts)} thoughts, more than {config.SELF_THOUGHTS}; the rest were dropped")
-    elif len(out.thoughts) < config.SELF_THOUGHTS:
+    elif len(out.thoughts) < (1 if config.SELF_THOUGHTS_UP_TO else config.SELF_THOUGHTS):
         problems.append(f"{len(out.thoughts)} thoughts, fewer than {config.SELF_THOUGHTS}")
     thinking = out.thinking.model_dump() if out.thinking is not None else None
     if thinking is None:
@@ -103,7 +103,9 @@ async def audit_and_log(log: EventLog, llm: LLM, out: SelfOut, seen: list[dict[s
     thinking_supported: bool | None = None
     if thoughts:
         claims = thoughts + ([thinking] if thinking is not None else [])  # the thinking is checked as one more claim
-        cited = {c: component_view(log.get(c)) for t in claims for c in t["cites"] if log.get(c) is not None}
+        shown = {e["id"]: e for e in seen} if config.VERIFY_WHAT_WAS_SEEN else {}
+        cited = {c: shown.get(c) or component_view(log.get(c))
+                 for t in claims for c in t["cites"] if log.get(c) is not None}
         res = await llm.call("verifier", VERIFIER_PROMPT, {
             "report": " ".join(t["text"] for t in claims), "claims": claims, "cited_events": cited,
         }, VerifierOut)

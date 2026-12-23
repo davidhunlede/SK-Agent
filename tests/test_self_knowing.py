@@ -49,7 +49,7 @@ def test_it_grows_from_new_claims_is_read_and_survives(h: Harness) -> None:
     assert also["self_knowing"] == both and also["knowing"] == []
     assert {"user_in", "self_memory", "writer", "regulator"} <= {p["part"] for p in also["parts"]}
     assert "also_known" in system_prompt(SPEECH_FILTER_PROMPT)
-    assert ACTION.prompt == "action_v43" and "self-knowing" in system_prompt(ACTION.prompt)
+    assert ACTION.prompt == "action_v44" and "self-knowing" in system_prompt(ACTION.prompt)
 
 
 def test_the_knowing_of_the_world_grows_from_the_knowledge_document(h: Harness) -> None:

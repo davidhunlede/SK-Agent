@@ -9,12 +9,14 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
+from agent import config
 from agent.bookmark import Bookmark
 from agent.llm import MockLLM
 from agent.loop import Loop
 
 
 async def main() -> None:
+    config.REGULATOR_SCORES_BLANK = True  # the demo shows exactness, which needs both scorings
     data = Path(tempfile.mkdtemp()) / "data"
     bm = Bookmark(data)
     loop = Loop(bm, MockLLM())

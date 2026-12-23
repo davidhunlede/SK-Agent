@@ -168,6 +168,17 @@ PERCEPTION_SKIPS: tuple[str, ...] = ("self_meter",)
 KNOWING = True
 # action is given every part of its body with what each does, and the speech filter counts it.
 ACTION_KNOWS_PARTS = True
+# The designer's optimization against what recurred and was sent twice.
+VERIFY_WHAT_WAS_SEEN = True  # the verifier gets a cited input event as the short trace shows it
+ACTION_SENTENCE_ONCE = True  # action is not given a documented claim a knowing already says
+CACHE_UNCHANGING = True  # Claude: the prompt and the input that rarely changes are marked for caching
+MORPHOLOGY_INTERVAL = 5  # morphology runs this often, and the tick after the body changes
+MORPHOLOGY_CODE_EVERY = 10  # it is given the body's code when changed, else this often
+PLAN_ACTIONS_ONLY = True  # the plan's steps are actions; senses read by themselves
+WEB_READ_AGAIN = False  # a page read to its end is not read again
+SELF_THOUGHTS_UP_TO = True  # SELF_THOUGHTS is the most, not the exact number
+REGULATOR_SCORES_BLANK = False  # the second scoring, without the report, that exactness needs
+SELF_READS_RESULTS = True  # the conclude run reads what came of the tick, not the monitor's full trace
 MEMORY_DIR = "body/memory"  # beside data/ and world/: where the self_memory part's file is found
 # The designer's: the knowledge document, world/outbox/knowledge.md. After each checked note,
 # action is offered a compulsory record_knowledge (the writer's): for each claim that held and

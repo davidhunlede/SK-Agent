@@ -1890,6 +1890,36 @@ SUPERMODULE["speech_filter_v4"] = PROMPTS["speech_filter_v4"] = _t.replace(
     'it does ("parts": a claim that it has a part, or what a part does, is supported by it). ')
 
 
+# The designer's optimization (morphology v23, personal v3, action v44, plan v13, conclude v12).
+def _specialist(new: str, old: str, more: str) -> None:
+    global BARE
+    SPECIALISTS[new] = PROMPTS[new] = SPECIALISTS[old] + more
+    if old in BARE:
+        BARE = BARE | {new}
+    _FORMAT_OF[new] = _FORMAT_OF.get(old, old)
+
+
+_specialist("morphology_v23", "morphology_v22",
+            '\n\n"code" is in your input only when the body\'s code changed, or now and then; you do not run every tick.')
+_specialist("personal_v3", "personal_v2",
+            "\n\nThe items from you in focus are what you said last tick. Propose only what is new beside them: do not say "
+            "one again in other words, and submit none when nothing is new.")
+_specialist("action_v44", "action_v43",
+            '\n\nA page marked "finished" in "pages_read" was read to its end and is not read again: read one of its '
+            "links, or another page.")
+SUPERMODULE["supermodule_plan_v13"] = PROMPTS["supermodule_plan_v13"] = SUPERMODULE["supermodule_plan_v12"] + (
+    "\n\nYour steps are things for action to do. Senses that read by themselves (the inbox, meters, time, rhythm) "
+    "read whether you plan them or not: give them no step; a step for one is dropped.")
+for _n, _o in (("supermodule_conclude_short_v12", "supermodule_conclude_short_v11"),
+               ("supermodule_conclude_v12", "supermodule_conclude_v11")):
+    SUPERMODULE[_n] = PROMPTS[_n] = SUPERMODULE[_o] + (
+        f'\n\nThis replaces what was said above of the trace and of the number of thoughts. "trace" holds only what '
+        "came of the tick: what was sensed, done, refused, missed, checked and changed, not what any part was given or "
+        "proposed. Conclude from those results. Write at most "
+        f"{_config.SELF_THOUGHTS} thoughts, only as many as have something new beside your last conclusion in "
+        '"process", and at least one.')
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

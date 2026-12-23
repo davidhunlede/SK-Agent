@@ -52,9 +52,13 @@ def role_of(body: dict[str, Any]) -> str:
 
 def payload_of(body: dict[str, Any]) -> dict[str, Any]:
     text = body["messages"][0]["content"]
-    if not isinstance(text, str):
-        text = text[0]["text"]
-    return json.loads(text.split("\n\n", 1)[1])
+    if isinstance(text, str):
+        return json.loads(text.split("\n\n", 1)[1])
+    out: dict[str, Any] = {}  # the part that rarely changes comes first, apart from the rest
+    for block in text:
+        for k, v in json.loads(block["text"].split("\n\n", 1)[1]).items():
+            out[k] = {**out.get(k, {}), **v} if k == "own" else v
+    return out
 
 
 class FakeAPI:

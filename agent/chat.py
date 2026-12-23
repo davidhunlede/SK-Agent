@@ -181,11 +181,13 @@ class Commands:
             if e["type"] == "credit":
                 for item in e["payload"]["items"]:
                     by_source.setdefault(item["source"], []).append(item["realized_dE"])
+        E = [(t, v) for t, v in E if v is not None]  # none when the regulator scores once
         values = [v for _, v in E]
         lines = [f"E_t over {len(E)} ticks: mean {sum(values) / len(values):+.3f}, "
                  f"min {min(values):+.3f}, max {max(values):+.3f}",
-                 "last 10: " + " ".join(f"t{t}:{v:+.2f}" for t, v in E[-10:]),
-                 "realized dE by source (sum, count):"]
+                 "last 10: " + " ".join(f"t{t}:{v:+.2f}" for t, v in E[-10:])] if E else [
+                 "E_t is not measured: the regulator scores once (REGULATOR_SCORES_BLANK is off)."]
+        lines += ["realized dE by source (sum, count):"]
         lines += [f"  {s:10} {sum(v):+.3f} ({len(v)})" for s, v in sorted(by_source.items())]
         weights = self.runner.bookmark.weights if self.runner.bookmark else {}
         lines += ["learned weights:"] + [f"  {s:10} {w:.3f}" for s, w in sorted(weights.items())]

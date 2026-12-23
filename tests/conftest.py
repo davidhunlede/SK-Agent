@@ -88,3 +88,29 @@ def shown_claims_stay_in_the_note(request: pytest.FixtureRequest, monkeypatch: p
         monkeypatch.setattr(config, "KNOWING", False)
     if request.module.__name__.split(".")[-1] != "test_knowledge_filing":
         monkeypatch.setattr(config, "KNOWLEDGE_FILED_BY_MACHINERY", False)
+
+
+AS_BEFORE = (("MORPHOLOGY_INTERVAL", 1), ("MORPHOLOGY_CODE_EVERY", 1), ("PLAN_ACTIONS_ONLY", False),
+             ("WEB_READ_AGAIN", True), ("SELF_THOUGHTS_UP_TO", False), ("REGULATOR_SCORES_BLANK", True),
+             ("SELF_READS_RESULTS", False))
+
+
+def _as_before(request: pytest.FixtureRequest, patch: pytest.MonkeyPatch) -> None:
+    """The older tests test the mechanics as they were; test_optimization tests the defaults."""
+    if request.module.__name__.split(".")[-1] != "test_optimization":
+        for name, value in AS_BEFORE:
+            patch.setattr(config, name, value)
+
+
+@pytest.fixture(autouse=True, scope="module")
+def before_the_optimization(request: pytest.FixtureRequest):
+    """For the runs a module's own fixtures make."""
+    with pytest.MonkeyPatch.context() as patch:
+        _as_before(request, patch)
+        yield
+
+
+@pytest.fixture(autouse=True)
+def before_the_optimization_each_test(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Again per test: a test that reloads config undoes what the module set."""
+    _as_before(request, monkeypatch)

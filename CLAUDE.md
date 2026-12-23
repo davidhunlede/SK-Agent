@@ -195,3 +195,7 @@ Build one stage at a time. Finish each with its tests passing, show me a short d
 - Keep modules small and typed. All settings in `config.py`.
 - Run `pytest` before saying a stage is done.
 - If a change would touch an invariant, stop and ask me first.
+
+## The optimization (my change, after the recurrences)
+
+This replaces anything above that says otherwise. The verifier gets a cited input event as the short trace shows it. `action` is not given a documented claim that a knowing already says. On Claude the prompt and the rarely changing input are cached. `morphology` runs every `MORPHOLOGY_INTERVAL` (5) ticks and after a body change, with the body's code when it changed or every `MORPHOLOGY_CODE_EVERY` (10) ticks. A sense that reads by itself gets no plan step. A page read to its end is not read again. `personal` and the self module add only what is new, so `SELF_THOUGHTS` (7) is the most, not the exact number. The regulator scores once, with the report (`REGULATOR_SCORES_BLANK = False`): `E_t` is not measured (credit and `dE` follow the need, as before). The conclude run reads what came of the tick (`RESULT_TYPES` in loop.py), not the monitor's full trace (`SELF_READS_RESULTS`). The monitor still reads everything.

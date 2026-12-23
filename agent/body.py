@@ -312,6 +312,13 @@ class Body:
                         "does": spec.does if spec else None, "params": params})
         return tuple(out)
 
+    def _once(self, claims: list[str], kind: Any) -> list[str]:
+        """The designer's: a claim its knowing already says word for word is given there only."""
+        if not (config.ACTION_SENTENCE_ONCE and kind.on()):
+            return claims
+        said = {" ".join(x.lower().split()).rstrip(".") for x in self_knowing.texts(self.log, kind)}
+        return [c for c in claims if " ".join(c.lower().split()).rstrip(".") not in said]
+
     def born_parts(self) -> tuple[dict[str, Any], ...]:
         """The born architecture in the body, each with what it does (for personal to observe)."""
         return tuple({"part": name, "kind": spec.kind, "does": spec.does}
@@ -1197,6 +1204,8 @@ class Body:
         check_url(url, allowed)  # checked here and again by the server
         # The designer's: a page read before continues from where its last reading stopped.
         last = self._last_read(url)
+        if last is not None and last["next"] >= last["chars"] and not config.WEB_READ_AGAIN:
+            raise ValueError("that page was already read to its end; read one of its links or another page")
         start = last["next"] if last is not None and last["next"] < last["chars"] else 0
         got = self._reach("web_read", "read_page", {"url": url, "domains": allowed,
                                                      "max_chars": params["max_chars"], "start": start})
@@ -1226,7 +1235,9 @@ class Body:
                 if links is None:
                     links = r.get("links", [])
                 if r.get("url") and r["url"] not in seen and len(seen) < 10:
-                    seen[r["url"]] = {"url": r["url"], "read_to": r.get("to"), "of": r.get("of"), "event": e["id"]}
+                    done = not config.WEB_READ_AGAIN and (r.get("to") or 0) >= (r.get("of") or 0) > 0
+                    seen[r["url"]] = {"url": r["url"], "read_to": r.get("to"), "of": r.get("of"), "event": e["id"],
+                                      **({"finished": True} if done else {})}
         return {"pages_read": list(seen.values())[::-1], "last_links": links or []}
 
     def _read_file(self, args: dict[str, Any]) -> str:
@@ -1302,12 +1313,12 @@ class Body:
                               **({"correction_due": True} if part == "writer" and correction_due else {}),
                               # the designer's: action sees the note it corrects, the latest only
                               **({"current_note": self._current_note()} if part == "writer" else {}),
-                              **({"knowledge_document": [x["claim"] for x in filed]}
+                              **({"knowledge_document": self._once([x["claim"] for x in filed], self_knowing.WORLD)}
                                  if part == "writer" and config.KNOWLEDGE_DOC and config.KNOWLEDGE_FILED_BY_MACHINERY
                                  and (filed := knowledge_doc.entries(self.log)) else {}),
                               **({k: v for k, v in self_knowing.given(self.log).items() if v}
                                  if part == "writer" else {}),
-                              **({"self_knowledge_document": [x["claim"] for x in mine]}
+                              **({"self_knowledge_document": self._once([x["claim"] for x in mine], self_knowing.SELF)}
                                  if part == "writer" and config.SELF_KNOWLEDGE_DOC
                                  and (mine := self_knowledge.entries(self.log)) else {}),
                               **({"note_due": True, "learned_from": [

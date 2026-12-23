@@ -30,7 +30,7 @@ from agent.schemas import AwarenessOut
 from agent.supermodule import (SOURCE as SUPERMODULE, changes, changes_events, learning,
                                learning_events, process, process_events, recent)
 
-PROMPT = "supermodule_plan_v12"  # the runs in the designer's order: plan, conclude, judge
+PROMPT = "supermodule_plan_v13"  # the runs in the designer's order: plan, conclude, judge
 ROLE = "awareness"  # runs on the specialists' model and takes their tuning
 SOURCE = SUPERMODULE
 TYPE = "awareness"
@@ -96,6 +96,12 @@ _REWRITE = re.compile(r"\b(updat\w*|rewrit\w*|re-writ\w*|revis\w*|overwrit\w*|re
                       re.IGNORECASE)
 
 
+def reads_itself(part: str) -> bool:
+    """A sense with nothing for action to do: it reads whether planned or not."""
+    spec = spec_of(part)
+    return spec is not None and spec.kind == "sense" and not spec.verb
+
+
 def rewrites(what: str) -> str:
     """The first word in a writer step that says the note is to be changed rather than added to."""
     m = _REWRITE.search(what)
@@ -110,6 +116,8 @@ def record(log: EventLog, out: AwarenessOut, payload: dict[str, Any], parts: dic
            tick: int) -> tuple[str, tuple[dict[str, Any], ...]]:
     """Log the plan, then audit it (logged, never blocked)."""
     steps = [s.model_dump() for s in out.steps[: config.AWARENESS_MAX_STEPS]]
+    sensed = [s["part"] for s in steps if config.PLAN_ACTIONS_ONLY and s["part"] in parts and reads_itself(s["part"])]
+    steps = [s for s in steps if s["part"] not in sensed]
     given = {r["event"] for r in payload["readings"]} | {m["event"] for m in payload["messages_arrived"]}
     given |= {d["event"] for d in payload["done_since"]}
     given |= changes_events(payload.get("changed") or [])
@@ -117,6 +125,7 @@ def record(log: EventLog, out: AwarenessOut, payload: dict[str, Any], parts: dic
     ev = log.append(TYPE, SOURCE, {"steps": steps}, tick)
     problems = ([f"{len(out.steps)} steps, more than {config.AWARENESS_MAX_STEPS}; the rest were dropped"]
                 if len(out.steps) > config.AWARENESS_MAX_STEPS else [])
+    problems += [f"{p} reads by itself; its step was dropped" for p in sensed]
     for i, s in enumerate(steps, 1):
         if s["part"] not in parts:
             problems.append(f"step {i}: {s['part']} is not in the body")

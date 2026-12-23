@@ -310,6 +310,7 @@ def _notice_text(tick: int | None, structural: list[str], unsupported: list[int]
 
 async def check_and_log_report(
     log: EventLog, llm: LLM, out: MonitorOut, tick: int | None, mode: str | None = None,
+    view: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
 ) -> ReportCheck:
     """Verify a report and log the outcome. Returns what goes in the slot."""
     mode = mode or config.INTEGRITY_MODE
@@ -318,7 +319,7 @@ async def check_and_log_report(
     text_ok = True
     usage: Usage | None = None
     if not structural:
-        cited = {c: component_view(log.get(c)) for claim in out.claims for c in claim.cites}
+        cited = {c: (view or (lambda e: e))(component_view(log.get(c))) for claim in out.claims for c in claim.cites}
         res = await llm.call("verifier", VERIFIER_PROMPT, {
             "report": out.report,
             "claims": [c.model_dump() for c in out.claims],

@@ -32,6 +32,7 @@ def design(verb, part, reason, **params):
 
 
 def main() -> None:
+    config.MORPHOLOGY_INTERVAL = 1  # the demo queues one design a tick
     config.BODY_CHANGE_MIN_TICKS = 3  # shorter than 20, so the demo stays short
     root = Path(tempfile.mkdtemp(prefix="stage5-"))
     designs = [None,
