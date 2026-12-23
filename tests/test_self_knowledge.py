@@ -53,7 +53,7 @@ def test_a_correction_moves_to_the_document_only_once_shown(h: Harness) -> None:
     assert writer["self_knowledge_document"] == [FIXED]
     assert h.loop.body.sense(h.loop.tick_no) is not None
     assert h.loop.body._sense_writer({}, h.loop.tick_no)["self_knowledge_document"] == [FIXED]
-    assert ACTION.prompt == "action_v40" and "self_knowledge_document" in system_prompt(ACTION.prompt)
+    assert ACTION.prompt == "action_v41" and "self_knowledge_document" in system_prompt(ACTION.prompt)
 
 
 def test_the_loop_files_a_correction_the_check_confirms(h: Harness) -> None:

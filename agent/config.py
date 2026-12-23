@@ -155,6 +155,10 @@ SELF_KNOWLEDGE_DOC = True
 # agent no longer records entries. False: action records them (record_knowledge), as before.
 KNOWLEDGE_FILED_BY_MACHINERY = True
 SELF_KNOWLEDGE_MAX_CHARS = 8000
+# The agent's self-knowing (world/outbox/self_knowing.md): the conclude run builds it from the new
+# claims of the self-knowledge document; only supported sentences are added, nothing is ever removed,
+# and the supermodule's runs and action read all of it.
+SELF_KNOWING = True
 # The designer's: the knowledge document, world/outbox/knowledge.md. After each checked note,
 # action is offered a compulsory record_knowledge (the writer's): for each claim that held and
 # is not yet recorded, the knowledge behind it, quoting its sources. It grows; past

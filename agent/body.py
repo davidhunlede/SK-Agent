@@ -36,7 +36,7 @@ from typing import Any, Callable
 from agent import config
 from agent.bookmark import Bookmark
 from agent.integrity import CURRENT_BID
-from agent import invention, knowledge_doc, self_knowledge
+from agent import invention, knowledge_doc, self_knowing, self_knowledge
 from agent.invention import INVENT_VERB, USE_VERB
 from agent.mesh import Mesh, MeshError
 from agent.mesh_servers import check_url, inbox_files
@@ -1293,6 +1293,9 @@ class Body:
                               **({"knowledge_document": [x["claim"] for x in filed]}
                                  if part == "writer" and config.KNOWLEDGE_DOC and config.KNOWLEDGE_FILED_BY_MACHINERY
                                  and (filed := knowledge_doc.entries(self.log)) else {}),
+                              **({"self_knowing": built}
+                                 if part == "writer" and self_knowing.on()
+                                 and (built := self_knowing.texts(self.log)) else {}),
                               **({"self_knowledge_document": [x["claim"] for x in mine]}
                                  if part == "writer" and config.SELF_KNOWLEDGE_DOC
                                  and (mine := self_knowledge.entries(self.log)) else {}),

@@ -52,7 +52,7 @@ def own_writing(log: EventLog, e: dict[str, Any]) -> bool:
     """Whether an event is the agent's own writing: the note, the knowledge document, a writer act
     (its bid, the gate's record, the result) or perception reading the note back."""
     p = e["payload"] if isinstance(e.get("payload"), dict) else {}
-    if e["type"] in ("note", "knowledge_doc", "self_knowledge_doc"):
+    if e["type"] in ("note", "knowledge_doc", "self_knowledge_doc", "self_knowing"):
         return True
     if e["type"] == "sense":
         return p.get("part") == "writer"

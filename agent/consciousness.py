@@ -36,7 +36,7 @@ from agent.schemas import ConsciousnessOut
 from agent.supermodule import (SOURCE as SUPERMODULE, changes, changes_events, learning,
                                learning_events, process, process_events, recent)
 
-PROMPT = "supermodule_judge_v9"  # after the conclude run, with its fresh thoughts (the designer's)
+PROMPT = "supermodule_judge_v10"  # after the conclude run, with its fresh thoughts (the designer's)
 ROLE = "consciousness"  # runs on the specialists' model and takes their tuning
 SOURCE = SUPERMODULE
 TYPE = "consciousness"

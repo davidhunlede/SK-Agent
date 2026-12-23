@@ -196,6 +196,8 @@ class SelfOut(BaseModel):
     thoughts: list[Claim]
     # The designer's: the thoughts worked into one piece of connected thinking, for the next tick.
     thinking: Claim | None = None
+    # The designer's: sentences to add to the agent's self-knowing, each citing the new claims' ids.
+    self_knowing: list[Claim] = Field(default_factory=list)
 
 
 class PlanStep(BaseModel):

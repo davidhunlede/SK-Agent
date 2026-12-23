@@ -1,0 +1,55 @@
+"""The designer's: the agent builds a self-knowing from its self-knowledge document, only adding to it,
+and it is preserved as its memory."""
+from __future__ import annotations
+
+from agent import self_knowing, self_knowledge
+from agent.prompts import system_prompt
+from agent.specialists import ACTION
+from tests.test_stage5_body import Harness, h, no_standing_approval  # noqa: F401 (fixtures)
+
+FIRST, SECOND = "My specialists bid each tick.", "My effectors run behind a token."
+
+
+def shown(h: Harness, *claims: str) -> None:
+    self_knowledge.add(h.bm.log, h.loop.body.outbox,
+                       [{"claim": c, "why": "shown", "cites": []} for c in claims], h.loop.tick_no)
+
+
+def test_it_grows_from_new_claims_is_read_and_survives(h: Harness) -> None:
+    h.llm.overrides["knowledge"] = lambda p: {"self_claims": [], "world_claims": []}
+    h.llm.overrides["verifier"] = lambda p: {"claims": [{"index": i, "supported": True, "why": "yes"}
+                                                        for i in range(len(p["claims"]))],
+                                            "text_within_claims": True, "why": "yes"}
+    h.ticks(1)
+    assert self_knowing.texts(h.bm.log) == []
+    shown(h, FIRST)
+    h.ticks(2)
+    assert self_knowing.texts(h.bm.log) == [f"I know that {FIRST}"]
+    h.ticks(2)  # nothing new: nothing added
+    assert len(h.of("self_knowing")) == 1
+    h.close()
+    h.open()
+    shown(h, SECOND)
+    h.ticks(2)
+    both = [f"I know that {FIRST}", f"I know that {SECOND}"]
+    assert self_knowing.texts(h.bm.log) == both
+    text = (h.root / "world" / "outbox" / "self_knowing.md").read_text()
+    assert all(x in text for x in both)
+    assert h.of("awareness_input")[-1]["payload"]["own"]["self_knowing"] == both
+    assert h.of("consciousness_input")[-1]["payload"]["own"]["self_knowing"] == both
+    writer = next(e for e in h.loop.body.action_input()["effectors"] if e["verb"] == "write_note")
+    assert writer["self_knowing"] == both
+    assert ACTION.prompt == "action_v41" and "self-knowing" in system_prompt(ACTION.prompt)
+
+
+def test_an_unsupported_sentence_is_left_out_and_its_claim_offered_again(h: Harness) -> None:
+    h.llm.overrides["knowledge"] = lambda p: {"self_claims": [], "world_claims": []}
+    h.llm.overrides["verifier"] = lambda p: {"claims": [{"index": i, "supported": False, "why": "no"}
+                                                        for i in range(len(p["claims"]))],
+                                                "text_within_claims": True, "why": "no"}
+    h.ticks(1)
+    shown(h, FIRST)
+    h.ticks(1)
+    assert self_knowing.texts(h.bm.log) == []
+    assert h.of("self_knowing")[-1]["payload"]["refused"]
+    assert [c["claim"] for c in self_knowing.new_claims(h.bm.log)] == [FIRST]

@@ -82,7 +82,7 @@ def pytest_pyfunc_call(pyfuncitem: pytest.Function) -> bool | None:
 @pytest.fixture(autouse=True)
 def shown_claims_stay_in_the_note(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
     """Filing shown claims away has its own tests; the others test the note with its claims in place."""
-    if request.module.__name__.split(".")[-1] != "test_self_knowledge":
+    if request.module.__name__.split(".")[-1] not in ("test_self_knowledge", "test_self_knowing"):
         monkeypatch.setattr(config, "SELF_KNOWLEDGE_DOC", False)
     if request.module.__name__.split(".")[-1] != "test_knowledge_filing":
         monkeypatch.setattr(config, "KNOWLEDGE_FILED_BY_MACHINERY", False)

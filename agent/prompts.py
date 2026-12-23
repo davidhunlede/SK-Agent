@@ -1793,6 +1793,31 @@ PROMPTS["regulator_v13"] = _r.replace(_old, "How much it knows of the world is m
     "reached it from there and are not already there.")
 
 
+# The designer's: the agent's self-knowing, built from its self-knowledge (conclude v10, plan v11,
+# judge v10, action_v41).
+_BUILD = (
+    '\n\n"self_knowing" in your input is the agent\'s self-knowing: its memory of what it knows of itself, built tick '
+    "by tick and never rewritten. Build your conclusions on it. When your input carries \"new_self_claims\" (claims "
+    "about the agent newly shown, each with an id and why it holds), write in \"self_knowing\" the sentences to add: "
+    "what these claims mean for what the agent knows of itself, in connection with what its self-knowing already "
+    'holds. Each sentence cites the ids of the new claims it rests on ("cites": ["k1"]); one those claims do not '
+    "support is left out, and one already there is not added. Without new claims, add nothing.")
+for _n, _o in (("supermodule_conclude_short_v10", "supermodule_conclude_short_v9"),
+               ("supermodule_conclude_v10", "supermodule_conclude_v9")):
+    SUPERMODULE[_n] = PROMPTS[_n] = SUPERMODULE[_o] + _BUILD
+_READ = ('\n\n"self_knowing" in your input is the agent\'s self-knowing: its memory of what it knows of itself, built '
+         "from what was shown about it. {use} It is not an event: cite events, never it.")
+SUPERMODULE["supermodule_plan_v11"] = PROMPTS["supermodule_plan_v11"] = SUPERMODULE["supermodule_plan_v10"] + \
+    _READ.format(use="Plan from it: what the body can build on, and what is not yet known.")
+SUPERMODULE["supermodule_judge_v10"] = PROMPTS["supermodule_judge_v10"] = SUPERMODULE["supermodule_judge_v9"] + \
+    _READ.format(use="Judge and orient from it: what would add to it.")
+SPECIALISTS["action_v41"] = PROMPTS["action_v41"] = SPECIALISTS["action_v40"] + (
+    '\n\n"self_knowing" in the writer\'s entry is the agent\'s self-knowing: its memory of what it knows of itself, '
+    "built from what was shown about it. Build on it in what you propose and in what speech says.")
+BARE = BARE | {"action_v41"}
+_FORMAT_OF["action_v41"] = _FORMAT_OF["action_v40"]
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

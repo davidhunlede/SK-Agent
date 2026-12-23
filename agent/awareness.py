@@ -30,7 +30,7 @@ from agent.schemas import AwarenessOut
 from agent.supermodule import (SOURCE as SUPERMODULE, changes, changes_events, learning,
                                learning_events, process, process_events, recent)
 
-PROMPT = "supermodule_plan_v10"  # the runs in the designer's order: plan, conclude, judge
+PROMPT = "supermodule_plan_v11"  # the runs in the designer's order: plan, conclude, judge
 ROLE = "awareness"  # runs on the specialists' model and takes their tuning
 SOURCE = SUPERMODULE
 TYPE = "awareness"
