@@ -1818,6 +1818,21 @@ BARE = BARE | {"action_v41"}
 _FORMAT_OF["action_v41"] = _FORMAT_OF["action_v40"]
 
 
+# The designer's: personal observes its internal architecture, not its internal metrics.
+_t = SPECIALISTS["personal_v1"]
+_a = _t.index('Your "own" input is "grown"')
+_b = _t.index("each with what it does.", _a) + len("each with what it does.")
+SPECIALISTS["personal_v2"] = PROMPTS["personal_v2"] = (
+    _t[:_a] + 'Your "own" input is "architecture", the parts of the body it was born with, and "grown", the parts grown '
+    "onto it, each with what it does." + _t[_b:] +
+    "\n\nWhat it is drawn to inward is its internal architecture, not its internal metrics: observe its parts, what each "
+    "does, what each receives and gives, how they are connected and how a tick's work passes through them, as far as "
+    'your input and what is in focus show it. Token use, call latency, tick counts and budget left are metrics: do not '
+    "propose observing or following them, even when they are in focus.")
+BARE = BARE | {"personal_v2"}
+_FORMAT_OF["personal_v2"] = _FORMAT_OF.get("personal_v1", "personal_v1")
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

@@ -311,6 +311,11 @@ class Body:
                         "does": spec.does if spec else None, "params": params})
         return tuple(out)
 
+    def born_parts(self) -> tuple[dict[str, Any], ...]:
+        """The born architecture in the body, each with what it does (for personal to observe)."""
+        return tuple({"part": name, "kind": spec.kind, "does": spec.does}
+                     for name in self.parts() if name in config.BORN_PARTS and (spec := spec_of(name)))
+
     def verbs(self) -> dict[str, Callable[[dict[str, Any]], Any]]:
         """Effectors of the grown parts (speech is the Runner's own)."""
         table = {"alarm": self._alarm, "write_outbox": self._write_outbox, "set_thinking": self._set_thinking,

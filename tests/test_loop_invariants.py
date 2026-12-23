@@ -100,7 +100,8 @@ def test_specialists_see_only_the_broadcast_and_their_own_input(run):
             for bid_id in run.one(t - 1, "admission")["payload"]["admitted"]
         ]
         assert call.payload["broadcast"]["items"] == expected
-        assert "bid" not in json.dumps(call.payload["own"])
+        own = {k: v for k, v in call.payload["own"].items() if k != "architecture"}  # static descriptions of parts
+        assert "bid" not in json.dumps(own)
 
 
 # 2. Broadcast ----------------------------------------------------------------

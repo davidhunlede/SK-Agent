@@ -7,8 +7,9 @@ born effector; neither is a specialist (the designer's choice). The chat is part
 the world: user_in hears it, speech says things in it.
 
 Own inputs:
-- `personal` (the designer's, in place of `social`) gets the parts the agent has grown,
-  and proposes what the agent itself is drawn to.
+- `personal` (the designer's, in place of `social`) gets the body's architecture, born and
+  grown, and proposes what the agent itself is drawn to: observing that architecture rather
+  than its internal metrics.
 - `perception` gets this tick's readings from the senses: what user_in heard (each
   new message, once), the grown senses' readings, and what an action read last
   tick (a web page, a file). It runs only when there are some.
@@ -45,6 +46,7 @@ class GatherContext:
     heard: tuple[dict[str, Any], ...] = ()  # messages since the last tick
     present: tuple[str, ...] = ("user",)  # "user" and any guest in the chat
     grown: tuple[dict[str, Any], ...] = ()  # for personal: the parts grown onto the architecture
+    born: tuple[dict[str, Any], ...] = ()  # for personal: the architecture it is born with
     readings: tuple[dict[str, Any], ...] = ()  # sense events for perception
     effectors: dict[str, Any] | None = None  # for action: what the body can do, speech included
     morphology: dict[str, Any] | None = None  # for morphology: palette, plan, history
@@ -71,9 +73,11 @@ class Specialist:
 
 
 def gather_personal(ctx: GatherContext) -> dict[str, Any]:
-    """The designer's, in place of social: the parts the agent has grown. Nothing about itself
-    beyond the broadcast (invariant 6); the chat is unreadable to it."""
-    return {"grown": [dict(g) for g in ctx.grown], "interest": config.INTEREST}
+    """The designer's, in place of social: the agent's architecture, born and grown, for it to
+    observe. Rebuilt from the body plan each tick, nothing accumulates (invariant 6); the chat
+    is unreadable to it."""
+    return {"architecture": [dict(b) for b in ctx.born], "grown": [dict(g) for g in ctx.grown],
+            "interest": config.INTEREST}
 
 
 def gather_perception(ctx: GatherContext) -> dict[str, Any]:
@@ -100,7 +104,7 @@ def gather_morphology(ctx: GatherContext) -> dict[str, Any]:
             if ctx.morphology else {})
 
 
-PERSONAL = Specialist("personal", "personal_v1", gather_personal)
+PERSONAL = Specialist("personal", "personal_v2", gather_personal)
 PERCEPTION = Specialist("perception", "perception_v21", gather_perception,
                         wants=lambda ctx: bool(ctx.readings or ctx.heard))
 ACTION = Specialist("action", "action_v41", gather_action)  # speech is always there

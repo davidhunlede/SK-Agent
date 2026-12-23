@@ -27,9 +27,11 @@ def test_it_gets_the_grown_parts_and_nothing_of_the_chat(tmp_path: Path) -> None
     loop = Loop(bm, llm)
     asyncio.run(loop.run_ticks(3))
     calls = [c for c in llm.calls if c.role == "specialist:personal"]
-    assert calls and all(set(c.payload["own"]) == {"grown", "interest"} for c in calls)
+    assert calls and all(set(c.payload["own"]) == {"architecture", "grown", "interest"} for c in calls)
     born = set(config.BORN_PARTS)
     assert all(g["part"] not in born for c in calls for g in c.payload["own"]["grown"])
+    assert all({b["part"] for b in c.payload["own"]["architecture"]} <= set(born) and c.payload["own"]["architecture"]
+               for c in calls)
     assert "specialist:social" not in {c.role for c in llm.calls}
     loop.close()
     bm.close()
