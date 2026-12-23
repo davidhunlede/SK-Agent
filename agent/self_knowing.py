@@ -113,9 +113,12 @@ def save(log: EventLog, memory: Path, kind: Knowing = SELF) -> bool:
     e = next((e for e in reversed(log._events) if e["type"] == kind.type and e["payload"].get("added")), None)
     if e is None:
         return False
-    lines = [f"# {kind.title} ({e['id']}, tick {e['tick']})", "",
+    at = "" if e["tick"] is None else f", tick {e['tick']}"
+    lines = [f"# {kind.title} ({e['id']}{at})", "",
              f"Built by the agent from {kind.source}; only added to.", ""]
-    lines += [f"- {x['text']} (tick {x['tick']}; from: {'; '.join(x['claims'])})" for x in e["payload"]["sentences"]]
+    for x in e["payload"]["sentences"]:  # one added before ticks were kept at a restart has none
+        at = "" if x["tick"] is None else f"tick {x['tick']}; "
+        lines.append(f"- {x['text']} ({at}from: {'; '.join(x['claims'])})")
     memory.mkdir(parents=True, exist_ok=True)
     (memory / kind.file).write_text("\n".join(lines) + "\n", encoding="utf-8")
     return True

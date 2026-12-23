@@ -39,7 +39,8 @@ def test_it_grows_from_new_claims_is_read_and_survives(h: Harness) -> None:
     both = [f"I know that {FIRST}", f"I know that {SECOND}"]
     assert self_knowing.texts(h.bm.log) == both
     text = (h.root / "body" / "memory" / "self_knowing.md").read_text()
-    assert all(x in text for x in both)
+    assert all(x in text for x in both) and "None" not in text
+    assert all(s["tick"] is not None for s in self_knowing.sentences(h.bm.log))
     assert h.of("awareness_input")[-1]["payload"]["own"]["self_knowing"] == both
     assert h.of("consciousness_input")[-1]["payload"]["own"]["self_knowing"] == both
     writer = next(e for e in h.loop.body.action_input()["effectors"] if e["verb"] == "write_note")

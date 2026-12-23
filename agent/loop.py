@@ -647,7 +647,8 @@ class Loop:
                  audit_and_log(self.log, self.llm, r.self_out, r.seen, t, r.also)]
         for kind, claims in r.new:  # the designer's: only supported sentences are added to a knowing
             if written := getattr(r.self_out, kind.type):
-                calls.append(self_knowing.weave(self.log, self.llm, self.body.memory, claims, written, t, kind))
+                calls.append(self_knowing.weave(self.log, self.llm, self.body.memory, claims, written,
+                                                t if t is not None else self.tick_no, kind))
         check, thoughts, *woven = await asyncio.gather(*calls)
         for usage in woven:
             if usage:
