@@ -100,6 +100,9 @@ PALETTE: dict[str, PartSpec] = {p.name: p for p in (
              "and concludes about the agent in 7 thoughts. Only action receives its plan, orientation and thoughts"),
     PartSpec("central_modeler", "architecture", "born",
              "Receives morphology's proposals, analyzes the body's capacity, and grows, prunes or tunes its palette parts"),
+    PartSpec("self_memory", "architecture", "born",
+             "The agent's memory of what it knows of itself: keeps its self-knowing, only ever added to, in "
+             "`body/memory/`, and gives all of it to the supermodule and action each tick"),
     PartSpec("writer", "act", "born",
              "Adds to one note in its own words, a section about itself and one about the world, saved in "
              "`world/notes/`: each write adds what it newly knows to the end of a section and keeps what it said; it "
@@ -272,6 +275,7 @@ class Body:
         self.inbox = self.world / "inbox"
         self.outbox = self.world / "outbox"
         self.notes = self.world / config.NOTES_DIR
+        self.memory = self.world.parent / config.MEMORY_DIR  # the self_memory part's
         self.notify: Notify = notify or (lambda text: None)
         self.max_tokens_per_day = max_tokens_per_day or config.MAX_TOKENS_PER_DAY
         self.max_ticks_per_hour = max_ticks_per_hour or config.MAX_TICKS_PER_HOUR
@@ -281,6 +285,8 @@ class Body:
         self._on_change: Callable[[], None] = lambda: None
         self._loaded: dict[str, dict[str, Any]] = {}  # an invented part's code, run once, by its hash
         INVENTED.clear()
+        if self_knowing.save(self.log, self.memory):  # its file moved from world/outbox/
+            (self.outbox / self_knowing.FILE).unlink(missing_ok=True)
         for e in self._events("invention"):
             if e["payload"]["part"] not in config.REMOVED_PARTS:  # the designer took it off the palette
                 self._register(e["payload"])

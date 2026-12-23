@@ -1,4 +1,5 @@
-"""The agent's self-knowing (the designer's): world/outbox/self_knowing.md, its memory of itself.
+"""The agent's self-knowing (the designer's): its memory of itself, held by the born self_memory part,
+body/memory/self_knowing.md.
 
 As claims reach the self-knowledge document, the supermodule's conclude run is given the new ones
 with what it has built so far, and writes what to add. Each new sentence is checked against the
@@ -41,7 +42,7 @@ def new_claims(log: EventLog) -> list[dict[str, str]]:
     return [{"id": f"k{i + 1}", "claim": x["claim"], "why": x.get("why", "")} for i, x in enumerate(pending)]
 
 
-async def weave(log: EventLog, llm: LLM, outbox: Path, offered: list[dict[str, str]],
+async def weave(log: EventLog, llm: LLM, memory: Path, offered: list[dict[str, str]],
                 written: list[Any], tick: int | None) -> Usage | None:
     """Check the sentences the conclude run wrote and add the supported ones; log the rest."""
     given = {c["id"]: c for c in offered}
@@ -77,12 +78,21 @@ async def weave(log: EventLog, llm: LLM, outbox: Path, offered: list[dict[str, s
                                        "taken": [c for x in added for c in x["claims"]],
                                        **({"refused": refused} if refused else {})}, tick)
     if added:
-        out_lines = [f"# The agent's self-knowing ({e['id']}, tick {tick})", "",
-                     "Built by the agent from its self-knowledge; only added to.", ""]
-        out_lines += [f"- {x['text']} (tick {x['tick']}; from: {'; '.join(x['claims'])})" for x in items]
-        outbox.mkdir(parents=True, exist_ok=True)
-        (outbox / FILE).write_text("\n".join(out_lines) + "\n", encoding="utf-8")
+        save(log, memory)
     return usage
+
+
+def save(log: EventLog, memory: Path) -> bool:
+    """Write the file from the log; False when there is nothing to write yet."""
+    e = next((e for e in reversed(log._events) if e["type"] == TYPE and e["payload"].get("added")), None)
+    if e is None:
+        return False
+    lines = [f"# The agent's self-knowing ({e['id']}, tick {e['tick']})", "",
+             "Built by the agent from its self-knowledge; only added to.", ""]
+    lines += [f"- {x['text']} (tick {x['tick']}; from: {'; '.join(x['claims'])})" for x in e["payload"]["sentences"]]
+    memory.mkdir(parents=True, exist_ok=True)
+    (memory / FILE).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return True
 
 
 def on() -> bool:

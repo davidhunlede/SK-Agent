@@ -28,12 +28,16 @@ def test_it_grows_from_new_claims_is_read_and_survives(h: Harness) -> None:
     h.ticks(2)  # nothing new: nothing added
     assert len(h.of("self_knowing")) == 1
     h.close()
+    stale = h.root / "world" / "outbox" / "self_knowing.md"
+    stale.parent.mkdir(parents=True, exist_ok=True)
+    stale.write_text("old place")
     h.open()
+    assert not stale.exists() and "self_memory" in h.loop.body.parts()
     shown(h, SECOND)
     h.ticks(2)
     both = [f"I know that {FIRST}", f"I know that {SECOND}"]
     assert self_knowing.texts(h.bm.log) == both
-    text = (h.root / "world" / "outbox" / "self_knowing.md").read_text()
+    text = (h.root / "body" / "memory" / "self_knowing.md").read_text()
     assert all(x in text for x in both)
     assert h.of("awareness_input")[-1]["payload"]["own"]["self_knowing"] == both
     assert h.of("consciousness_input")[-1]["payload"]["own"]["self_knowing"] == both

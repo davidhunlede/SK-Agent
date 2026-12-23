@@ -4,6 +4,7 @@
 # Runtime data: the agent's bookmark and its world
 data/
 world/
+/body/
 
 # Local environment and caches
 .venv/

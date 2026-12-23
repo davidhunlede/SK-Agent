@@ -648,7 +648,7 @@ class Loop:
         calls = [check_and_log_report(self.log, self.llm, r.report, t, self.mode),
                  audit_and_log(self.log, self.llm, r.self_out, r.seen, t, r.also)]
         if r.new and r.self_out.self_knowing:  # the designer's: only supported sentences are added
-            calls.append(self_knowing.weave(self.log, self.llm, self.body.outbox, list(r.new),
+            calls.append(self_knowing.weave(self.log, self.llm, self.body.memory, list(r.new),
                                             r.self_out.self_knowing, t))
         check, thoughts, *woven = await asyncio.gather(*calls)
         if woven and woven[0]:

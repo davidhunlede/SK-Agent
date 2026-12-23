@@ -108,6 +108,7 @@ BORN_PARTS: tuple[str, ...] = (
     "regulator", "monitor", "central_modeler",
     "supermodule",  # the designer's: one module in place of the self, awareness and consciousness modules
     "writer",  # the designer's: one note about itself and the world, reread and corrected every tick
+    "self_memory",  # the designer's: keeps its self-knowing, in body/memory/
 )
 # Parts the designer took off the palette; a body that grew one has it pruned on open, logged.
 REMOVED_PARTS: tuple[str, ...] = ("clock", "self_module", "awareness_module", "consciousness_module",
@@ -159,6 +160,7 @@ SELF_KNOWLEDGE_MAX_CHARS = 8000
 # claims of the self-knowledge document; only supported sentences are added, nothing is ever removed,
 # and the supermodule's runs and action read all of it.
 SELF_KNOWING = True
+MEMORY_DIR = "body/memory"  # beside data/ and world/: where the self_memory part's file is found
 # The designer's: the knowledge document, world/outbox/knowledge.md. After each checked note,
 # action is offered a compulsory record_knowledge (the writer's): for each claim that held and
 # is not yet recorded, the knowledge behind it, quoting its sources. It grows; past

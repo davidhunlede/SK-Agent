@@ -82,7 +82,7 @@ RULES = [
     "The monitor's report is hidden from every part but the regulator.",
     "No stored self-model: the report is rebuilt every tick. The one exception is the writer's note and its "
     "knowledge document (about the world) and self-knowledge document (each claim about itself that was shown, "
-    "moved out of the note), its self-knowing (world/outbox/self_knowing.md, which the conclude run builds "
+    "moved out of the note), its self-knowing (held by self_memory in body/memory/self_knowing.md, which the conclude run builds "
     "from those claims, only added to, and which your runs and action read), which the agent reads back.",
     "The agent reaches the world only through parts from the palette; outward parts need the designer's approval "
     "(standing for some). It never gets a shell, code execution (except an invented part the designer approved) or "
