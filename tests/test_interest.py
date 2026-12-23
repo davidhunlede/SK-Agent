@@ -26,7 +26,9 @@ def run(tmp_path: Path, ticks: int = 3, **overrides) -> tuple[Bookmark, MockLLM,
     return bm, llm, loop
 
 
-def test_every_part_that_proposes_or_plans_gets_it_word_for_word_every_tick(tmp_path: Path) -> None:
+def test_every_part_that_proposes_or_plans_gets_it_word_for_word_every_tick(tmp_path: Path,
+                                                                            monkeypatch) -> None:
+    monkeypatch.setattr(config, "PERCEPTION_SKIPS", ())  # so perception has self_meter's reading to run on
     bm, llm, loop = run(tmp_path)
     roles = {c.role for c in llm.calls}
     assert PROPOSING <= roles

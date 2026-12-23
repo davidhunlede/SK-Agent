@@ -80,12 +80,16 @@ def gather_personal(ctx: GatherContext) -> dict[str, Any]:
             "interest": config.INTEREST}
 
 
+def _perceived(ctx: GatherContext) -> list[dict[str, Any]]:
+    return [e for e in ctx.readings if e["payload"]["part"] not in config.PERCEPTION_SKIPS]
+
+
 def gather_perception(ctx: GatherContext) -> dict[str, Any]:
     """The senses' readings; user_in's are the messages heard this tick, each once."""
     heard = [{"event": m["event"], "part": "user_in", "reading": {"from": m["from"], "text": m["text"]}}
              for m in ctx.heard]
     return {"readings": heard + [{"event": e["id"], "part": e["payload"]["part"], "reading": e["payload"]["reading"]}
-                                 for e in ctx.readings], "interest": config.INTEREST,
+                                 for e in _perceived(ctx)], "interest": config.INTEREST,
             **({"served": ctx.served} if ctx.served is not None else {})}
 
 
@@ -106,7 +110,7 @@ def gather_morphology(ctx: GatherContext) -> dict[str, Any]:
 
 PERSONAL = Specialist("personal", "personal_v2", gather_personal)
 PERCEPTION = Specialist("perception", "perception_v21", gather_perception,
-                        wants=lambda ctx: bool(ctx.readings or ctx.heard))
+                        wants=lambda ctx: bool(_perceived(ctx) or ctx.heard))
 ACTION = Specialist("action", "action_v41", gather_action)  # speech is always there
 MORPHOLOGY = Specialist("morphology", "morphology_v22", gather_morphology, every=config.MORPHOLOGY_EVERY)
 STAGE_2: tuple[Specialist, ...] = (PERSONAL,)

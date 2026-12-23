@@ -162,6 +162,8 @@ SELF_KNOWLEDGE_MAX_CHARS = 8000
 SELF_KNOWING = True
 # The speech filter also counts the self-knowing action had as support, beside the report and thoughts.
 SPEECH_FILTER_SELF_KNOWING = True
+# The senses whose readings perception is not given (they stay in the trace).
+PERCEPTION_SKIPS: tuple[str, ...] = ("self_meter",)
 MEMORY_DIR = "body/memory"  # beside data/ and world/: where the self_memory part's file is found
 # The designer's: the knowledge document, world/outbox/knowledge.md. After each checked note,
 # action is offered a compulsory record_knowledge (the writer's): for each claim that held and

@@ -144,7 +144,7 @@ def test_an_inside_part_is_built_before_anything_else_and_senses_from_the_next_t
     assert [e["payload"]["part"] for e in readings] == ["self_meter"]
     assert {"tokens_today", "tokens_left_today"} <= set(readings[0]["payload"]["reading"])
     perceived = [e for e in h.of("specialist_input") if e["tick"] == 3 and e["payload"]["specialist"] == "perception"]
-    assert perceived and perceived[0]["payload"]["own"]["readings"][0]["event"] == readings[0]["id"]
+    assert not perceived  # self_meter's reading is all there is, and perception is not given it
 
 
 def test_perception_runs_only_with_something_sensed_and_action_always_has_speech(h: Harness) -> None:
