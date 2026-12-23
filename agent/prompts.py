@@ -1866,6 +1866,16 @@ BARE = BARE | {"action_v42"}
 _FORMAT_OF["action_v42"] = _FORMAT_OF["action_v41"]
 
 
+# The designer's: the knowing of the world counts as support too (speech_filter_v3).
+_t = SUPERMODULE["speech_filter_v2"]
+_a = _t.index('A claim of either kind may also rest on "also_known"')
+_b = _t.index("What it says counts as evidence, like the rest. ", _a)
+SUPERMODULE["speech_filter_v3"] = PROMPTS["speech_filter_v3"] = _t[:_a] + (
+    'A claim of either kind may also rest on "also_known": what the part that proposed these words had of the '
+    'agent\'s self-knowing ("self_knowing") and its knowing of the world ("knowing"). ') + \
+    "What they say counts as evidence, like the rest. " + _t[_b + len("What it says counts as evidence, like the rest. "):]
+
+
 def system_prompt(name: str) -> str:
     """The full system prompt sent for a named prompt."""
     if name not in PROMPTS:

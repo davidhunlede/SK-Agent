@@ -160,8 +160,8 @@ SELF_KNOWLEDGE_MAX_CHARS = 8000
 # claims of the self-knowledge document; only supported sentences are added, nothing is ever removed,
 # and the supermodule's runs and action read all of it.
 SELF_KNOWING = True
-# The speech filter also counts the self-knowing action had as support, beside the report and thoughts.
-SPEECH_FILTER_SELF_KNOWING = True
+# The speech filter also counts the two knowings action had as support, beside the report and thoughts.
+SPEECH_FILTER_KNOWINGS = True
 # The senses whose readings perception is not given (they stay in the trace).
 PERCEPTION_SKIPS: tuple[str, ...] = ("self_meter",)
 # The agent's knowing of the world (body/memory/knowing.md): the same, built from the knowledge document.
